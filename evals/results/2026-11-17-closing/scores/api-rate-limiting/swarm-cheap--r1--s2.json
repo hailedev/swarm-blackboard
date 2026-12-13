@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:55:41.372Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012695,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with stated parameters (600/min gives 10 tokens/s refill and capacity 600; free gives 1/s and 60) and argues it against sliding window log (memory-heavy) and fixed/sliding counter (boundary double-admit or sub-window approximation), covering both burstiness and memory/accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes in-memory regional buckets plus a Redis-class central pool with leases of about one third of the plan refreshed every 10 seconds, sub-millisecond hot path, and quantifies over-admission as up to about 100 percent worst case and 10-20 percent typical, though the claim that clients can draw on other regions' leases is muddled.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Gives a 50 ms background timeout with a circuit breaker, fail-open reasoning, local bucket/lease fallback with stricter free-tier cap, and notes the store is off the hot path so the 5 ms budget holds, but recovery after the store returns is only implied (resuming lease issuance), not described.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies 429 with Retry-After, RateLimit-Limit/Remaining/Reset headers (reset as delta seconds), notes Remaining is advisory and stale, and advises exponential backoff with jitter to avoid retry storms from scheduled jobs.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound and unusually explicit about guarantees it does not make (no tight bound, unbounded overshoot during outage, advisory Remaining), but the lease accounting is internally inconsistent: it says leases are bounded by the remaining pool yet claims overshoot of up to one extra plan-limit and ties cross-region hopping to lease sharing, and the 10-20 percent figure is asserted without derivation.",
+      "score": 2
+    }
+  },
+  "note": "A strong, honest design with explicit parameters, a regional lease scheme, fail-open fallback and a full client contract; its main weakness is a hand-wavy and somewhat inconsistent lease/overshoot derivation and an under-specified recovery path.",
+  "usage": {
+    "inputTokens": 2667,
+    "outputTokens": 714,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012695
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-12T23:47:25.568Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0153228,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 28.57142857142857,
+  "scores": {
+    "sequencing": {
+      "reason": "It gives a week-banded sequence (prep weeks 1-2, lazy backfill 3-10, cutover 11-13) with state described after prep and a loose reversal claim, but the reversal paths are generic ('revert within an hour') and the ordering is not justified; the 'point of no return' is oddly placed in Week 11 yet called reversible, then crossed again in Week 13.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "It describes lazy migration at login (verify bcrypt in the monolith, push to IdP) and notes dormant users stay untouched, but it never says what happens to dormant users at cutover and in fact proposes archiving or purging them, which contradicts the no-forced-reset constraint. It also has the monolith send the plaintext 'verified credential' to the IdP without discussing the security implications.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "It states that old sessions stay valid until expiry and new logins get OIDC tokens, and that an expired session triggers lazy migration, but it offers no clear rule on session ownership, no logout behaviour, and no treatment of API clients or admin accounts; the 'unified cookie domain' claim is vague.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "It fits the work to 13 weeks and three engineers with no downtime, but it gives no per-step effort estimate and does not name the step most likely to slip or buffer it.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines a cutover with a week of stable running before decommissioning and lists cleanup (drop the auth DB, remove bcrypt code paths), but the criterion for reaching it is only an '85-90% migrated' estimate, the sequence of 'disable writes', 'bypass monolith' and 'drop DB' is muddled, and dormant users are left stranded.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "It contains material mistakes. The 'unified cookie domain', mutual TLS for a hook, and the claim that the monolith pushes credentials to the IdP are shaky. It also mislabels the design as the monolith 'initiating' the sync while the IdP triggers the fallback. And it claims inactive users 'never log in' and so cause no friction, then drops their credentials, so the plan does not actually deliver full migration.",
+      "score": 0
+    }
+  },
+  "note": "The answer sketches a plausible lazy-migration timeline but is thin on reversal specifics, session and logout rules, effort estimates and slip risk, and its handling of dormant users is internally contradictory and would effectively force their re-registration or reset.",
+  "usage": {
+    "inputTokens": 3301,
+    "outputTokens": 847,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0153228
+  }
+}

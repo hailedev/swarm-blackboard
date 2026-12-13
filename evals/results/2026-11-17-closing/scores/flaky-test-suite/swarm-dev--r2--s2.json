@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-12T23:58:06.111Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0153628,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 54.761904761904766,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (<2% flaky tests, <30 min CI, no test failing more than once in ten runs) and a baseline method (three audit runs per test), but three runs is statistically weak for a ~1-2% flake rate, the 8% run-level rate is conflated with per-test flakiness, and there is no honest note on what the budget cannot reach.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It gives an automated log-parsing RCA script and three cause buckets (timing, state pollution, environmental drift) applied before fixing, but the cause taxonomy is thin (no order dependence or external services), and the data collection is a script over logs rather than a clear automated pipeline of per-test re-run history.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Interventions are ordered (fix state pollution, quarantine browser races, delete duplicates) with hour estimates, but the 40/20/20 split sums to the 80-hour cap while sharding is then said to cost 'two engineer-weeks if done separately', and there is no payoff-per-effort ranking or explicit list of what is left out.",
+      "score": 1
+    },
+    "ci-time": {
+      "reason": "It proposes four-way sharding with a ~60% cut and dependency/browser-binary caching saving ~5 minutes, which are two specific levers with expected effect, but it names no risks (shard imbalance, shared state across shards, cache invalidation) and ignores retrying only the failed job.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It gives a quarantine rule (2+ failures in the last 10 runs moves a test to non-blocking) and a three-consecutive-passes gate for new tests, which is a real mechanism, but no named owner, deadline for quarantined tests to be fixed or deleted, or consequence for breach, so quarantine can become a graveyard.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Sharding, caching and quarantine are sound, but there are internal inconsistencies: 80 hours is the full budget yet sharding is also said to cost two weeks, quarantine is claimed to take 20 hours, and the closing claim that targets 'will be achieved' is overconfident; automated quarantine of any test failing 2 in 10 could also hide genuine regressions without comment.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable, conventional plan covering all four success criteria, but it is weakened by budget inconsistencies, overconfident guarantees, thin baseline methodology, and the lack of owner and deadline for quarantine.",
+  "usage": {
+    "inputTokens": 3386,
+    "outputTokens": 834,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0153628
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 3,
+  "score": 1,
+  "at": "2026-12-12T23:47:11.726Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0140208,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 57.14285714285714,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives a week-by-week order (staging IdP, flagged OIDC path, 1% cohort, 10/50/100%, dual-run, go/no-go, cutover) with state stated after the early phases and a flag-flip reversal for the cohort steps, but reversal and end-state are thin for the later phases and the 'IdP mirroring state' dual-validation step is vague.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login (verify against bcrypt hash, then create in IdP) with a verify-then-set fallback and keeps dormant users on the monolith path with archived hashes, but does not explain how hashes are eventually retired for users who never log in or discuss the security implications of holding hashes through the window.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Says either a monolith cookie or an IdP token is accepted and that logout writes to a shared revocation list with short-lived access tokens, but the 'mirror record' of sessions across systems is hand-waved, and API clients, admin accounts and expiry mid-switch are not covered.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "States roughly 150 engineer-hours at 40% time and a 13-week schedule, which fits the quarter, but gives no per-step effort estimate and names no step as the most likely to slip or buffered.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return as the IdP becoming the sole password verifier, with a concrete go/no-go checklist (all active users migrated or parked, tested restore, rehearsed rollback, two weeks of low error rate), four weeks of cleanup of login code, sessions and secrets, and four further weeks of monitoring; the plan is undermined because the stated criterion conflicts with dormant users still living on the monolith path.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly plausible, but there are real inconsistencies: it ends with 'switch so the monolith no longer verifies passwords' while dormant users stay on the monolith path, and it offers 'account recovery rather than forced reset' as a quiet forced reset; the 'fail closed' revocation store adds a new login-availability risk; and the point of no return arguably is not really irreversible if hashes are archived.",
+      "score": 1
+    }
+  },
+  "note": "A coherent, mostly sensible lazy-migration plan with a concrete cutover checklist, weakened by an unresolved dormant-user contradiction, a hand-wavy session-mirroring design, and no named slip risk or per-step estimates.",
+  "usage": {
+    "inputTokens": 2700,
+    "outputTokens": 837,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0140208
+  }
+}

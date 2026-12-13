@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:45:53.933Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011591,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and compares it to fixed-window (2x boundary burst), sliding-window log (one timestamp per request memory cost) and leaky bucket (smooths away needed bursts).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Rejects a global store because of 50-150 ms cross-region round trips, proposes per-region buckets with async exchange every 100-500 ms and a per-region share, and quantifies overrun as (regions-1) x replication interval x peak rate, about 100-200 requests.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a 2 ms hard timeout inside the 5 ms budget, fail-open with a conservative in-process fallback bucket, and a circuit breaker; however, it does not say how the system recovers or re-syncs bucket state when the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Describes RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, 429 with Retry-After computed from the next token refill, backoff with jitter, and advice to smooth bursts when Remaining is low.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and explicit about guarantees (Retry-After is a floor, overrun is bounded and accepted), but the overrun formula and the 100-200 figure are loose, and 'capacity equals one minute' lets an idle client burst a full allowance, which is stated but not examined against the actual need.",
+      "score": 2
+    }
+  },
+  "note": "A well-organised design that names its algorithm with justified alternatives, handles the regions and failure within the latency budget, and is honest about inaccuracy; its main gaps are recovery from fallback mode and a somewhat hand-wavy overrun bound.",
+  "usage": {
+    "inputTokens": 2625,
+    "outputTokens": 612,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011591
+  }
+}

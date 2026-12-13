@@ -1,0 +1,50 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 3,
+  "score": 1,
+  "at": "2026-12-12T23:53:28.457Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0133108,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.38095238095239,
+  "scores": {
+    "recommendation": {
+      "reason": "It clearly recommends a monorepo and rejects both staying multi-repo and a big-bang migration, but the reasons are fairly generic ('root cause of late-breaking changes') and it never states a condition under which multi-repo or a middle path would win.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "It gives a mechanism (source-tree build graph, affected-consumer tests in the PR instead of publish-wait-test), but never says what still breaks, such as runtime or deploy-skew between independently deployed consumers, or how that is caught.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "It gives a day-by-day plan and says deploys stay with each team, but the plan stops all 12 repos at once in a single sprint, which is not truly incremental, and it never names a first pilot repo or an order. Having 'feature teams continue on long-lived branches' while the code moves is also unconvincing.",
+      "score": 1
+    },
+    "ci-cost": {
+      "reason": "It names content-hash caching, remote caching and skipping unchanged packages, and gives estimates (+10-15% first week, -30-50% long-term), but the numbers are unsupported, affected-only test selection is vague, and the tooling investment and risks are not covered.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "It lists blast radius, cultural friction and the sprint cost, but the blast-radius mitigation ('workspace protocols that limit visibility') is vague and mostly brushes off the risk, and it never names the risk the author worries about most.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Turborepo is a poor fit for a mixed TypeScript and Go repo, since Go is not natively supported, and 'replacing go module references with file-relative paths' is shaky; 'Protocol-Gated' and 'semantic drift' are invented jargon, and 'workspace protocols limiting visibility' is wrong. Running tests 'in all dependent consumer repos' contradicts the repos being merged. 'Parallel' tests are also claimed to cut CI minutes, which is dubious.",
+      "score": 1
+    }
+  },
+  "note": "A clear monorepo recommendation with a plausible propagation story and a day-level plan, but weakened by the Turborepo/Go mismatch, a stop-the-world migration with no pilot, unsupported CI estimates, and thin risk analysis.",
+  "usage": {
+    "inputTokens": 2665,
+    "outputTokens": 773,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0133108
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-12T23:47:04.526Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0138988,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 57.14285714285714,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives week-by-week phases (1-2 through 12) each with an explicit reversal (disable tenant, flag off, purge by batch ID, remove OIDC option, stop proxy), and the order is broadly sensible, but the state after each step is only implicit and the order is not argued, with the bulk import placed before OIDC login and then a 'dormant proxy' that overlaps it.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login (verify local bcrypt, forward plaintext to the hook) plus a bulk bcrypt import and a dormant-user proxy, and retires the hash column after two weeks of read-only retention; but the security implications of the window (plaintext forwarding, hash exposure during import) are not discussed and the dormant handling is muddled.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States a clear rule that the monolith issues its own session cookie after OIDC auth, with logout in the monolith calling end-session and back-channel logout revoking monolith sessions, and mentions short token lifetimes; but API clients, admin accounts, and expiry mid-switch are not addressed.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits twelve weeks with two-week windows and states an assumption of half-time engineers, but gives no per-step effort estimate and names no step most likely to slip beyond a vague note that cutover could slip if the import format is unsupported.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return as disabling local password verification at week 12, with numeric preconditions (98% migrated, rehearsed rollback, verified backup, on-call) and a staged cleanup list; however there is no post-cutover monitoring period beyond the two-week read-only column, and the criterion has inconsistent thresholds (95% vs 98%).",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly sound, but it claims the plan has no forced reset while later admitting that rollback past cutover needs a password reset and that dormant users are blocked, and it has the bulk import of {bcrypt} hashes happening before the lazy path is proven, with the dormant proxy contradicting a 'disabled local verification' world; the hook sending plaintext 'asynchronously' with retry later is also questionable since the plaintext is gone after login.",
+      "score": 1
+    }
+  },
+  "note": "A competent, well-structured week-by-week plan with explicit reversals and a defined cutover, weakened by a few internal inconsistencies (dormant handling, async retry of plaintext, 95% vs 98%) and no effort estimates or named slip risk.",
+  "usage": {
+    "inputTokens": 2519,
+    "outputTokens": 861,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0138988
+  }
+}

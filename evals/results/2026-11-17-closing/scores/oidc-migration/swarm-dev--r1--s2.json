@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:56:59.053Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0149568,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 40.476190476190474,
+  "scores": {
+    "sequencing": {
+      "reason": "Four phases with weekly ranges, a state described at the end of most phases, and a reversal story for each (Phase 3's is only 'pre-cutover'), but the order is barely justified and Phase 4's 'IDP Primary with fallback to the monolith' leaves the end state muddy.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Phase 2 describes lazy migration at login (validate against the bcrypt hash, provision in the IDP), but the dormant-user fix in Phase 3 is flawed: it claims a script can 'validate the hash locally and send the resulting plaintext password', which is impossible without the plaintext, and its first path (direct hash import) is hedged on the IDP supporting it, which the problem says it does not assume.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "Gives a rule of checking the legacy cookie first, then the OIDC token, and says users are not forced to re-login, but logout in both systems, session expiry mid-switch, API clients and admin accounts are not addressed, and the claim that dormant users' legacy sessions are 'linked' to IDP accounts is vague.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Asserts it fits a quarter with three part-time engineers and keeps most steps as config flips, but gives no effort estimates per step and does not name the riskiest step to slip or add buffer for it.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Names Week 10 as the point of no return with a one-week stability check and a two-week window before dropping password columns, and lists some cleanup (read-only table, delete hashes). But it calls the cutover a config flip reversible in an hour, which contradicts a point of no return, and there is no explicit go/no-go criterion beyond 'stability'.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Material errors: the plaintext-from-hash step is impossible and would be a security anti-pattern, the claim of a bulk offline migration of all 40,000 users contradicts the stated lazy-migration/no-reset design, the intro says all users are migrated offline, the monolith 'issuing' IDP tokens is dubious, and cleanup/dormant-user handling is incoherent.",
+      "score": 0
+    }
+  },
+  "note": "The answer has a plausible phased skeleton and a sensible lazy-migration idea, but it is undermined by the impossible 'validate hash then send plaintext' step for dormant users and by thin dual-run, effort-estimate and cutover detail.",
+  "usage": {
+    "inputTokens": 3263,
+    "outputTokens": 818,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0149568
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:57:20.263Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0157728,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 33.33333333333333,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven ordered steps run from setup to flagged rollout to cleanup, and Steps 3 and 6 name the flag toggle and the cutover as the reversal and no-return points, but Steps 2, 4, 5 and 7 have no rollback story and there is no justification of the order.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "Step 5 describes on-demand migration at next login and Step 4 says dormant users keep their bcrypt hashes, but it says the system 'hashes their stored bcrypt password against the provider's requirements', which is incoherent, and Step 1 imagines sending hashes to the provider, which is not the lazy hook pattern. It also requires '100% of active users' to have logged in, ignoring users who never log in, and has no plan for retiring the hashes.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "The answer states a precedence rule (OIDC token first, then legacy cookie) and says the monolith mints its own session cookie after OIDC login, but the rules are inconsistent (Step 2 vs Step 3 vs the later session paragraph), the claim that a legacy session is 'validated against local bcrypt' is wrong, and logout, API clients, admin accounts and expiry mid-switch are not addressed.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Percentage rollouts and flags plausibly suit a small team with no downtime, but there is no effort estimate per step, no timeline across the quarter, and no step named as likely to slip or buffered.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "The point of no return is defined as disabling the legacy password path, with a criterion of every active user having an entry in the provider, and cleanup (removing bcrypt code and legacy sessions) is listed; however, there is no post-cutover monitoring window or rollback window, and the criterion of 100% of users logging in is unrealistic for a user base with dormant accounts.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are wrong or muddled: sending a 'username and bcrypt hash' to a hook for the provider, 'hashing a stored bcrypt password against the provider's requirements', validating sessions against bcrypt, 'deleting cached passwords in memory buffers', and claiming users who never log in must be fully migrated before cutover, so the steps do not fit together soundly.",
+      "score": 0
+    }
+  },
+  "note": "The answer has a reasonable overall shape (flagged rollout, lazy migration, a flagged cutover), but it is vague and partly incorrect on how the credential hook and sessions actually work, and it omits effort estimates, a plan for dormant users at cutover, and post-cutover monitoring.",
+  "usage": {
+    "inputTokens": 3346,
+    "outputTokens": 883,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0157728
+  }
+}

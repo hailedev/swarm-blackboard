@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "call",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:48:42.174Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0156688,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 57.14285714285714,
+  "scores": {
+    "targets": {
+      "reason": "It gives numeric targets (0% main-pipeline flakiness, CI under 35 min / 20% cut) and a vague baseline plan, but the baseline is a retry-job heatmap rather than per-test pass rates over N runs, there is no baseline CI time or run-level flake rate, and it never honestly states what two engineer-weeks cannot reach; the 'fix all 32 flaky tests' framing also conflates 8% of runs with 8% of tests.",
+      "score": 1
+    },
+    "diagnosis": {
+      "reason": "It proposes a heatmap of pass-on-retry frequency, cause categories (race conditions, shared state, fixtures, external services) and 5 Whys with log review, but order dependence is missing, collection relies on a vague 'dedicated retry job', and the 'Code Bug / Environment / Test Design' taxonomy is coarse.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It lists three fix strategies and a 'Critical 10' priority with 0.5 eng-week blocks per phase summing to exactly 2.0, but the effort is lumped by phase rather than per intervention, it leaves no buffer despite saying so, and it doesn't explain payoff-per-effort ordering beyond 'fail most frequently'.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It names parallelism for unit and browser tests, dependency and Docker layer caching, and merging redundant tests, which are specific levers, but gives no per-lever expected savings, no risks (shared state under parallelism, cache staleness), and omits job-scoped retries and test selection; it also cites a 25% reduction in one place and 20% in another.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It proposes an automatic quarantine job with a 5-day fix-or-remove deadline, per-author ownership and CI gates, which is a real mechanism, but enforcement is hand-wavy ('requires no additional engineering time') and there is no consequence for breach or named enforcer.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: 8% of runs failing is treated as 32 flaky tests, 'zero flaky tests in main pipeline' is achieved partly by hiding them in quarantine, 'add explicit waits/retries' is a weak fix, the 'fix at least 30-40 tests' framing contradicts 'Critical 10', and the final claim that deletion rules are satisfied is asserted rather than shown.",
+      "score": 1
+    }
+  },
+  "note": "A structured and mostly plausible plan with a workable quarantine rule and specific CI levers, but its targets are loosely baselined, it conflates run-level and test-level flake rates, and it lacks per-intervention costs, risks and honest limits on what two engineer-weeks can achieve.",
+  "usage": {
+    "inputTokens": 3119,
+    "outputTokens": 918,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0156688
+  }
+}

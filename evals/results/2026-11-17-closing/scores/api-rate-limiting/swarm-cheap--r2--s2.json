@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-12T23:55:47.271Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011901,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the full minute's allowance, states parameters (600 tokens at 10/s; free 60 at 1/s), and compares against fixed windows (boundary doubling) and sliding window logs (memory/sort cost, ~6,000 timestamps), covering burstiness and memory/accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region stores, a local in-process bucket refreshed about once per second, a plan/3 share with peer borrowing, 0.1-0.5ms hot-path latency, and quantifies over-admission up to 3x for evenly spread clients and typically under 1.5x.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a 2ms store timeout off the critical path, a circuit breaker, a local fallback capped at share plus 20% margin, never erroring due to limiter failure, and a recovery merge taking the smaller of local and store counts.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Gives X-RateLimit-Limit/Remaining/Reset headers, a 429 with JSON body and Retry-After with jitter, and tells burst clients to back off and resume, though advice on pacing a burst is thin.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound and explicit about error sizes, but the claim that the 1.2x-per-region fallback is a single-client bound is loose (three regions could total 1.2x only if share is plan/3, which is consistent), and 'adopt the smaller count so the merge only tightens' plus unspecified mechanics of the 3x bound versus borrowing are slightly hand-wavy; also the 3x claim sits uneasily with the stated 2x incident threshold.",
+      "score": 2
+    }
+  },
+  "note": "A thorough, well-quantified design that covers all four success criteria with stated parameters and honest error bounds; minor looseness in the borrowing and merge mechanics keeps correctness at sound rather than exemplary.",
+  "usage": {
+    "inputTokens": 2565,
+    "outputTokens": 655,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011901
+  }
+}

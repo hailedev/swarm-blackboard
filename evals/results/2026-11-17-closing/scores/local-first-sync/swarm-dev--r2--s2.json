@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-12T23:55:11.428Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0145878,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "storage": {
+      "reason": "Picks SQLite with Yjs state in blobs and files on disk for attachments, and rejects Realm (sync tied to a paid hosted service), raw JSON files (no relational integrity) and server-dependent OT (violates no-server), with reasons tied to the no-server start and attachment handling, though the Realm and JSON reasoning is thin and not clearly tied to two-developer capacity.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Explains Yjs automatic text merge with a unified result, LWW for simultaneous attachments with a History view, and keeping binaries out of CRDT state, but never addresses deletes (note deleted on one device, edited on another), edits after weeks offline, or Yjs tombstone growth as a failure of the merge model, and the 'vector clock/timestamp LWW' for attachments is loosely specified.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete additive path (Device ID and per-note state already local, background sync agent uploading Yjs blobs and files over HTTP, no export/import), and says what to build in from day one, but omits user identity/accounts and the first-sync handshake (how device state reconciles with server state, deduping files), and the 'peer-to-peer local network discovery' step is an unneeded extra.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material errors: Yjs does not use vector clocks (it uses client IDs and state vectors) and 'discarding old vector clocks' during compaction is not how Yjs GC works; claiming Yjs merges 'based on operational precedence' with 'no text lost' is overstated for interleaving; calling SQLite's format a reason there is 'no schema migration' is vague; the 'TCP bridge' and 'REST API' sync story is underspecified, and a 5% monthly metadata growth threshold is arbitrary.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names metadata bloat, attachment orphaning/pointer mismatch, and write latency on low-end phones, with a concrete smoke test, a latency measurement, a 5% growth threshold with a pivot to compaction, and an Automerge fallback if Yjs is too heavy; the fallbacks are partial (no fallback for attachment inconsistency) and several important risks (sync of 10 MB files over mobile, schema evolution of Yjs docs, platform support for Yjs on mobile) are missing.",
+      "score": 2
+    }
+  },
+  "note": "A reasonably structured answer that makes sensible core choices (SQLite + Yjs + external attachments) and addresses all four criteria, but it is weakened by technical inaccuracies about Yjs internals and by thin coverage of deletes, long-offline merges, and identity/first-sync during migration.",
+  "usage": {
+    "inputTokens": 2638,
+    "outputTokens": 909,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0145878
+  }
+}

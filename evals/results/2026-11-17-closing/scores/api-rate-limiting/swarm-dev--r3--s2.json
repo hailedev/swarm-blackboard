@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 3,
+  "score": 2,
+  "at": "2026-12-12T23:56:11.187Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012567,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a sliding window counter built from two 30-second fixed windows and compares it to EMA, sliding window log and token bucket, but the burstiness argument is muddled (a 30s previous/current split is not a standard sliding window counter, and it dismisses token bucket on questionable grounds) and no concrete parameters beyond the window sizes are given.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes per-region local counters with async updates to a central Redis and names a 2x over-sell bound, but never explains how the regions actually see each other's usage (counters are pushed to Redis but never read back), and Redis placement and its latency are left vague.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with reasoning and a local fallback cap (150% of the plan rate, or a fixed 1000 RPM) with a recovery mechanism, but gives no timeout value to meet the 5ms budget, and raising limits during an outage is an odd and risky choice.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives 429, X-RateLimit-Limit, Remaining and Reset headers, and a dynamically computed Retry-After, but offers little concrete advice for burst clients such as jitter or spreading jobs, and Retry-After is described confusingly in terms of tokens and bucket leakage.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains several shaky claims: the 'previous 0-30s / current 30-60s' window is not a sliding window counter, the 2x over-sell is asserted without derivation, a client in a single burst under a 600 RPM limit clearly conflicts with the rejection of token buckets, the Remaining header is only a local count, and the citation brackets are empty.",
+      "score": 1
+    }
+  },
+  "note": "A reasonably complete four-part answer with the right overall shape (local-first, async sync, fail-open, standard headers), but weakened by an incoherent algorithm description, an unexplained cross-region sync, no timeout figures and some unsound claims.",
+  "usage": {
+    "inputTokens": 2858,
+    "outputTokens": 663,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012567
+  }
+}

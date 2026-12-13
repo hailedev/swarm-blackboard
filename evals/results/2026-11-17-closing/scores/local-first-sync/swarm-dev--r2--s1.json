@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-12T23:45:29.567Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0131378,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "storage": {
+      "reason": "Picks SQLite with Yjs state in blobs and attachments as files, rejects Realm (sync tied to a paid hosted service) and raw JSON files (no relational integrity), and ties the choice to the no-server start, though it never argues for the two-developer cost or attachment handling beyond a passing note.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Describes Yjs merging text deterministically so the user sees one unified document, and LWW on attachments with a History view, but it only cursorily covers failures: no treatment of deletes versus edits, devices offline for weeks, or tombstone growth, and it wrongly implies a vector clock decides LWW.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete additive path (Device ID, per-note CRDT blobs, background HTTP sync agent uploading existing records) that needs no export or import, but never addresses user identity or accounts, first-sync mechanics for notes on multiple devices, or what to decide now beyond the Device ID.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material errors: SQLite is not a 'stable binary format that requires no schema migration', a 'peer-to-peer sync protocol using local network discovery' is asserted without a real mechanism, Yjs does not use a per-note vector clock in the described way, a 5%-per-month growth threshold is arbitrary, 'compaction of old vector clocks' misunderstands Yjs state vectors and garbage collection, and 'Yjs merges on operational precedence' is loose.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names metadata bloat, orphaned attachments and write latency with concrete signals (a two-device smoke test, a 5% growth threshold, WAL latency tracking) and a fallback for Yjs memory (switch to Automerge) and for growth (compaction), but it omits risks like long-offline divergence, identity and auth, and mobile background-sync limits, and some fallbacks are thin.",
+      "score": 2
+    }
+  },
+  "note": "A reasonably structured answer with a sensible SQLite plus Yjs plus external-files architecture and a plausible additive migration, weakened by technical inaccuracies (vector clock and compaction claims, vague P2P sync) and shallow coverage of conflict failure modes and user identity.",
+  "usage": {
+    "inputTokens": 2638,
+    "outputTokens": 764,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0131378
+  }
+}

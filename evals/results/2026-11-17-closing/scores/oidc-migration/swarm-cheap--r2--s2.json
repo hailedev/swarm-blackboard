@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-12T23:56:45.732Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014258799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives a week-by-week ordered sequence from tenant setup to cutover, each phase with a stated reversal (disable tenant, feature flag off, purge by batch ID, remove login option), but the state after each step is only partly spelled out and the ordering is not argued; the bulk-import step (weeks 5-6) also sits oddly before the OIDC-enable step.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login (verify local bcrypt, forward to the hook) plus a bulk bcrypt import and a dormant-user path through the proxy, with no forced reset; however, forwarding plaintext to the provider is not discussed as a security implication, and the retirement of old hashes is limited to read-only for two weeks then drop, with the dormant tail left to a vague 'named owner' at cutover.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States a clear rule (the monolith is the OIDC client and issues its own session cookie) and covers logout via end-session and back-channel logout, but it ignores API clients and admin accounts, and the claim that stale sessions expire 'within the hour-scale rollback window' is shaky given an unchanged idle timeout.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Assigns each phase a two-week window and assumes half-time effort from three engineers, with no downtime and flag-based reversals, but there are no per-step effort estimates and it never names the step most likely to slip or adds buffer (it only notes the cutover date would slip if bulk import is unsupported).",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return (disabling local password verification), gives numeric preconditions (98 percent migrated, rehearsed rollback, backup verified), and lists a separate cleanup (drop column, remove handler, retire session store, delete hook); it lacks any explicit post-cutover monitoring window beyond the two-week read-only period.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly plausible, but there are internal inconsistencies: weeks 5-6 import hashes 'where the provider accepts' them while weeks 10-11 treat dormant users as unmigrated through a proxy, the 95 percent target conflicts with the 98 percent precondition, and 'async hook, retry later' cannot work without the plaintext password. The claim that rollback after cutover needs a password reset also contradicts the retained read-only hash column.",
+      "score": 1
+    }
+  },
+  "note": "A solid, specific, week-by-week plan with a well-defined cutover, weakened by thin dual-run edge cases, no slip-risk identification, no security discussion of forwarding plaintext, and several internal inconsistencies in the credential logic.",
+  "usage": {
+    "inputTokens": 2519,
+    "outputTokens": 897,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014258799999999999
+  }
+}

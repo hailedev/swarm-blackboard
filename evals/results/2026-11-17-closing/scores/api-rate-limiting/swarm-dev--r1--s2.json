@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:55:59.584Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012773,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket and contrasts it with fixed-window counters (edge-boundary burst amplification) and says it allows a full-quota burst, but never states bucket size or refill rate (e.g. capacity 600, refill 10/s) and does not compare against sliding window or leaky bucket on memory or accuracy.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes per-region in-memory buckets with async anti-entropy delta exchange every 10s and says a central Redis is rejected for latency, and names over-admission up to ~2x/3x; however the numbers are muddled (120 for free users is 2x, 1200 for paid is 2x, though three independent full buckets would give 3x) and the 'pre-funding with a conservative fraction' mitigation is mentioned but not specified.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Says the system falls back to local buckets with no synchronous network calls so the latency budget holds and that sync resumes later, but it never specifies a timeout on the store, calls returning 429 on drained buckets 'fail-open' (muddled), and gives no concrete recovery mechanism beyond 'corrected once sync resumes'.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies X-RateLimit-Limit and X-RateLimit-Remaining on every response and a 429 with a locally computed Retry-After formula, but omits a reset header and gives no advice for bursty clients (e.g. jitter, pacing, cache the headers); the 'HTTP/2 standards' claim for Retry-After is wrong.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several questionable claims: it conflates 'fail-open' with returning 429, cites HTTP/2 as the basis for Retry-After, says rejecting synchronous central storage is forced by 5ms without noting regional-share alternatives, and the 2x worst-case ignores that three independent full-size buckets allow up to 3x; it does admit the over-admission trade-off honestly.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable local-token-bucket-plus-async-sync design that meets the latency and availability constraints and admits its inaccuracy, but it is thin on parameters, failure timeouts and recovery, burst-client advice, and has a few muddled or incorrect technical statements.",
+  "usage": {
+    "inputTokens": 2451,
+    "outputTokens": 765,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012773
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-12T23:46:21.994Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012227,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.888888888888886,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a local token bucket and compares it against sliding window log (CPU/timestamp cost) and fixed window (boundary doubling) on burstiness and cost, but never states bucket size or refill rate parameters (beyond 'initialized with plan allowance').",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes per-region in-memory buckets with async updates to a central Redis counter and claims a bound of '20%' overshoot, but that figure is asserted without derivation and the design (every region initialized with full plan allowance) actually allows up to ~3x over-admission in a burst.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Specifies a 'conservative fail-open' falling back to a local limit at 50% of plan, which is a local fallback with reasoning, but gives no timeout value for the Redis call to meet the 5ms budget and no recovery/reconciliation story.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Lists X-RateLimit-Limit/Remaining/Reset headers, 429 with Retry-After, and some burst-client advice (pre-compute bursts, backoff), though the 'small incremental' 1s Retry-After is vague and per-region remaining values would be inconsistent.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Contains clear contradictions: the 20% overshoot bound is inconsistent with each of three regions starting with a full allowance, the 50% fail-open limit would throttle legitimate paying bursts contrary to the claim that bursts keep flowing, and async INCR to Redis doesn't actually feed back to local buckets so the 'source of truth' never constrains admission.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable-sounding structure covering all four areas, but the core cross-region quota mechanism is underspecified and its stated inaccuracy bound doesn't follow from the design, and the failure and client sections lack concrete timeouts and recovery.",
+  "usage": {
+    "inputTokens": 2823,
+    "outputTokens": 636,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012227
+  }
+}

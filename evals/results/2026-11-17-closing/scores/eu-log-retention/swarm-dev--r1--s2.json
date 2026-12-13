@@ -1,0 +1,46 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:59:51.956Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012887,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 42.42424242424242,
+  "scores": {
+    "schedule": {
+      "reason": "Gives periods per class (app logs 30d raw then 12mo pseudonymised; infra IPs hashed at ingestion with 30d raw access and 6mo hashed; backups 90d; audit 12mo) with purpose reasons and in-class minimisation, but the audit-log reason is thin ('required by law') and the infra-log section is internally inconsistent (hashed at ingestion yet raw IPs kept 30 days).",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "Notices the conflict and proposes per-tenant key destruction for backups plus tokenisation at Day 30, but redefines 'deletion' as 'rendering non-personal', never states honest limits (hashed IPs are typically still personal data, and pseudonymised logs often are too), and never addresses the 90-day backup window or contract wording.",
+      "score": 1
+    },
+    "enforcement": {
+      "reason": "Names a daily ETL pseudonymisation job, ingestion-time hashing, and a 'Compliance Audit Log' with timestamps, job IDs and status codes reviewed weekly, but the backup mechanism is vague ('logical deletion flags and key rotation at the storage level') and there is no concrete store-level lifecycle rule or TTL.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "Cites Art 6(1)(b)/(f), Art 5(2) and Recital 26, but misapplies Recital 26 by treating hashed IPs and token-replaced logs as non-personal, misframes the controller/processor roles for B2B customer data (the company is mostly a processor), omits data subject requests, treats legitimate interest as the basis for the 6-month period yet labels it 'raw IP', and makes no disclaimer about legal advice or national rules.",
+      "score": 0
+    },
+    "fit": {
+      "reason": "Relies on in-house scripts and weekly engineer review with no compliance team, which is plausible for six people, but it names no owners and does not offer a minimal first version; per-customer key management and context-aware free-text redaction are not trivial for the team.",
+      "score": 1
+    }
+  },
+  "note": "A structured answer that notices the backup and log conflict, but its central move (calling pseudonymised or hashed data non-personal) overclaims, and it neglects controller/processor roles and the honest limits of its deletion approach.",
+  "usage": {
+    "inputTokens": 2522,
+    "outputTokens": 762,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012887
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:48:21.179Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0157228,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "targets": {
+      "reason": "It gives numeric targets (under 2% flake, under 15 min CI) and a baseline method of running the suite ten times with per-test pass/fail logs, but it never honestly says what two engineer-weeks can or cannot reach; the 'under 2%' claim is asserted as achievable while it also leaves hard flakes quarantined.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It describes running the suite 10 times, separating job-level from test-level failures, and three cause categories (state pollution, external dependencies, infrastructure/races), plus 'automated logging', but the method is thin, 'infrastructure issues (race conditions)' blurs categories, and it omits timing/order dependence and any concrete automated collection from CI history.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It orders quarantine first, then stubbing external APIs, and explicitly leaves complex races and state pollution quarantined, with per-week effort figures, but the effort numbers are inconsistent (week-by-week plan sums to 4 engineer-weeks and contradicts the repeated 'one week diagnosis, one week fixes') and payoff-per-effort reasoning is only loosely stated.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It names parallel sharding across 8-16 jobs with an expected 75% reduction and dependency caching, which are specific levers, but it gives no risks for them (shard balancing, shared-state collisions, cost) and never scopes retries to a single job or the failing test.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It proposes automatic quarantine of new flakes, a weekly triage with an SLA, and isolated-reproduction requirements for new tests, which is a real mechanism, but it names no owner, no concrete deadline or flake budget, and no consequence for breach.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: a 10-run baseline is weak for detecting ~1-2% per-test flake rates, 8 shards giving a clean 75% cut ignores fixed setup and browser-test imbalance, the effort plan sums to 4 engineer-weeks against a 2-week cap, and the 'coverage check gate' is conflated with the quarantine rule.",
+      "score": 1
+    }
+  },
+  "note": "The answer is a reasonable but repetitive outline whose budget arithmetic does not add up and which lacks honesty about limits, retry scoping, and an enforceable owner-and-deadline rule.",
+  "usage": {
+    "inputTokens": 3656,
+    "outputTokens": 816,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0157228
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 3,
+  "score": 2,
+  "at": "2026-12-12T23:55:53.147Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011193,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity 600 and refill 10/s for the 600/min plan, 60 and 1/s for free; compares against fixed window (2x boundary burst), leaky bucket (smooths bursts away), and sliding window log (memory/time cost), covering burstiness, memory and accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region in-memory buckets with a one-third fixed share, async push to a shared store every 1-5 seconds with rebalancing, local check under 1 ms, and quantifies inaccuracy (up to two thirds under-admission, overshoot up to about one plan-limit).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Store calls are off the request path with a short timeout and circuit breaker, regions fall back to local buckets, with fail-open for paid and fail-closed for free tiers reasoned out, and resync on recovery; the timeout value is not given numerically but the budget is clearly protected.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, 429 with Retry-After computed from time to next token plus 20% jitter, and advises treating Remaining as advisory; burst-client advice is present though brief.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and explicit about guarantees, but the under-admission figure and the quota-sharing arithmetic are somewhat loose (e.g. a one-third fixed share conflicts with the claim that a bucket of full plan capacity serves a 2-second burst), and fail-closed on free tier is described a bit inconsistently with local share enforcement.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-structured design that meets every criterion with named parameters and quantified inaccuracies, with minor looseness in how the per-region share interacts with the stated bucket capacity.",
+  "usage": {
+    "inputTokens": 2321,
+    "outputTokens": 633,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011193
+  }
+}

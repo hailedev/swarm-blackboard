@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:56:31.293Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0129728,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "Four numbered steps with weeks, a flag-based rollback for each and the state after each (e.g. 'endpoint exists but is dark'), plus a cutover and cleanup phase; but ordering is not much justified, and the post-Step-4 stages (100% ramp, soak, cutover) are not placed on the calendar.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration (verify against bcrypt, return profile and password so the provider stores its own hash) and handles dormant accounts with an explicit trade-off, and says hashes are deleted after soak; it does not discuss the security implications of the long window or give a firm plan for users who never log in.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Gives a clear rule (monolith keeps server-side sessions, OIDC token exchanged for a local session on first contact), says logout must revoke both, and mentions aligning lifetimes; it omits API clients, admin accounts, and expiry mid-switch in any concrete form.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Weeks are assigned to early steps and the plan is incremental and flag-driven, but there is no effort estimate for three part-time engineers and no step is named as most likely to slip or buffered.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the cutover criterion (near-100% migrated, error budget held for weeks), distinguishes the flag flip from the true point of no return (deleting hashes and verifier), and gives a cleanup list; but there is no explicit post-cutover monitoring period beyond a vague soak.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Claims about OIDC, bcrypt migration hooks and token-to-session exchange are sound and it flags rate limits and data-protection checks; however, 'ramp to 100%' while unmigrated dormant users still need local verification is somewhat in tension, and the hook mechanics (routing 'unknown user' fallback) are left vague.",
+      "score": 2
+    }
+  },
+  "note": "A competent, coherent strangler-style plan with real reversibility and a sensible distinction between flag cutover and true irreversibility, but thin on effort estimation, dual-run edge cases and the dormant-user end state.",
+  "usage": {
+    "inputTokens": 2686,
+    "outputTokens": 735,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0129728
+  }
+}

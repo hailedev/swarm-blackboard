@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 3,
+  "score": 1,
+  "at": "2026-12-12T23:47:32.646Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0134848,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "sequencing": {
+      "reason": "Five phases are ordered (setup, dual-auth, migration, session bridge, cutover) with an end state for each, but only the final cutover has a rollback story, so most steps lack stated reversal paths and the ordering is not justified.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "It covers lazy hash push at login and a bulk import for dormant users with no forced reset, but it assumes the IDP can store bcrypt hashes in a custom attribute and verify them from there, which is not explained, and it says nothing on retiring hashes or the security risks of exporting hashes in bulk.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "It says the monolith verifies existing sessions and a 'session bridge' maps legacy cookies to short-lived OIDC tokens, which is vague. Logout is not addressed, nor are API clients, admin accounts, or mid-switch session expiry.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "It fits a 12-week schedule with three part-time engineers and no downtime, but gives no effort estimates per step and names no step likely to slip or buffered.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines a PoNR after the exclusive traffic switch with a 24-hour stability criterion and a cleanup of hash tables after 30 days. However, declaring PoNR while the DB is read-only and the flag still reverts is contradictory, there is no week-long monitoring plan, and the cleanup list is thin.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "It contains questionable claims: IDPs do not typically verify bcrypt hashes stored in a custom attribute, while the real mechanism is a custom DB connection or a supported import. It treats the monolith DB going read-only as keeping rollback intact (a write-blocked monolith can't create sessions or accept password changes), and it describes a hook that 'pushes' hashes while the monolith also bulk-exports hashes, which undercuts the lazy-migration rationale.",
+      "score": 1
+    }
+  },
+  "note": "The answer is a plausible-looking phased outline but is thin on per-step reversibility, session and logout mechanics, effort estimates and risk, and it has technical inconsistencies around bcrypt handling and the rollback/PoNR boundary.",
+  "usage": {
+    "inputTokens": 2872,
+    "outputTokens": 749,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0134848
+  }
+}

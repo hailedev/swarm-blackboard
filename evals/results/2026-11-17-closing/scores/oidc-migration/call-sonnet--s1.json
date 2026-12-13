@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:46:41.741Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.018407,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 90.47619047619048,
+  "scores": {
+    "sequencing": {
+      "reason": "Six numbered steps with week ranges, a 'true afterwards' state for most steps, and a flag-based reversal for each (Step 1 'leaving the flag off', Step 3 'any bucket can be reduced instantly', Step 6 disablement 'reversible within the hour'); the order is justified reasonably (dark integration, then staff, then canary, then full) though Step 5 has no explicit reversal.",
+      "score": 3
+    },
+    "credentials": {
+      "reason": "Describes lazy migration through the provider hook verifying bcrypt on first login, no reset, a measured dormant tail with a bulk-hash-import option or an indefinitely kept hook, and a freeze of legacy password writes, backup and later dropping of the hash column; the security implications of the window (hook as attack surface, rate limiting, no password logging, fail closed) are touched on but the hash-retirement discussion is brief.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "States a clear rule that sessions stay monolith-issued and server-side regardless of login path, existing sessions remain valid, tags session origin, and covers logout (RP-initiated once authoritative) and password change routing; API clients, admin accounts and session expiry mid-switch are only mentioned as uncovered (MFA, social, API tokens 'need their own mapping').",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Week-range allocations fit within a 12-week quarter, the flag gives minutes-level reversal, and the plan names Step 4 as the likeliest to slip and says it tolerates stopping at any step; but there is no per-step effort estimate in person-days and no explicit buffer is built in.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Defines the point of no return as the provider becoming the sole password authority, with a criterion (a week of frozen legacy writes, a backup, a several-day hold with the legacy path disabled) and a cleanup list; monitoring after cutover is only implied by 'hold for several days', not a defined week-long watch.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and precise about limits: custom-database/migration hook behaviour, bcrypt hashes not recoverable without plaintext, bulk import only if the provider supports bcrypt, keying authorisation on the internal ID, and the hook becoming a login dependency; the quoted 'lockouts' and the rate-limited hook are sensible and nothing materially wrong appears.",
+      "score": 3
+    }
+  },
+  "note": "A strong, realistic plan built on a flag-driven lazy migration with honest caveats; its main weaknesses are thin treatment of API clients/admin accounts and the absence of per-step effort estimates and explicit schedule buffer.",
+  "usage": {
+    "inputTokens": 3161,
+    "outputTokens": 895,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1254,
+    "reasoningTokens": 0,
+    "costUsd": 0.018407
+  }
+}

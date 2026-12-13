@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:47:18.256Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014536799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 40.476190476190474,
+  "scores": {
+    "sequencing": {
+      "reason": "Four phases with weeks and a state after each, and phases 1, 2 and 4 get a revert story, but Phase 3 is just called 'pre-cutover', no order justification is given, and the Phase 4 cutover is partly contradicted by the later claim that the monolith stays source of truth for passwords.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Phase 2 does a lazy migration at login against the bcrypt hash, but Phase 3 claims to migrate dormant users offline by 'validating the hash locally and sending the resulting plaintext password', which is impossible because a bcrypt hash cannot be reversed and the plaintext is only available at login, so the dormant-user handling does not work.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "States a dual-store rule (legacy cookie or OIDC token, checked in order) and that legacy sessions are invalidated at next login, but gives no logout behaviour, no handling of session expiry mid-switch, API clients or admin accounts, and the claim that legacy sessions are 'linked' to IDP accounts is vague.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Fits twelve weeks into a quarter and mentions config flips for one-hour reversal, but gives no effort estimate per phase for three part-time engineers and does not name which step is likely to slip.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Names Week 10 IDP-Primary as the point of no return with a one-week stability check and a two-week window before dropping password columns, but calls the cutover trivially reversible by config flip (so it is not really a point of no return) and gives no explicit criterion or monitoring metrics.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The central claim that plaintext passwords can be recovered from bcrypt hashes for an offline bulk migration is a material error that breaks the dormant-user path, the plan contradicts itself (summary says all users migrated offline before cutover, while the monolith holds hashes), and it ignores that IDP imports can generally accept bcrypt hashes directly or use lazy hooks.",
+      "score": 0
+    }
+  },
+  "note": "The plan has a plausible phased shape with reversible config flips, but its offline migration of dormant users depends on reversing bcrypt, which undermines the credential story, and it is thin on logout, edge cases and effort estimates.",
+  "usage": {
+    "inputTokens": 3263,
+    "outputTokens": 776,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014536799999999999
+  }
+}

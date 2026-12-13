@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:46:57.474Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014208799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives week-by-week phases (bridge table and flags, staging hook, 1/10/50% ramp, all-users dual, rollback drill, gates then PONR, cleanup) with flag-based revert and state after several steps, but the week 11-12 step is thin, per-step reversal and 'what is true after' are uneven, and the ordering is not much justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login (verify bcrypt, pass plaintext in memory over TLS to the IdP hook, never persist it), explains why raw bcrypt import is avoided, handles dormant users with a passwordless/magic-link path, and plans hash retirement with an encrypted archive, but the security discussion of the window is brief and archiving hashes undercuts retirement.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Sets a clear rule via provider_user_links for which system authorises a session, covers logout both ways (end-session and back-channel), token lifetimes, and shortened legacy session TTLs before the PONR, but does not address API clients, admin accounts, or session expiry mid-switch.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "States about 13 weeks at roughly 40% time and ramps within the quarter, but gives no per-step effort estimate and does not name the step most likely to slip or add buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the PONR as the auth_provider_only flag with explicit numeric gates (error rate, 98% migrated, rollback drill, SLA, hook health check), notes it stays reversible until hashes are deleted, and lists cleanup with hold periods, but gives only a two-week no-traffic wait rather than a defined week of post-cutover monitoring and has a thin treatment of the 2% unmigrated users.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "OIDC claims (sub, back-channel logout, end-session), bcrypt non-import, and lazy migration are sound and assumptions are flagged, but some confusion exists: the 'point of no return' is described as reversible within an hour, and the magic-link plus 'identity with no credential' claim is assumed rather than verified.",
+      "score": 2
+    }
+  },
+  "note": "A solid, practical lazy-migration plan with flag-based reversibility and concrete gates, but it is weaker on effort estimates and slip risk, session edge cases (API clients, admins), and has a muddled notion of the point of no return.",
+  "usage": {
+    "inputTokens": 2904,
+    "outputTokens": 815,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014208799999999999
+  }
+}

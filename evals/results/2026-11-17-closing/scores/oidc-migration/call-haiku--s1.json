@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:46:49.794Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0129228,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "Four numbered steps with weeks, flags, per-step state ('endpoint exists but is dark', 'two working login paths') and rollback notes, ending in provider control; but the rollback for step 4 is only 'minutes' via config and the ordering is not argued, and it stops short of numbered steps for cutover and cleanup.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration verifying against bcrypt and re-storing in the IdP, with a migrated flag, and handles dormant users by keeping the local path or an explicit business decision; retirement of hashes is covered only in the cleanup list and the security implications of the dual-hash window are not discussed.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States a clear rule (OIDC token exchanged for a local server-side session, monolith as the single session store) and that logout must revoke both sessions, but omits API clients, admin accounts and session expiry mid-switch beyond a vague line about aligning lifetimes.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Week ranges per step suggest it fits the quarter and flags give fast reversibility, but there is no per-step effort estimate for three part-time engineers and no step named as the likeliest to slip or buffered.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the true point of no return as deleting hashes and the verifier, with a criterion (near 100% migrated, error budget held for weeks, soak period) and a concrete cleanup list; there is no explicit week-long post-cutover monitoring plan, and the dormant accounts left unmigrated sit awkwardly against the cutover criterion.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Claims about OIDC, bcrypt lazy migration, hooks and sessions are sound and it flags checking hook security and rate limits, but it glosses over that routing is by user percentage while unmigrated users must still hit local login, and does not say how a user not yet in the IdP is handled once routed there.",
+      "score": 2
+    }
+  },
+  "note": "A competent, sound plan with good reversibility and a sensible two-stage point of no return, weakened by missing effort estimates, no named slip risk, and thin dual-run edge cases.",
+  "usage": {
+    "inputTokens": 2686,
+    "outputTokens": 730,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0129228
+  }
+}

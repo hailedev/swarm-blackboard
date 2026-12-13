@@ -1,0 +1,46 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "call",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:50:34.346Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013285,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 48.484848484848484,
+  "scores": {
+    "schedule": {
+      "reason": "It gives 14 days for application logs, 90 days for infrastructure logs, 12 months for audit logs and 90 days for backups, each with a purpose-based reason (troubleshooting, forensics, security requirement), but it describes minimisation within classes only by shortening retention and scoping audit logs to auth/config events, with no pseudonymisation or free-text redaction.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "It notices that backups and logs outlive 30 days and proposes disabling access plus an automated overwrite scan on restore, but it keeps 90-day backups that physically exceed the promise, never mentions per-tenant keys, and never says the contract wording should change to match practice; 'logical unavailability' is presented as satisfying the contract, which overclaims.",
+      "score": 1
+    },
+    "enforcement": {
+      "reason": "It names ELK/Splunk purge jobs, cloud lifecycle policies on snapshots and separate retained enforcement logs recording the count of records removed, which is a concrete per-store mechanism with an evidence trail, though the details are thin and it says nothing about the audit-log expiry job.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "It correctly cites storage limitation, purpose limitation and legitimate interests, and notes that IP addresses are personal data, but it argues that backups are not 'processed' unless restored (wrong), calls IP addresses personal data only if linked to an identified individual (incorrect under the identifiability test), and omits controller/processor roles and data subject requests.",
+      "score": 1
+    },
+    "fit": {
+      "reason": "The approach is plausible for six engineers, using cron jobs, cloud lifecycle rules and a logging stack, but it names no owner for any mechanism, does not define a minimal first version, and leans on an assumed ELK/Splunk stack and an 'immutable system log' without scoping the effort.",
+      "score": 1
+    }
+  },
+  "note": "The answer gives sensible retention periods and concrete enforcement with evidence logs, but its deletion reconciliation and GDPR treatment contain misstatements (backups not 'processed', logical unavailability equals deletion) and it never aligns contract wording with practice or assigns owners.",
+  "usage": {
+    "inputTokens": 2911,
+    "outputTokens": 724,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013285
+  }
+}

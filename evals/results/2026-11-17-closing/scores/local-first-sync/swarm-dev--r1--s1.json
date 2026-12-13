@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:45:22.348Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014187799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 47.22222222222222,
+  "scores": {
+    "storage": {
+      "reason": "Picks SQLite in WAL mode for notes plus SHA-256-keyed files for attachments, and rejects pure file-system storage (no transactional integrity) and attachments inside CRDT payloads (resends whole docs, bloats sync), which ties to the 10 MB attachment constraint; but the TEXT/hex encoding of a binary blob is a weak choice and the Yjs-vs-Automerge size claim is stated without support.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Describes Yjs silent merge with client-ID tie-breaking and a 'Merge Conflict' banner with diff view, but the banner is incoherent (CRDT merges never report a conflict to diff against), and it says nothing about deletes, attachment conflicts, or devices offline for weeks.",
+      "score": 1
+    },
+    "migration": {
+      "reason": "Gives a concrete idea (hosted endpoint added as another peer, same Yjs delta protocol, unchanged local schema), but relies on a local HTTP server on a phone/laptop which is impractical, and omits identity/auth, note IDs, and what to decide now (e.g. stable note and device IDs) to keep the path open.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several material errors: hex-encoding binary in a TEXT column inflates size and is not 'inspectable'; 'BinaryEncoder/Decoder' is not how Yjs state is serialized (encodeStateAsUpdate); 'vector space logic' is meaningless; claims Yjs merges can cause 'unexpected text loss' needing a banner; pruning history after one peer syncs contradicts Yjs GC and risks divergence; a local HTTP peer server on mobile is unrealistic.",
+      "score": 0
+    },
+    "risks": {
+      "reason": "Names storage bloat, local HTTP blocked by firewalls, and silent merge issues, with some early checks (weekly DB size monitoring, 100 two-developer edit sequences, 30s heartbeat) and a QR-code fallback; but thresholds are arbitrary, the main risk is hand-waved as 'assume CRDTs are sufficient', and fallbacks are thin or inconsistent.",
+      "score": 2
+    }
+  },
+  "note": "The answer covers all four success criteria in structure and has some concrete ideas, but its technical foundations (hex-encoded blobs, local-HTTP P2P as the migration base, a conflict banner that contradicts CRDT semantics, unsafe GC advice) are shaky enough to undermine trust in the recommendation.",
+  "usage": {
+    "inputTokens": 2768,
+    "outputTokens": 843,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014187799999999999
+  }
+}

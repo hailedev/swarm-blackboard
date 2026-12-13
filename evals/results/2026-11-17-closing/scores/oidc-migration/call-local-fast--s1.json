@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:47:41.309Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0153128,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 28.57142857142857,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven ordered steps ending with OIDC in control, but only Step 3 states a real rollback (flag toggle within an hour) and Step 6 is declared irreversible; Steps 2, 4, 5 have no reversal story and the ordering is not justified (e.g. lazy migration appears in Step 5 after 100% rollout in Step 4).",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "It rejects forced resets and gestures at a login-time migration for dormant users, but the mechanism is muddled ('hashes their stored bcrypt password against the provider's requirements', hooks that 'accept a username and bcrypt hash'), never states that the plaintext is verified against the old hash and then created in the IdP, and has no plan for retiring old hashes or for the never-logged-in tail.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "It gives a precedence rule (OIDC token first, then legacy cookie) and mentions monolith-issued cookies, but it contradicts itself on session ownership and says nothing about logout, session expiry mid-switch, API clients, or admin accounts.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "The answer never estimates effort per step, never mentions the three part-time engineers or the quarter's calendar, and does not name any step likely to slip; it only asserts that some flags are reversible.",
+      "score": 0
+    },
+    "cutover": {
+      "reason": "It names a point of no return (disabling legacy password validation) with a criterion of '100% of active users have logged in', but that criterion is unrealistic for dormant users, there is no post-cutover monitoring period, and the cleanup list is thin and partly wrong (deleting passwords from memory buffers, removing bcrypt 'if desired').",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Several claims are shaky or wrong: the monolith issues its own session after OIDC login, validating legacy cookies 'against local bcrypt' conflates sessions with password hashing, 'hashes their stored bcrypt password already known' is incoherent since the server only holds hashes, the 'sync active session stores with IdP metadata' check is vague, and the plan is self-contradictory because the cutover requires 100% migration while dormant users are said to remain on the legacy path.",
+      "score": 1
+    }
+  },
+  "note": "A plausible-looking staged outline, but it is vague and internally inconsistent on the actual credential migration and dual-run session rules, offers weak reversibility and no effort or slip analysis, and its cutover criterion cannot be met for dormant users.",
+  "usage": {
+    "inputTokens": 3346,
+    "outputTokens": 837,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0153128
+  }
+}

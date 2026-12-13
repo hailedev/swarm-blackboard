@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 3,
+  "score": 2,
+  "at": "2026-12-12T23:58:12.303Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0131808,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "targets": {
+      "reason": "It gives numeric targets (flaky build rate <2%, CI under 39 min) and a baseline method from the last 20-30 builds' logs, and it admits ~27-35 flaky tests will remain unfixed, but the 45-to-39 target is timid and the baseline definition is muddled.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It uses historical pass/fail and retry data across 20 builds to rank offenders and names race conditions, environmental issues and deterministic failures, but its cause categories are thin (no shared state, order dependence, external services) and it describes no automated collection beyond manually reviewing logs.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Three interventions are ordered with effort in engineer-weeks that sum to 2, but the ordering is only loosely justified by payoff and nothing is explicitly left out; the delete step also sits uneasily with the replacement-coverage constraint.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It offers dependency caching, test ordering and pruning with expected savings (10-15 and 2-5 min), but it ignores parallelism/sharding, job-scoped retries and test selection, and states no risks of the levers; the 45-to-39 target also conflicts with its own 15-20 min savings claim.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It proposes an automatic quarantine rule (more than 2 failures in 20 runs), a nightly-only suite, a ticket, a merge gate for new flaky tests and a rotating owner, but it sets no deadline for quarantined tests and no consequence for breaching the rule.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: the 'at least one test passed upon re-run' definition is wrong, 8% of runs failing does not imply 32-40 flaky tests, the 45-to-39 target is inconsistent with its 15-20 min savings, and pruning 50 tests with no stated coverage check strains the deletion constraint.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable, budget-aware plan with the right overall shape, but it lacks parallelism and per-job retry levers, has internal inconsistencies in the numbers, and is vague on enforcement and on how deletions satisfy the coverage rule.",
+  "usage": {
+    "inputTokens": 2705,
+    "outputTokens": 752,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0131808
+  }
+}

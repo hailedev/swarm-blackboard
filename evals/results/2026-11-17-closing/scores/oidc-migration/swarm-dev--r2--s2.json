@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-12T23:57:05.340Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014062799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 38.095238095238095,
+  "scores": {
+    "sequencing": {
+      "reason": "The answer gives a week-based sequence (prep weeks 1-2, lazy migration weeks 3-10, cutover 11-13) with state described at some points, but reversal is mostly asserted ('reversible within an hour') without concrete mechanisms, and the order is not really justified.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "It describes lazy migration at login (verify against monolith bcrypt, push to IdP) and says dormant users stay in the monolith, but then archives/purges them in week 13 with no plan for how they get back in, and it has the monolith send the verified credential to the IdP, which is muddled.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "It states legacy sessions remain valid until expiry and new logins get OIDC tokens, with a 'unified cookie domain', but gives no real rule on session ownership, no logout behavior, and nothing on API clients or admin accounts.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "A 13-week timeline is given but there is no effort estimate per step for three part-time engineers, and no step is identified as likely to slip; the 85-90% login assumption is flagged but not buffered.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines a point of no return and a week-13 cleanup after a week of stable running, but the PoNoR is confusingly placed twice (week 11 and week 13), and the criterion is vague ('85-90% migrated', 'zero errors') while dropping the DB leaves unmigrated users locked out.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: sending plaintext passwords from monolith to IdP is described as a 'hash push', the mTLS/hook assumption contradicts how login-time migration hooks usually work (IdP calls out), cutting over with ~10-15% unmigrated users and purging them contradicts the no-forced-reset constraint, and calling the plan reversible after dropping the DB is wrong.",
+      "score": 1
+    }
+  },
+  "note": "A readable but thin plan whose key flaw is that it abandons or purges dormant users, effectively forcing a reset, while its reversibility and session handling remain mostly asserted rather than designed.",
+  "usage": {
+    "inputTokens": 3301,
+    "outputTokens": 721,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014062799999999999
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-12T23:50:22.563Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013521,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 69.6969696969697,
+  "scores": {
+    "schedule": {
+      "reason": "It gives per-class periods (app logs 30 days, infra logs 30 days raw then up to 1 year anonymized metadata, audit logs 12 months, backups 90 days) with purpose-based reasons and a clear PII-stripping split, though the audit log content is described oddly ('non- data') and the rationale for 30 days is tied to the deletion contract rather than operational need.",
+      "score": 3
+    },
+    "deletion": {
+      "reason": "It identifies the backup/30-day conflict and proposes per-customer key destruction plus index removal, admitting backups physically persist up to 90 days; it does not address the logs-contain-customer-data case or rewording the contract to match practice, and the per-tenant key assumption is unexplained.",
+      "score": 2
+    },
+    "enforcement": {
+      "reason": "It names a daily cron script that purges, anonymizes, and triggers key revocation, with execution logs recording counts and errors plus quarterly recovery tests as evidence; mechanisms are one script rather than per-store lifecycle rules/TTLs, and 'immutable' logs are not concretely specified.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "It correctly invokes Art. 5(1)(e), Art. 17, Art. 6(1)(f), Art. 5(2) and states its limits, but overclaims by calling 'reasonable efforts' a recognized standard and citing Art. 17(3)(e), ignores controller/processor roles (the company is a processor for business customers), and treats lawful basis loosely.",
+      "score": 1
+    },
+    "fit": {
+      "reason": "A single cron script run by one engineer and a quarterly test on a dummy account suit a six-person team without compliance staff, but it names no clear owner beyond 'one engineer' and does not frame a minimal defensible first version.",
+      "score": 2
+    }
+  },
+  "note": "A workable, coherent policy that spots the backup conflict and proposes key-destruction, but it is weakened by GDPR role/basis errors and overclaiming, and it is silent on contract alignment.",
+  "usage": {
+    "inputTokens": 3324,
+    "outputTokens": 665,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013521
+  }
+}

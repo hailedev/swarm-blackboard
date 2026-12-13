@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 3,
+  "score": 2,
+  "at": "2026-12-12T23:57:11.424Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0128048,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 38.095238095238095,
+  "scores": {
+    "sequencing": {
+      "reason": "Five phases across 12 weeks with an end state each, but the reversal story is thin: only the Week 11-12 cutover gets an explicit rollback (revert the config flag), the earlier phases are not shown to be reversible, and the order is not justified.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "Covers an on-login hook plus a bulk import for dormant users, which addresses the never-login case, but pushing hashes into a 'custom attribute' via bulk export is questionable, and it does not say how the old hashes are retired or discuss security implications of the window.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "A Session Bridge maps the monolith cookie to a short-lived OIDC token and says new logins get OIDC sessions, but it gives no rule for logout in either system, no expiry mid-switch handling, and no mention of API clients or admin accounts.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Claims 12 weeks and three part-time engineers fit with zero downtime and no forced reset, but gives no effort estimates per step and does not name or buffer the step most likely to slip.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines a cutover in Weeks 11-12 with a 24-hour stability criterion and a cleanup list (archive hash tables after 30 days, decommission hooks), but the criterion is thin and there is no week-long monitoring plan.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: a hosted IdP with a custom attribute holding raw bcrypt hashes is not how credential verification works, the plan is internally contradictory (a one-hour rollback after declaring PoNR at 24 hours, read-only monolith DB while still the verifier), and 'monolith session cookie mapped to OIDC token' is vague.",
+      "score": 1
+    }
+  },
+  "note": "A readable, structured plan that hits every requested section, but it is shallow on reversibility per step, session edge cases, and effort estimates, and it has technical inconsistencies around bcrypt handling and the point of no return.",
+  "usage": {
+    "inputTokens": 2872,
+    "outputTokens": 681,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0128048
+  }
+}

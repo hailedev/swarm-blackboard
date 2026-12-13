@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-12T23:56:05.007Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012147,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.888888888888886,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and argues it against sliding window log (timestamp/CPU cost) and fixed window (boundary doubling) with the burst-consumption rationale, but never states bucket capacity or refill rate parameters (e.g., 600 capacity, 10/s refill).",
+      "score": 2
+    },
+    "state": {
+      "reason": "Gives a regional design (per-region in-memory buckets plus async updates to a central Redis counter) and says overshoot is 'up to 20%', but each region initialized with the full plan allowance implies up to 3x (200%) over-admission, and how the global counter feeds back into local buckets is never specified.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses a conservative fail-open with a local fallback limit at 50% of plan and gives reasoning, but specifies no timeout against the 5 ms budget and no recovery path when Redis returns; the 50% figure is also unreconciled with three independent regional buckets.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Lists X-RateLimit-Limit, -Remaining and -Reset headers, a 429 with Retry-After, and some burst advice (pre-compute burst windows, backoff), but the fixed '1 second' Retry-After is arbitrary and not tied to the token refill time.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The 20% bound contradicts the described design (full allowance per region implies up to 200% over-admission), and the claim that the global Redis counter bounds long-term compliance is unsupported because nothing explains how it throttles local buckets; the closing 'final verification' overclaims.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable local-bucket-plus-async-sync outline with good client-facing detail, but the central quantitative claim (20% overshoot) is inconsistent with its own per-region full-allowance design, and the sync mechanism and failure timeout are underspecified.",
+  "usage": {
+    "inputTokens": 2823,
+    "outputTokens": 628,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012147
+  }
+}

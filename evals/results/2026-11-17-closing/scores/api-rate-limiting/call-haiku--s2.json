@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:55:35.331Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011781,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and argues against fixed-window (2x boundary burst), sliding-window log (per-request timestamps, memory) and leaky bucket (penalises bursts), covering both burstiness and memory/accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Rules out a global store because of 50-150 ms cross-region RTT, describes per-region buckets with async replication every 100-500 ms and per-region shares, and quantifies overrun as (regions-1) x lag x peak rate, about 100-200 requests for a 6,000/min customer.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a 2 ms hard timeout inside the 5 ms budget, fail-open with a conservative in-process fallback bucket, a circuit breaker to cut latency, and alerting on fallback mode; recovery is only implied by the breaker closing, not explained.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Gives RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, 429 with Retry-After computed from token refill (noted as a floor), plus exponential backoff with jitter and advice to smooth bursts.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and explicit about what is not guaranteed (Retry-After is a floor, accuracy is approximate, overrun during outages), though the overrun formula is slightly inconsistent with the bucket-capacity burst and the fallback sizing is left open.",
+      "score": 3
+    }
+  },
+  "note": "A strong, well-reasoned design that names its algorithm, bounds its regional inaccuracy with numbers, meets the latency budget with a timeout and local fallback, and is candid about its limits; the main gaps are the unspecified fallback recovery and undecided share-split policy.",
+  "usage": {
+    "inputTokens": 2625,
+    "outputTokens": 631,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011781
+  }
+}

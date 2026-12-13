@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 3,
+  "score": 2,
+  "at": "2026-12-12T23:55:17.431Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0115558,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for metadata plus attachments as filesystem files, and rejects Realm, single-BLOB storage and JSON files, with the 10 MB attachment/bloat reasoning tied to the app's constraints, though the Realm and JSON rejections are somewhat generic.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Names Yjs and says the user sees one merged document with no dialog, which is a mechanism plus visible behaviour, but attachment conflicts are waved off with 'file integrity checks', and deletes, edit-vs-delete, and weeks-long offline divergence and document growth are never addressed.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Proposes a nullable cloud_id generated lazily client-side at first sync, which is concrete and needs no manual migration, but it ignores user identity/accounts, how existing Yjs state gets uploaded, and what decisions must be made now (e.g. making IDs stable from day one rather than lazy).",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are wrong or confused: Yjs does not use vector clocks and operation IDs in that sense as described (it uses state vectors and client IDs, fine) but the 'Realm licensing restrictions' claim is dubious, 'detect a peer' triggering cloud_id generation is muddled, and the collision-check and risk framing (UUID collisions as primary risk) misjudge the real risks like CRDT history growth and attachment sync.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Lists UUID collision and UI blocking from attachment I/O with a mitigation and a two-instance mock-server test, but the main real risks (Yjs document growth, attachment sync bandwidth, mobile background limits, schema evolution) are missed and no fallback is given if a signal fires.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable SQLite-plus-Yjs skeleton with a sensible storage section, but conflict failure cases, migration prerequisites and risk analysis are thin and some technical framing is shaky.",
+  "usage": {
+    "inputTokens": 2247,
+    "outputTokens": 684,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0115558
+  }
+}

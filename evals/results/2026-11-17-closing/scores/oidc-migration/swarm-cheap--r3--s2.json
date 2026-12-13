@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 3,
+  "score": 2,
+  "at": "2026-12-12T23:56:52.356Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0135708,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "It gives a week-by-week order (staging IdP, flag-off path, 1% cohort, 10/50/100% ramp, dual period, go/no-go, cutover) with a short state after most phases and a flag-flip reversal for the cohort stages, but several steps lack explicit reversal paths and the ordering is only lightly justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes lazy migration at login (verify against bcrypt, create in IdP), the dormant-user case, an archive table of hashes and a verify-then-set fallback, but the dormant users are left on the monolith path or told to use recovery, and the security implications of the hash-retention window and bcrypt hash import are barely discussed.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "It states a rule (either monolith cookie or IdP token accepted, shared revocation list, short-lived access tokens) and covers logout, but the idea of 'mirroring' sessions between systems is vague and unconvincing, and there is no treatment of API clients, admin accounts or session expiry mid-switch.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "It gives a total of about 150 engineer-hours at 40% time and a 13-week schedule with no downtime, but offers no per-step effort and does not name which step is most likely to slip or add buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return (IdP sole verifier, monolith stops verifying) with a concrete go/no-go checklist, two weeks of error-rate stability, a rehearsed rollback and a post-cutover cleanup list with four weeks of monitoring, though the cleanup extends beyond the 13-week quarter.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The OIDC, bcrypt and revocation claims are plausible, but the plan has inconsistencies: it labels the point of no return as irreversible while keeping an archive and a rehearsed one-hour rollback, makes users on the dormant path depend on a retained monolith path after the monolith login code is removed, and the 'dual-validation' wording and 'mirror records' are muddled.",
+      "score": 1
+    }
+  },
+  "note": "A reasonably structured and mostly workable plan with a strong cutover section, but it is weak on effort estimates and slip risk, session dual-run edge cases, and the internal consistency of its dormant-user and point-of-no-return story.",
+  "usage": {
+    "inputTokens": 2700,
+    "outputTokens": 792,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0135708
+  }
+}

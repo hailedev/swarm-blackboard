@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 3,
+  "score": 1,
+  "at": "2026-12-12T23:46:10.921Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011193,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Chooses token bucket with stated parameters (capacity 600, refill 10/s; free 60 at 1/s) and compares it to fixed window (2x boundary burst), leaky bucket (smooths away bursts) and sliding window log (memory/time cost), covering burstiness and memory/accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes in-memory per-region buckets with one-third static shares, async push to a shared store every 1-5 seconds and rebalancing, with sub-millisecond local checks, and quantifies under-admission (up to two thirds of a burst) and overshoot (about one plan-limit).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Store calls are off the request path with a short timeout and a circuit breaker, regions fall back to local buckets, free tier fails closed while paying tiers fail open with reasoning, and resync on recovery is described, though the timeout value is not given and recovery is only briefly stated.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies 429 with Retry-After in seconds computed from time to next token plus up to 20% jitter, RateLimit-Limit/Remaining/Reset headers, and advises treating Remaining as advisory; guidance for burst clients is present via jitter and bucket-refill reset semantics but is not spelled out as explicit burst advice.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and the answer is explicit about its guarantees and non-guarantees; minor weaknesses are the loosely derived 'two thirds' and 'one plan-limit' bounds and the overlap between 'static shares' and rebalancing that is not fully reconciled.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-structured answer that meets every success criterion with specific parameters, quantified inaccuracies and an honest known-errors section, with only minor looseness in the derived error bounds.",
+  "usage": {
+    "inputTokens": 2321,
+    "outputTokens": 633,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011193
+  }
+}

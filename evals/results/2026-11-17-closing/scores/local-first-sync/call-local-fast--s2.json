@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "call",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:55:24.136Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0147578,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 47.22222222222222,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite plus Yjs/Automerge with attachments on the filesystem and rejects Realm/WatermelonDB, but the rejection reason (sync-layer dependencies) is thin and not tied to attachment size or team size, and the claim that the CRDT is 'JSON-like' storage is loose.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Describes CRDT merging of disjoint edits and a side-by-side diff UI for 'true conflicts', but this contradicts itself since CRDTs merge overlapping edits automatically with no conflict surfaced; attachments get only a dedup note and deletes, long offline periods and tombstone growth are not treated as failure cases.",
+      "score": 1
+    },
+    "migration": {
+      "reason": "Gives a concrete idea (same CRDT payload, sync adapter swapped from local to HTTP, server as another peer), but the 'two roots' local/cloud structure is confusing, there is no discussion of identity, account creation or first-sync of attachments, and the Bluetooth/Wi-Fi Direct local sync suggestion is a large unneeded scope for two developers.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material errors: says Yjs/Automerge use 'operational transformation logic' (they are CRDTs, not OT), claims CRDTs surface 'true collisions' requiring manual merge, calls 'Developer A/B' the editors, and states 'WatermelonDB/Realm' are NoSQL needing complex sync when WatermelonDB is SQLite-backed; also dedup of attachments by checksum is mentioned without noting that storage is not the CRDT's concern.",
+      "score": 0
+    },
+    "risks": {
+      "reason": "Names CRDT state bloat, split-brain and conflict UI complexity with concrete early tests (1,000 edits per note with a 50KB threshold, a 10% manual-conflict metric, a migration dry-run script), and gives compaction as a fallback for bloat, but fallbacks for the other risks are missing and 'split-brain' is a misframing of a CRDT system.",
+      "score": 2
+    }
+  },
+  "note": "The answer proposes a reasonable overall architecture (SQLite + Yjs/Automerge + adapter-based sync) with useful early tests, but it is undermined by technical misstatements about how CRDTs work and by a conflict-UI design that contradicts the guarantees of the engine it recommends.",
+  "usage": {
+    "inputTokens": 3243,
+    "outputTokens": 805,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0147578
+  }
+}

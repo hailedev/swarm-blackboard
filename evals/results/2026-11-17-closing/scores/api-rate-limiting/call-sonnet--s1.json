@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:45:48.545Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0162585,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute quota and refill of quota/60 (600-token bucket refilling at 10/s), and compares it against fixed window (2x boundary double-spend), sliding-window log (up to 6,000 entries per customer, too heavy), sliding-window counter (rejects legit burst) and leaky bucket (shapes/delays burst), covering burstiness, memory and accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes regional Redis with in-process cache, rejects a global store for cross-region RTT, and uses per-region slices (200/200/200) rebalanced every 1-2 s with a bounded synchronous peer borrow, naming both overshoot (about 10-20 requests at 600/min, 2-3% of quota) and false-429 over-enforcement.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Gives a 2 ms hard timeout inside the 5 ms budget, fail-open with reasoning (limiter must not take API down), a circuit breaker, and a coarse per-instance in-memory fallback limiter with alerting, though recovery after the store returns is only implied by the breaker's retry window.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit/Remaining/Reset headers, 429 with Retry-After plus jitter, a machine-readable body, documentation of burst behaviour, and advice to honor Retry-After with exponential backoff and jitter.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and explicit about guarantees (approximate Remaining, a few percent drift, not billing-grade metering), but the 'up to 3x' worst-case figure is loosely stated and the borrow-chunk mechanism is hand-wavy on details.",
+      "score": 3
+    }
+  },
+  "note": "A strong, well-reasoned design that hits every rubric criterion with quantified errors and honest caveats; minor looseness only in the worst-case overshoot bound and borrow mechanics.",
+  "usage": {
+    "inputTokens": 3403,
+    "outputTokens": 669,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1105,
+    "reasoningTokens": 0,
+    "costUsd": 0.0162585
+  }
+}

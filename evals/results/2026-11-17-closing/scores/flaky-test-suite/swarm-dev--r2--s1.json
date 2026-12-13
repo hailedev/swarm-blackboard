@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-12T23:48:27.935Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015032799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 54.761904761904766,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (<2% flaky tests, <30 min CI, no test failing more than once in ten runs) and a baseline method (three audit runs per test), but three runs is too few to measure per-test flake rates, the 8% run-failure rate is conflated with a flaky-test percentage, and the budget is not stated honestly.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It proposes a log-parsing RCA script with cause buckets (timing, state pollution, environmental drift) applied to the baseline audit, which is a real method with automated collection, but it omits order dependence and external services and offers only a vague dashboard rather than per-test history from CI.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Interventions are ordered (fix state pollution, quarantine browser races, delete duplicates) with hour estimates totalling 80 hours, but the 80 hours are the entire budget and leave nothing for sharding, caching, the prevention mechanism or the dashboard, and the payoff-per-effort reasoning and omissions are thin.",
+      "score": 1
+    },
+    "ci-time": {
+      "reason": "It names sharding into four runners and dependency/browser-binary caching with expected savings, so there are two specific levers, but it ignores job-scoped retries and test selection, states no risks such as shard imbalance, and says the sharding cost is '2 engineer-weeks if done separately', which contradicts the budget.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It gives a concrete mechanism: automatic quarantine at two or more failures in ten runs and a three-consecutive-pass gate for new tests, enforced by the script's output, but it has no named owner, deadline for fixing or deleting quarantined tests, or consequence for breach, so quarantined tests can pile up unseen.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several numbers do not hold together: the 80 hours exceed the budget once sharding is added, the claim that state pollution is 'deterministic to resolve' is overconfident, 400 tests at three runs each does not yield reliable flake estimates, and the closing claim that all targets will certainly be met is unsupported.",
+      "score": 1
+    }
+  },
+  "note": "The answer is well structured and hits the main components (baseline, classification, sharding, quarantine rule), but it is internally inconsistent about the two-engineer-week budget, thin on statistical rigour, and overconfident about reaching its targets.",
+  "usage": {
+    "inputTokens": 3386,
+    "outputTokens": 801,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015032799999999999
+  }
+}

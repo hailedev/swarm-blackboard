@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-12T23:46:05.134Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011041,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity 600 and refill 10/s (free: 60 at 1/s), argues against fixed window (boundary doubling) and sliding window log (about 6,000 timestamps, sort cost vs the 5 ms budget), and notes cheap two-number state.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region stores with local in-process buckets reconciled about once per second, a plan/3 share with peer borrowing, and names up to 3x over-admission for evenly spread clients, typically under 1.5x for real traffic.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Gives a 2 ms timeout off the critical path, a local fallback bucket at region share plus 20 percent, a circuit breaker (3 timeouts, retry every 10 s), never erroring the caller, and a recovery rule that adopts the smaller of local and store counts.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies X-RateLimit-Limit/Remaining/Reset headers, a 429 with a JSON body and Retry-After including jitter, and advises bursty clients to back off and treat Remaining as advisory, though it gives little burst-specific guidance such as pacing.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound and explicit about over-admission, but 1.2x per region during an outage is really up to 3.6x in total if spread across all three regions, which it understates, and the 'smaller of' merge rule is loosely specified.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-reasoned design with explicit error bounds; the main flaw is understating aggregate outage over-admission, which is up to about 3.6x across three regions rather than 1.2x.",
+  "usage": {
+    "inputTokens": 2565,
+    "outputTokens": 569,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011041
+  }
+}

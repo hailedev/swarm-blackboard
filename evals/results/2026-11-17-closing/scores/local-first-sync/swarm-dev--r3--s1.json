@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 3,
+  "score": 1,
+  "at": "2026-12-12T23:45:35.716Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011835799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 55.55555555555556,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for metadata with attachments as filesystem files and rejects Realm, single-BLOB storage and JSON files, with the BLOB rejection tied to 10 MB attachments and the JSON rejection to concurrent edits; reasoning is only loosely tied to the two-developer and offline constraints, and the Realm licensing claim is shaky.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Names Yjs CRDT merge with a single merged document and no conflict dialog, which is a mechanism plus user-visible behaviour, but failure modes are thin: attachment conflicts are waved off as 'file integrity checks', and deletes, long-offline divergence and merged-text readability are not discussed.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete lazy 'cloud_id' UUID per note generated client-side at first sync, so users migrate nothing, but it says nothing about identity/accounts, how the Yjs update history and attachment hashes upload, or what else to decide now (e.g. storing Yjs state from day one).",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: Yjs does not use vector clocks and operation IDs in the described way, 'industry best practices' is hand-waved, Realm licensing is wrong-ish, 'collision checks' on UUIDs are unnecessary, and 'connectivity detects a peer' conflates things; Yjs plus SQLite plus files does fit together though, and no limits or platform guarantees are stated.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names UUID collision (a negligible risk) and attachment I/O blocking with mitigations, plus a two-instance test with a mock server, but misses the real risks (CRDT document growth, merge result quality, attachment sync, Yjs-on-mobile cost) and gives no fallback if a signal fires.",
+      "score": 1
+    }
+  },
+  "note": "A coherent but shallow answer: sensible SQLite plus files plus Yjs choice and a workable lazy cloud_id path, undermined by technical imprecision and weak treatment of conflict edge cases and real risks.",
+  "usage": {
+    "inputTokens": 2247,
+    "outputTokens": 712,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011835799999999999
+  }
+}

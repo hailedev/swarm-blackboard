@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:56:38.077Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013698799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 73.80952380952381,
+  "scores": {
+    "sequencing": {
+      "reason": "The answer gives a week-by-week phase plan (weeks 1-2 bridge and flags, 3-4 staging hook, 5-7 percentage ramp, 8-10 full dual mode and rollback drill, 11-12 gates and cutover, 13 cleanup) with flag-based reversal, but the state after each step is only partly stated, the order is barely justified, and weeks 11-13 are thin.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes lazy migration at login (bcrypt verified, plaintext sent to the provider over TLS, hash then retired after a hold with encrypted archive), rejects bulk hash import, covers dormant users with credential-less identities and magic links, and notes the plaintext-in-memory exposure.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "It gives a rule keyed on provider_user_links, bidirectional logout (end-session and back-channel), short token lifetimes and session TTL reduction before cutover, but says nothing about API clients, service tokens or admin accounts, and the rule for mid-switch session expiry is vague.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "It states 13 weeks at about 40% time for three engineers and fits the quarter, but gives no per-step effort estimates and never names which step is most likely to slip or adds buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return as the auth_provider_only flag, with explicit numeric gates (error rate, 98% migrated, drill passed, SLA), keeps hashes so reversal stays possible, and lists cleanup, but post-cutover monitoring is only implied by two-week holds rather than a defined watch period.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims about OIDC sub linking, back-channel logout and bcrypt not being importable are mostly sound, but declaring the point of no return and then saying it remains reversible within the hour is muddled, the 98% gate versus dormant users is loose, and the answer is hedged with assumptions about the hook and passwordless support rather than precise about provider limits.",
+      "score": 2
+    }
+  },
+  "note": "A solid, well-structured plan strong on lazy credential migration and cutover gates, but weaker on API and admin edge cases, effort estimates and naming the riskiest step.",
+  "usage": {
+    "inputTokens": 2904,
+    "outputTokens": 764,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013698799999999999
+  }
+}

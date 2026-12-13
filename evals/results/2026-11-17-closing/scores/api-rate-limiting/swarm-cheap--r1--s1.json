@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:45:59.856Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012085,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with explicit parameters (600 capacity, 10 tokens/s for the paid example; 60 capacity, 1/s for free) and contrasts it with sliding window log (memory) and fixed/sliding window counter (boundary doubling, sub-window approximation), covering both burstiness and memory/accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region in-memory buckets plus a central store with periodic lease draws of about one third of the plan limit every ~10s, with sub-millisecond hot path, and quantifies overshoot as roughly 10-20% typical and up to about one plan-limit worst case per minute.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Gives a 50 ms background timeout with a circuit breaker, a fail-open choice with reasoning, and local fallback on last lease and local bucket; but recovery is only implied (circuit closes, leases resume) and the stricter free-tier cap is hedged as an assumption.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies 429 with Retry-After, RateLimit-Limit/Remaining/Reset headers, and jittered exponential backoff to avoid synchronized retry storms for scheduled jobs, noting Remaining is advisory and Reset is a delta; advice for burst clients (spreading or pacing sends) is thin.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound and unusually explicit about guarantees it does not make (unbounded overshoot in outage, no tight bound across regions), but the claim that leases of one third of the limit yield 10-20% typical error is asserted rather than derived, and the lease mechanics for a hopping client are loosely reasoned.",
+      "score": 2
+    }
+  },
+  "note": "A strong, honest design with explicit parameters, a quantified accuracy cost and a clear client contract; the weaker points are an under-specified recovery path after an outage and error figures that are asserted rather than derived.",
+  "usage": {
+    "inputTokens": 2667,
+    "outputTokens": 653,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012085
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:55:30.271Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0163485,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with explicit parameters (capacity = per-minute quota, refill quota/60 per second, 600 bucket at 10/s) and compares it against fixed window (2x boundary double-spend), sliding-window log (6,000 entries per customer), sliding-window counter (rejects legit burst), and leaky bucket (shapes the burst), covering burstiness, memory and accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Regional Redis with in-process cache, rejects a global store because of cross-region RTT, uses per-region allocations rebalanced every 1-2s, and quantifies both under-enforcement (10-20 requests at 600/min, 2-3% of a minute's quota) and false 429s (throttled at ~200 while 400 tokens idle elsewhere).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a hard ~2 ms timeout inside the 5 ms budget, fail-open with reasoning (limiter must not take the API down), a circuit breaker, an in-process per-instance fallback ceiling, and alerting; the fallback's recovery is only implied via the breaker re-probing the store rather than described explicitly.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Describes RateLimit-Limit/Remaining/Reset headers, 429 with Retry-After plus jitter, a machine-readable body, documentation of the burst semantics, and advice for clients to honor Retry-After and use exponential backoff with jitter.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and the numbers are consistent with the constraints, including explicit caveats that Remaining is approximate, the limiter is not for billing, and 6,000-request bursts still stress the backend; the '3x quota' worst case is loosely stated but then properly bounded.",
+      "score": 3
+    }
+  },
+  "note": "A thorough, well-reasoned design that addresses every success criterion with quantified inaccuracy and honest caveats; the only minor gap is the underspecified recovery path from the local fallback.",
+  "usage": {
+    "inputTokens": 3403,
+    "outputTokens": 678,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1105,
+    "reasoningTokens": 0,
+    "costUsd": 0.0163485
+  }
+}

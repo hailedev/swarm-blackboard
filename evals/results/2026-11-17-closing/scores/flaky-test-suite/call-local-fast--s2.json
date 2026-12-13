@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "call",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:58:19.543Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0152988,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 57.14285714285714,
+  "scores": {
+    "targets": {
+      "reason": "It gives numeric targets (0% main-pipeline flakiness, CI under 35 min / at least 20% cut) but the baseline method is vague (retry job recording pass/fail, no N runs or per-test pass rate), the targets are internally inconsistent (25% vs 20% vs <35 min), and 'zero' via quarantine is not a real flake reduction nor an honest statement of what two engineer-weeks can reach.",
+      "score": 1
+    },
+    "diagnosis": {
+      "reason": "It proposes a flakiness heatmap from instrumented CI data, quarantine, '5 Whys', and cause categories (async races, shared state, fixtures, external services), but it never says how re-run history is collected automatically and its three-way Code Bug/Environment/Test Design classification is coarse.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Interventions are listed with a 0.5 engineer-week block each and a 'Critical 10' focus, but the ordering is by phase not by payoff per effort, the budget is spent with zero buffer, and the one thing deliberately left out (low-impact flakes) is minor; it also suggests adding explicit waits/retries, which can mask flakiness.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It names parallelism across machines, grouping browser tests by speed, dependency/Docker caching, and removing redundant tests, with a single overall target, but gives no per-lever expected effect, no mention of job-scoped retries or test selection, and no risks (e.g. shared-state breakage under parallelism).",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It defines a quarantine policy with a 5-day fix-or-remove deadline and per-author ownership enforced by CI gates, which is a real mechanism, but enforcement is hand-wavy ('requiring no additional engineering time'), there is no consequence for breach beyond removal, and no check on new tests.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: 8% of runs failing is conflated with 8% of tests (32 flaky tests), parallelizing unit tests is claimed as the biggest win though browser tests likely dominate 45 minutes, removing 'redundant tests' risks the deletion constraint, and the budget claims the whole 2 weeks with no buffer while the stated fallback contradicts the plan.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable but generic plan: it has phases, a quarantine rule and a budget, but it confuses the run-level flake rate with a test count, sets an inconsistent and partly cosmetic 'zero flakes' target, and lacks automated data collection, per-lever CI estimates and risks.",
+  "usage": {
+    "inputTokens": 3119,
+    "outputTokens": 881,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0152988
+  }
+}

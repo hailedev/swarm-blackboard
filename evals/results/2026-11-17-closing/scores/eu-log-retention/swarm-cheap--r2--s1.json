@@ -1,0 +1,46 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-12T23:50:05.801Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013467,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 93.93939393939394,
+  "scores": {
+    "schedule": {
+      "reason": "Each class has a period with a purpose-based reason (7-day raw/30-day masked app logs, 30-day infra logs for abuse and outage investigation, 12-month audit logs for access accountability, 90-day backups for DR), and minimisation is explicit within classes (free text dropped, identifiers masked or hashed, audit logs pseudonymised with a separately held key), though infra logs get no IP truncation or masking.",
+      "score": 3
+    },
+    "deletion": {
+      "reason": "It spots the conflict and gives a workable approach (daily offboarding sweep for live systems, backups expiring on their own 90-day cycle, no restore after termination, crypto-shredding only where per-tenant keys are practical), is honest that backups are not deleted within 30 days, and rewrites the contract wording to match; it does not explain the mechanism that blocks restores or handle re-deleting if a backup is restored in a DR event.",
+      "score": 3
+    },
+    "enforcement": {
+      "reason": "It names concrete mechanisms per store (bucket lifecycle rules, a daily offboarding job) and proof artefacts (per-tenant deletion receipts, WORM-stored lifecycle and expiry events, quarterly dummy-tenant rehearsal with its limits acknowledged), but it does not say how masking is enforced or how receipts are checked for missed tenants.",
+      "score": 3
+    },
+    "gdpr": {
+      "reason": "It uses storage limitation, processor/controller split, Art. 28(3)(g), Art. 30, legitimate interests with balancing test, and Art. 17(3)(d) correctly, treats masked logs as still personal data, and ends with explicit non-claims including no legal review; the ending 'Art. 32 as technical necessity' for backups is slightly loose but not a misstatement.",
+      "score": 3
+    },
+    "fit": {
+      "reason": "The mechanisms (lifecycle rules, one daily job, quarterly rehearsal) suit six engineers with no compliance function, and it flags where heavier tooling like crypto-shredding is not assumed; however, it names no owner for any mechanism and does not frame a smallest-defensible-first version or phasing.",
+      "score": 1
+    }
+  },
+  "note": "This is a strong, honest and well-scoped policy that reconciles the 30-day promise with 90-day backups by changing the contract rather than overclaiming; its main gap is naming owners and sequencing a minimal first version for a six-person team.",
+  "usage": {
+    "inputTokens": 2632,
+    "outputTokens": 798,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013467
+  }
+}

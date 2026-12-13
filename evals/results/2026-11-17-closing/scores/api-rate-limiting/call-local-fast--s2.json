@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:56:16.780Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012251,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.888888888888886,
+  "scores": {
+    "algorithm": {
+      "reason": "Names Token Bucket and contrasts it with fixed window (boundary doubling) and leaky bucket (queuing) on burstiness, but muddles it with 'sliding window counter' and never states bucket size or refill rate (only '600 tokens' as an example), and gives little on memory/accuracy.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes a hybrid of a central Redis/DynamoDB store plus local per-region caches with async sync, and names inaccuracy, but the overage figures conflict ('5-10%' vs '120% overage') and no cross-region latency or quota-share scheme is given.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses a permissive local fallback at half the plan limit and notes the remote call can't meet the budget, but gives no explicit timeout value, no in-memory bucket mechanics, and no recovery path once the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Lists X-RateLimit-Limit/Remaining/Reset, Retry-After on 429, jitter and exponential backoff advice, but frames reset as a 'window reset' (inconsistent with token bucket) and gives only light guidance for burst clients.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Several claims are inconsistent or wrong: calls the design token bucket and sliding window counter at once, quotes contradictory overage numbers (5-10% vs 120%), claims cold-start causes false blocking while also saying fallback allows requests, and says the local check is the only path while also saying the central store is authoritative.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable high-level shape with good client-header coverage, but the algorithm is conflated, the quantification of inaccuracy is self-contradictory, and the failure path lacks a concrete timeout and recovery mechanism.",
+  "usage": {
+    "inputTokens": 2990,
+    "outputTokens": 605,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012251
+  }
+}

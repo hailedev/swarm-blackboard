@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-12T23:46:33.260Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012411,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.77777777777778,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and contrasts it with fixed window (boundary doubling) and leaky bucket (queueing/smoothing), but conflates it with a 'sliding window counter', gives no bucket size or refill rate beyond '600 tokens', and says nothing on memory/accuracy tradeoffs.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes a hybrid design with local per-region checks, an async-synced central store, and a quantified overage ('5-10%', later '120%'), but never explains how quota is divided or synced across regions and gives inconsistent inaccuracy figures.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses permissive local fallback with a 'half the plan limit' ceiling and lower thresholds for free accounts, with reasoning for availability, but states no concrete timeout meeting the 5 ms budget, no in-memory bucket mechanism, and no recovery path.",
+      "score": 1
+    },
+    "client": {
+      "reason": "Lists X-RateLimit-Limit/Remaining/Reset and Retry-After on 429, plus jitter and exponential backoff advice, but the retry calculation refers to a 'window reset' that doesn't match a token bucket, and burst-specific advice is thin.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains inconsistencies: a token bucket described as 'sliding window counter', overage claimed as 5-10% then 120%, the cold-start claim that caches 'incorrectly block' contradicts the permissive-fallback design, and 'Retry-After' by window reset is wrong for token buckets; it does state some limits like no exact global enforcement.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable-sounding local-first design that covers all four areas, but it is vague on region sync mechanics and timeouts and has several internal inconsistencies in its numbers and algorithm description.",
+  "usage": {
+    "inputTokens": 2990,
+    "outputTokens": 621,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012411
+  }
+}

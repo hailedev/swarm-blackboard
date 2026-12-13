@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-12T23:57:59.097Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0157128,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 54.761904761904766,
+  "scores": {
+    "targets": {
+      "reason": "It gives numeric targets (under 2% flake, under 15 minutes CI) and a baseline method of ten full-suite runs with per-test pass/fail logs, but it never says honestly what two engineer-weeks can and cannot reach, and the 10-run method mismatches the 8% run-failure metric.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It proposes running the suite ten times, separating job-level from test-ID failures, and three cause categories (state pollution, external dependencies, infrastructure/race), with automated logging plus manual triage, but the method is thin, lacks timing and order-dependence categories, and the 'automatic' collection is only gestured at.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It orders quarantine of top offenders, then stubbing external APIs, and explicitly leaves complex races and state pollution quarantined, but the effort figures are inconsistent (week-by-week allocations sum to 4 engineer-weeks while the text claims 2) and payoff per effort is asserted ('80%') rather than reasoned.",
+      "score": 1
+    },
+    "ci-time": {
+      "reason": "It names sharding across 8-16 jobs and dependency caching with a claimed 75% reduction, but it does not scope retries to a job or use test selection, and it gives no risks (shared-state collisions, runner cost, uneven shard balance) and no expected effect for caching.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It describes automatic quarantine of new flakes, weekly triage with an SLA, and an isolated-repro requirement for new tests, but it names no owner or enforcer and no consequence for breaching the deadline, and the 'coverage gate' is conflated with deletion policy.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The effort accounting contradicts itself (weeks sum to 4 engineer-weeks against a 2-week cap), the claimed 80/20 concentration is assumed, and 75% reduction from 45 to 15 minutes ignores fixed setup and the slowest shard; the answer also leaves quarantined tests skipped, which silently drops coverage without addressing the deletion constraint. The core flake and quarantine concepts are sound.",
+      "score": 1
+    }
+  },
+  "note": "The answer has the right overall shape (baseline, quarantine, fix cheap causes, shard, govern) but is undermined by an inconsistent engineer-time budget, repetitive padding, and shallow enforcement and risk detail.",
+  "usage": {
+    "inputTokens": 3656,
+    "outputTokens": 815,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0157128
+  }
+}

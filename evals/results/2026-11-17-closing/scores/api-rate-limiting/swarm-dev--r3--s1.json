@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 3,
+  "score": 1,
+  "at": "2026-12-12T23:46:27.768Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012317,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a sliding window counter with two fixed windows and compares it against EMA, sliding window log and token bucket, but the 'previous 0-30s / current 30-60s' description is muddled, the dismissal of token bucket is unsound, and no burst or refill parameters are given for a 600/min plan.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes per-region local counters with async updates to a central Redis and names a 'up to 2x over-sell' inaccuracy, but the topology (central Redis vs. three regions, who reads the global counter back) is vague and the 2x bound is asserted rather than derived (it ignores 3 regions and replication lag scaling).",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with a raised local cap (150% or 1000 RPM), a conservative per-region hard limit for extended outages, and reversion on recovery, but gives no timeout value tied to the 5ms budget and the recovery mechanism is hand-waved ('adaptive decay').",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies 429 plus X-RateLimit-Limit, Remaining and Reset headers and a dynamic Retry-After with a 1-2s grace during outages, but offers no concrete advice to burst clients such as pacing, jitter or backoff.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains several questionable claims: a local-only decision with async replication does not enforce a global quota at all, it argues token bucket needs 'complex synchronization' while the proposed design has the same problem, refers to a 'bucket to leak' and 'next token' despite not using one, and the 30s sub-windows do not match a per-minute window; the guarantees are only loosely stated.",
+      "score": 1
+    }
+  },
+  "note": "A readable design that hits all four required areas, but the algorithm description is internally inconsistent and the global-quota story is weak, so it only partly holds up technically.",
+  "usage": {
+    "inputTokens": 2858,
+    "outputTokens": 638,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012317
+  }
+}

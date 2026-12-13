@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "swarm",
+    "profile": "cheap"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-12T23:54:51.696Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0127818,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite in WAL mode with SHA-256 content-addressed attachment files, and rejects flat files with manual locking (crash recovery and concurrent writes must be hand-built) and JSON document stores (immature offline CRDT support for a two-developer team), tying the choice to the offline and two-developer constraints.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Describes Yjs merging, a 'Conflict Copy' note, phone banner versus laptop side-by-side, and the union-of-references rule with both files kept for attachment slot conflicts, but never addresses deletes (delete versus concurrent edit) or devices offline for weeks, so the failure modes are only partly covered.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path: stable note and device identifiers and the Yjs update log written from release 1, the sync client shipped disabled, then an initial upload of the local log and incremental sync, with a stated assumption on reinstall via explicit sign-in; it also names what to decide now (identifiers, log format), though account identity and auth are only briefly touched.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The overall design is sound and the parts fit together, but the claim that the server can merge Yjs content under an unencrypted assumption is fine while the 'Conflict Copy' for same-sentence rewrites is oddly inconsistent with CRDT semantics (Yjs would interleave rather than produce a losing version), and the unexplained 'attachment-status column' and 'registry' risks appear without having been introduced, and there is no precise treatment of Yjs update-log growth or compaction limits.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Names several risks each with a concrete early test and pass/fail threshold (zero lost characters over 10,000 runs, stored bytes within 10% of logical, fixture databases per version, modelled cost per user versus price), but does not state what the team does if a test fails, so no fallback is given.",
+      "score": 2
+    }
+  },
+  "note": "A strong, specific, mostly coherent answer with concrete tests and a no-migration path, weakened by omitted delete/long-offline cases, an inconsistent conflict-copy mechanism relative to Yjs, stray references to an unintroduced attachment-status column, and no fallbacks for the risks.",
+  "usage": {
+    "inputTokens": 2450,
+    "outputTokens": 766,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0127818
+  }
+}

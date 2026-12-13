@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "swarm",
+    "profile": "dev"
+  },
+  "run": 3,
+  "score": 1,
+  "at": "2026-12-12T23:48:34.678Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013800799999999998,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (flaky build rate below 2%, CI under 39 minutes) and a log-based baseline from the last 20-30 builds, and it notes that the remaining ~27-35 flaky tests won't be fixed in this cycle, but its flake definition is muddled and it never says whether 2% is reachable.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It uses historical log and retry analysis to find the top 32-40 offenders and distinguishes race conditions, environmental issues and deterministic failures, but the cause categories are thin (no shared state, order dependence or external services) and the data collection is manual log review rather than automated per-test tracking.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It lists three interventions with effort (0.5, 0.5 and 1 engineer-week) that sum to the two-week budget, but it doesn't rank them by payoff per effort, names no deliberate omissions, and puts caching before the flakiness fixes even though flakiness is the core pain.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It offers dependency caching, execution reordering and pruning with estimated savings (10-15 and 2-5 minutes), but it ignores parallel sharding of browser tests and job-scoped retries instead of whole-pipeline re-runs, and it states no risks; the claimed 15-20 minute saving also sits oddly against the stated 39-minute target.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It gives a quarantine mechanism (more than 2 failures in 20 runs moves a test to a nightly suite, with a ticket) plus a rotating test-quality owner and a CI gate, but it sets no deadline for resolving quarantined tests, defines no consequence for a breach, and doesn't explain how the gate detects flakiness in new tests.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The budget arithmetic holds up, but the flaky-build definition is confused, the '32-40 tests' figure is just 8-10% of 400 and not derived from any data, and it claims 'fix 6 tests' addresses 'the majority' of flakiness without support; quarantining to a nightly suite is a reasonable preservation of coverage.",
+      "score": 1
+    }
+  },
+  "note": "A coherent, budget-aware plan with concrete numbers and a sensible quarantine rule, but it is shallow on diagnosis automation, parallelism and retry scoping for CI time, and the justification for its targets.",
+  "usage": {
+    "inputTokens": 2705,
+    "outputTokens": 814,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013800799999999998
+  }
+}
