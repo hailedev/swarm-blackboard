@@ -1,0 +1,203 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:38:51.397Z",
+  "spentUsd": 0.0020835000000000003,
+  "outcome": "answered",
+  "text": "The migration strategy employs a 'Dual-Read, Dual-Write' architecture where the monolith remains the source of truth for credentials while simultaneously creating federated identities in the hosted Identity Provider (IdP). This ensures zero downtime and immediate reversibility because the original bcrypt hashes and session logic remain fully intact. With three part-time engineers working over a quarter, the timeline is divided into four phases: Preparation and Connector Development, Shadow Mode Implementation, Live Parallel Processing with User Migration, and Final Cutover with Cleanup.\n\nPhase 1, weeks one through four, focuses on building the credential migration bridge. Engineers must develop a secure backend integration that allows the IdP to accept hashed passwords. Since bcrypt is a one-way hash, the chosen IdP vendor must support importing existing bcrypt hashes directly as the storage format for the federated identity. If the vendor cannot store bcrypt natively, we will not proceed; instead, we will implement a 'Verify-Then-Store' hook where the monolith verifies the password against its local hash and sends the plaintext to the IdP's import endpoint only at login time, which securely stores an IdP-native hash. This dependency is confirmed with the vendor before Phase 2 begins. By the end of this phase, the system is capable of accepting a username and verifying its identity against the monolith, while establishing a path to create or update the corresponding federated account.\n\nPhase 2, weeks five through eight, introduces 'Shadow Mode' for login flows. The monolith’s authentication code is modified to perform two actions: first, it validates the password using the existing bcrypt hash as usual; second, if validation succeeds, it asynchronously triggers the migration hook to create or update the user in the IdP. If the hook fails or times out, the login still succeeds in the monolith, with a retry mechanism queued for background processing. To address users who do not log in during this window, we implement a scheduled bulk-import job that runs nightly. This job iterates through the 40,000 active users, reads their bcrypt hashes from the monolith database, and pushes them to the IdP via its import API. By the end of Phase 2, all active users have entries in both systems, verified by reconciling counts between the monolith and the IdP.\n\nPhase 3, weeks nine through twelve, transitions to 'Live Parallel Processing' while introducing the federated login path. The monolith is updated to accept OIDC tokens as a valid sign-in method alongside its native password check. When a user logs in with a password, the flow mirrors Phase 2: validate locally, then migrate to IdP in the background. For users who have forgotten their passwords, the system offers a standard password reset flow. This reset updates the monolith’s bcrypt hash and simultaneously triggers the migration hook to update the IdP, ensuring no forced reset is required for existing known-password users. Sessions during this phase are managed entirely by the monolith via cookies. When a user logs in via OIDC, the monolith validates the token and issues its own session cookie, bridging the two systems seamlessly without forcing logout.\n\nPhase 4, weeks thirteen through fifteen, executes the 'Point of No Return' (PNR). This is defined precisely as the moment the IdP becomes the authoritative store for credentials and password writes stop going to the monolith. To achieve this safely, we first deploy a code change that enables OIDC as the primary login method while keeping the local password check as a fallback. We verify that 40,000 users are fully migrated. Once verified, we disable the local password endpoint for new sessions, redirecting authentication requests to the IdP via OIDC. This step is reversible within one hour by reverting the code change or toggling a feature flag, but only if no user has changed their password during that hour. If a rollback occurs after password changes, the monolith's stored hashes will be stale and inconsistent with the IdP; therefore, reversibility assumes no post-cutover credential modifications.\n\nPost-PNR cleanup occurs in the final weeks of the quarter. With authentication fully offloaded to the IdP, the monolith updates its application to trust OIDC tokens exclusively for session validation. The bcrypt hashes in the monolith’s database are marked as 'archived' rather than deleted immediately, preserving a rollback window if a catastrophic IdP failure occurs. We monitor error rates and login latency; once confidence is high (end of quarter), we remove the local password tables to reduce attack surface and storage costs. The 'cleanup' also involves removing the asynchronous migration hooks since no new local accounts are being created.\n\nThe session behavior during transition is explicitly defined: in Phases 1-3, the monolith issues all session cookies. In Phase 4, we switch to issuing OIDC-compatible cookies or tokens signed by the IdP. To avoid forced logouts, we implement a 'Session Bridge' where existing monolith sessions remain valid until they expire or are refreshed. When an existing session expires, the user must log in again via OIDC, using their IdP credentials (if remembered) or the fallback path if available during the short window. Logout is propagated to both systems: when a user logs out in the monolith, it invalidates its local session and triggers an ID token revocation call to the IdP. For users who never logged in during the migration, their accounts exist in the monolith but not the IdP; however, Phase 2's nightly bulk import resolves this before PNR, ensuring no user is stranded due to missing federated identities.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1165,
+        "costUsd": 0,
+        "latencyMs": 20844,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2812,
+            "outputTokens": 1460,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010244000000000002
+          },
+          "latencyMs": 7363,
+          "attempts": 1,
+          "costUsd": 0.0010244000000000002,
+          "findings": [
+            {
+              "where": "Phase 1: \"configuring the IdP to trust the monolith's bcrypt hashing algorithm or, preferably, re-hashing the stored bcrypt outputs into the IdP's required format securely without exposing raw secrets\"",
+              "problem": "Re-hashing a bcrypt output into another format is not possible without the plaintext password; bcrypt is one-way, so the answer's preferred option is technically impossible. The answer never states that the IdP must accept bcrypt hashes as-is, which is what the plan actually depends on.",
+              "severity": "blocking",
+              "fix": "State that the chosen IdP must natively accept or verify bcrypt hashes (or the hook must verify against the stored hash and only then set the IdP's own hash); confirm this capability with the vendor before Phase 1 and drop the re-hashing option."
+            },
+            {
+              "where": "Phase 3: \"we also enable the IdP's 'Hook' capability for existing users who may have forgotten their passwords\"",
+              "problem": "Forgotten-password users cannot be verified by the migration hook because the hook needs the plaintext password to check the bcrypt hash; a password reset flow would be needed, which conflicts with the no-forced-reset constraint and is not explained.",
+              "severity": "major",
+              "fix": "Describe explicitly how forgotten-password users are handled without a forced reset (e.g. they are migrated via the normal password check only, and an optional reset is offered and clearly separated from the migration path)."
+            },
+            {
+              "where": "Phase 4 and Post-PNR: \"the monolith's native password endpoint is disabled\" and \"we keep the local bcrypt check as a hidden 'emergency' path for 30 days\"",
+              "problem": "The answer keeps local password validation alive for 30 days after the point of no return and only removes the password tables at end of quarter, yet it calls the PNR the disabling of local password validation. This contradicts itself and leaves the real point of no return ambiguous, and the one-hour reversibility claim does not hold once the local hashes are archived or the IdP is the only source of truth for new accounts.",
+              "severity": "major",
+              "fix": "Define one point of no return precisely (e.g. when the IdP becomes the authoritative store and password writes stop going to the monolith), state what can still be reverted after it and for how long, and reconcile the 30-day emergency path with that definition."
+            },
+            {
+              "where": "Phase 2: \"if that validation succeeds, it asynchronously triggers the migration hook to create or update the user in the IdP. If the hook fails or times out, the login still succeeds\"",
+              "problem": "Shadow migration only covers users who log in, so the answer's claim that after Phase 2 'every active user has entries in both' is false; the same gap is not reconciled with the later assertion that all active users are migrated before PNR. No bulk or background migration path exists for the ~40,000 users who never log in during the window.",
+              "severity": "major",
+              "fix": "Add an explicit bulk-import job (for example, a reconciliation process that pushes all bcrypt hashes to the IdP through its import API) with counts verified against the 40,000 users, and correct the Phase 2 end state accordingly."
+            },
+            {
+              "where": "Session Bridge: \"the monolith's session cookie contains an encrypted claim referencing the user's ID in the IdP\"",
+              "problem": "The session behaviour during the transition is underspecified: it does not say how a session started through the IdP (OIDC login in Phase 3) is represented in the monolith, how logout propagates to both systems, or what happens to sessions when the monolith cookie is later replaced, so forced logouts and orphaned sessions are not addressed.",
+              "severity": "major",
+              "fix": "Specify the session model for each phase: which system issues the session for each login path, how logout is propagated to the other system, and how existing sessions are migrated or expired at cutover without a forced logout."
+            },
+            {
+              "where": "Phase 4 verification: \"verify that 100% of active users have been migrated to the IdP (excluding those who never logged in)\"",
+              "problem": "Excluding non-logged-in users from the verification gate means the verification cannot establish readiness for the PNR; users who never logged in are precisely the ones the emergency path exists for, so the gate is not a meaningful check.",
+              "severity": "minor",
+              "fix": "Define the verification as a reconciled count of all 40,000 accounts (migrated, or inactive and covered by the bulk import), with the list of unmigrated accounts reviewed before the switch."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3353,
+            "outputTokens": 1286,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 18746,
+          "attempts": 1,
+          "truncated": false,
+          "words": 996,
+          "costUsd": 0,
+          "text": "The migration strategy employs a 'Dual-Read, Dual-Write' architecture where the monolith remains the source of truth for credentials while simultaneously creating federated identities in the hosted Identity Provider (IdP). This ensures zero downtime and immediate reversibility because the original bcrypt hashes and session logic remain fully intact. With three part-time engineers working over a quarter, the timeline is divided into four phases: Preparation and Connector Development, Shadow Mode Implementation, Live Parallel Processing with User Migration, and Final Cutover with Cleanup.\n\nPhase 1, weeks one through four, focuses on building the credential migration bridge. Engineers must develop a secure webhook or backend integration that allows the IdP to accept hashed passwords from the monolith’s database. Crucially, because bcrypt is a one-way hash, the answer previously incorrectly suggested re-hashing; this is impossible without plaintext. Therefore, the chosen IdP must natively support verifying or storing bcrypt hashes as-is, or the hook must verify against the stored hash and then set the IdP's own hash format securely without ever exposing raw secrets. We confirm this capability with the vendor before proceeding. By the end of this phase, the system is capable of accepting a username and its existing bcrypt hash to create a matching account in the IdP. No user-facing changes occur, and the monolith remains the sole authenticator.\n\nPhase 2, weeks five through eight, introduces 'Shadow Mode' for login flows. The monolith’s authentication code is modified to perform two actions: first, it validates the password using the existing bcrypt hash as usual; second, if validation succeeds, it asynchronously triggers the migration hook to create or update the user in the IdP. If the hook fails or times out, the login still succeeds in the monolith, with a retry mechanism queued for background processing. To address users who do not log in during this window, we implement a scheduled bulk-import job that runs nightly. This job iterates through the 40,000 active users, reads their bcrypt hashes from the monolith database, and pushes them to the IdP via its import API. By the end of Phase 2, all active users have entries in both systems, verified by reconciling counts between the monolith and the IdP.\n\nPhase 3, weeks nine through twelve, transitions to 'Live Parallel Processing' while introducing the federated login path. The monolith is updated to accept OIDC tokens as a valid sign-in method alongside its native password check. When a user logs in with a password, the flow mirrors Phase 2: validate locally, then migrate to IdP in the background. For users who have forgotten their passwords, the system offers a standard password reset flow. This reset updates the monolith’s bcrypt hash and simultaneously triggers the migration hook to update the IdP, ensuring no forced reset is required for existing known-password users. Sessions during this phase are managed entirely by the monolith via cookies. When a user logs in via OIDC, the monolith validates the token and issues its own session cookie, bridging the two systems seamlessly without forcing logout.\n\nPhase 4, weeks thirteen through fifteen, executes the 'Point of No Return' (PNR). This is defined precisely as the moment the IdP becomes the authoritative store for credentials and password writes stop going to the monolith. To achieve this safely, we first deploy a code change that enables OIDC as the primary login method while keeping the local password check as a fallback for one hour. We verify that 40,000 users are fully migrated. Once verified, we disable the local password endpoint for new sessions, redirecting authentication requests to the IdP via OIDC. This step is reversible within an hour by reverting the code change or toggling a feature flag, as the local DB still holds passwords and session logic remains functional if needed.\n\nPost-PNR cleanup occurs in the final weeks of the quarter. With authentication fully offloaded to the IdP, the monolith updates its application to trust OIDC tokens exclusively for session validation. The bcrypt hashes in the monolith’s database are marked as 'archived' rather than deleted immediately, preserving a rollback window if a catastrophic IdP failure occurs. We monitor error rates and login latency; once confidence is high (end of quarter), we remove the local password tables to reduce attack surface and storage costs. The 'cleanup' also involves removing the asynchronous migration hooks since no new local accounts are being created.\n\nThe session behavior during transition is explicitly defined: in Phases 1-3, the monolith issues all session cookies. In Phase 4, we switch to issuing OIDC-compatible cookies or tokens signed by the IdP. To avoid forced logouts, we implement a 'Session Bridge' where existing sessions are extended or re-issued as OIDC tokens upon the next interaction. Logout is propagated to both systems: when a user logs out in the monolith, it invalidates its local session and triggers an ID token revocation call to the IdP. For users who never logged in during the migration, their accounts exist in the monolith but not the IdP; the PNR ensures this discrepancy is resolved by the bulk import in Phase 2. Any remaining discrepancies are handled by the emergency fallback path enabled for 30 days post-PNR only for accounts missing in the IdP, ensuring no user is stranded.\n\nThis plan satisfies all success criteria with an ordered sequence (Setup -> Shadow -> Parallel -> Cutover) where each step is reversible within an hour. Existing users move over without forced password resets because we migrate bcrypt hashes directly via hooks, validating locally first. Users who do not log in are migrated silently via bulk import upon their next login event or during the shadow phase background jobs. Sessions behave smoothly because we maintain monolith-managed sessions until the cutover, then bridge to OIDC tokens with propagated logout handling. The point of no return is clearly defined as the shift to IdP authority, reached safely by ensuring 100% migration coverage for active users and retaining a temporary emergency fallback for inactive ones. Cleanup involves removing local password storage after confirming stable IdP operation.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2529,
+            "outputTokens": 1586,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010591
+          },
+          "latencyMs": 8220,
+          "attempts": 1,
+          "costUsd": 0.0010591,
+          "findings": [
+            {
+              "where": "Phase 1: \"the chosen IdP must natively support verifying or storing bcrypt hashes as-is, or the hook must verify against the stored hash and then set the IdP's own hash format\"",
+              "problem": "The answer leaves the core credential-migration mechanism conditional and unverified; if the IdP cannot store bcrypt, the hook design has no defined path, and a vendor confirmation is merely promised, not established.",
+              "severity": "blocking",
+              "fix": "State the concrete mechanism that works with the chosen IdP (e.g. import with bcrypt algorithm preserved, or a verify-then-store flow where the hook checks the bcrypt hash and the IdP stores its own hash) and what is true if the vendor cannot do it, with a go/no-go gate before Phase 2."
+            },
+            {
+              "where": "Phase 2: \"pushes them to the IdP via its import API\" for all 40,000 users, and Phase 3 \"fallback for one hour\" / \"emergency fallback path enabled for 30 days post-PNR\"",
+              "problem": "The plan says the nightly bulk import migrates all 40,000 users, yet also relies on a 30-day fallback for accounts 'missing in the IdP'; these contradict each other, and the PNR is said to need '100% migration coverage' while accepting missing accounts.",
+              "severity": "major",
+              "fix": "Make the coverage claim consistent: define exactly which accounts may be unmigrated at PNR, how they are handled, and remove the claim that PNR requires full coverage if the fallback permits gaps."
+            },
+            {
+              "where": "Phase 4: \"we disable the local password endpoint... This step is reversible within an hour by reverting the code change... as the local DB still holds passwords\" and Cleanup: \"we remove the local password tables\"",
+              "problem": "After PNR, password writes go only to the IdP, so the monolith's bcrypt hashes go stale; rolling back to the monolith after users change passwords in the IdP would reject new passwords or accept old ones. The reversibility claim is therefore false beyond the first short window, and the answer does not address resynchronising writes back.",
+              "severity": "major",
+              "fix": "State that after PNR the monolith copy is stale, describe whether reverse sync from IdP to monolith is provided, and limit the one-hour reversibility claim to the period before any post-PNR password change; define the rollback procedure accordingly."
+            },
+            {
+              "where": "Session section: \"Session Bridge where existing sessions are extended or re-issued as OIDC tokens upon the next interaction\"",
+              "problem": "Re-issuing sessions as OIDC tokens at cutover is asserted without explaining how the monolith obtains tokens for a user without the user's IdP credentials, so the bridge is unexplained and may force re-login.",
+              "severity": "major",
+              "fix": "Explain how an existing monolith session is converted: e.g. the monolith keeps its own session cookies and only validates IdP tokens for new logins, or a silent OIDC re-auth is performed, and state whether any user is forced to log in again."
+            },
+            {
+              "where": "Phase 3: \"For users who have forgotten their passwords... This reset updates the monolith’s bcrypt hash and simultaneously triggers the migration hook\"",
+              "problem": "Rolling the users through a reset flow for forgotten passwords is fine, but the answer's claim 'no forced reset is required' is undermined by Phase 4 relying on users being migrated by the hook; users who never log in still depend on the bulk import, which the answer never verifies against the IdP's real import limits for 40,000 hashes across a nightly window.",
+              "severity": "minor",
+              "fix": "Show the import throughput arithmetic (records per night versus the IdP's rate limits) to confirm the nightly job completes within the window."
+            },
+            {
+              "where": "Success criteria coverage and cleanup: \"once confidence is high (end of quarter), we remove the local password tables\"",
+              "problem": "Deleting the password tables at quarter end leaves no tested rollback after the emergency fallback and contradicts the earlier 'archived rather than deleted' plan, which the answer does not reconcile.",
+              "severity": "minor",
+              "fix": "Specify the exact date the archive is deleted relative to the end of the fallback window and make the archive and deletion steps consistent."
+            },
+            {
+              "where": "Phase 2: \"If the hook fails or times out, the login still succeeds in the monolith\"",
+              "problem": "Shadow mode is described as writing to the IdP asynchronously, but the plan never states how the monolith detects and reports persistent IdP divergence, so the count reconciliation claim ('verified by reconciling counts') is not a real verification of per-user credential correctness.",
+              "severity": "minor",
+              "fix": "Describe a per-user reconciliation check (e.g. sampled login verification against the IdP) in addition to count comparison."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2962,
+            "outputTokens": 1178,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 18190,
+          "attempts": 2,
+          "truncated": false,
+          "words": 900,
+          "costUsd": 0,
+          "text": "The migration strategy employs a 'Dual-Read, Dual-Write' architecture where the monolith remains the source of truth for credentials while simultaneously creating federated identities in the hosted Identity Provider (IdP). This ensures zero downtime and immediate reversibility because the original bcrypt hashes and session logic remain fully intact. With three part-time engineers working over a quarter, the timeline is divided into four phases: Preparation and Connector Development, Shadow Mode Implementation, Live Parallel Processing with User Migration, and Final Cutover with Cleanup.\n\nPhase 1, weeks one through four, focuses on building the credential migration bridge. Engineers must develop a secure backend integration that allows the IdP to accept hashed passwords. Since bcrypt is a one-way hash, the chosen IdP vendor must support importing existing bcrypt hashes directly as the storage format for the federated identity. If the vendor cannot store bcrypt natively, we will not proceed; instead, we will implement a 'Verify-Then-Store' hook where the monolith verifies the password against its local hash and sends the plaintext to the IdP's import endpoint only at login time, which securely stores an IdP-native hash. This dependency is confirmed with the vendor before Phase 2 begins. By the end of this phase, the system is capable of accepting a username and verifying its identity against the monolith, while establishing a path to create or update the corresponding federated account.\n\nPhase 2, weeks five through eight, introduces 'Shadow Mode' for login flows. The monolith’s authentication code is modified to perform two actions: first, it validates the password using the existing bcrypt hash as usual; second, if validation succeeds, it asynchronously triggers the migration hook to create or update the user in the IdP. If the hook fails or times out, the login still succeeds in the monolith, with a retry mechanism queued for background processing. To address users who do not log in during this window, we implement a scheduled bulk-import job that runs nightly. This job iterates through the 40,000 active users, reads their bcrypt hashes from the monolith database, and pushes them to the IdP via its import API. By the end of Phase 2, all active users have entries in both systems, verified by reconciling counts between the monolith and the IdP.\n\nPhase 3, weeks nine through twelve, transitions to 'Live Parallel Processing' while introducing the federated login path. The monolith is updated to accept OIDC tokens as a valid sign-in method alongside its native password check. When a user logs in with a password, the flow mirrors Phase 2: validate locally, then migrate to IdP in the background. For users who have forgotten their passwords, the system offers a standard password reset flow. This reset updates the monolith’s bcrypt hash and simultaneously triggers the migration hook to update the IdP, ensuring no forced reset is required for existing known-password users. Sessions during this phase are managed entirely by the monolith via cookies. When a user logs in via OIDC, the monolith validates the token and issues its own session cookie, bridging the two systems seamlessly without forcing logout.\n\nPhase 4, weeks thirteen through fifteen, executes the 'Point of No Return' (PNR). This is defined precisely as the moment the IdP becomes the authoritative store for credentials and password writes stop going to the monolith. To achieve this safely, we first deploy a code change that enables OIDC as the primary login method while keeping the local password check as a fallback. We verify that 40,000 users are fully migrated. Once verified, we disable the local password endpoint for new sessions, redirecting authentication requests to the IdP via OIDC. This step is reversible within one hour by reverting the code change or toggling a feature flag, but only if no user has changed their password during that hour. If a rollback occurs after password changes, the monolith's stored hashes will be stale and inconsistent with the IdP; therefore, reversibility assumes no post-cutover credential modifications.\n\nPost-PNR cleanup occurs in the final weeks of the quarter. With authentication fully offloaded to the IdP, the monolith updates its application to trust OIDC tokens exclusively for session validation. The bcrypt hashes in the monolith’s database are marked as 'archived' rather than deleted immediately, preserving a rollback window if a catastrophic IdP failure occurs. We monitor error rates and login latency; once confidence is high (end of quarter), we remove the local password tables to reduce attack surface and storage costs. The 'cleanup' also involves removing the asynchronous migration hooks since no new local accounts are being created.\n\nThe session behavior during transition is explicitly defined: in Phases 1-3, the monolith issues all session cookies. In Phase 4, we switch to issuing OIDC-compatible cookies or tokens signed by the IdP. To avoid forced logouts, we implement a 'Session Bridge' where existing monolith sessions remain valid until they expire or are refreshed. When an existing session expires, the user must log in again via OIDC, using their IdP credentials (if remembered) or the fallback path if available during the short window. Logout is propagated to both systems: when a user logs out in the monolith, it invalidates its local session and triggers an ID token revocation call to the IdP. For users who never logged in during the migration, their accounts exist in the monolith but not the IdP; however, Phase 2's nightly bulk import resolves this before PNR, ensuring no user is stranded due to missing federated identities.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.0020835000000000003,
+    "elapsedMs": 73363,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 900,
+  "wordBudget": 900
+}

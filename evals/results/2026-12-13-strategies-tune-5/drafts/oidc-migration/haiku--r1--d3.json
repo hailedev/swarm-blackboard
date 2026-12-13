@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku",
+  "run": 1,
+  "index": 3,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:27:17.372Z",
+  "spentUsd": 0.0008795,
+  "text": "Recommendation: migrate in a strangler pattern with a just-in-time credential hook, keeping the monolith's login as the source of truth until a late, fully reversible cutover, and treat the point of no return as the moment the provider becomes the sole authority for passwords, which we defer to the last two weeks of the quarter and gate behind a verified rollback path. Nothing in the first ten weeks changes what a user experiences, so the three part-time engineers can absorb the work alongside product commitments.\n\nStep 1 (weeks 1-2): Stand up the provider tenant, configure an OIDC application with the monolith as a client, and mirror the user directory read-only into it using the provider's import API, without credentials. End state: every active user exists in the provider; nothing routes through it; rollback is deleting the tenant app config. Step 2 (weeks 3-4): Add an OIDC login path to the monolith behind a feature flag that is off for everyone, with the existing username/password form unchanged. End state: code is deployed but dormant; flipping the flag off restores the old behaviour instantly. Step 3 (weeks 5-6): Enable the flag for internal staff and a 1% canary of users. Users in the canary log in through the provider, which validates the password against the monolith's bcrypt hash via the migration hook (described below) and then creates the provider-side credential. End state: two login paths live, both reading the same bcrypt hash source; disabling the flag returns everyone to local login within minutes.\n\nMigrating credentials without a reset: the provider's migration hook is invoked on a failed local lookup or, in our design, on first login against the provider. The hook receives the submitted username and password, the monolith verifies it with bcrypt against the stored hash, and on success returns the profile and the password so the provider stores it in its own hash format. Crucially the monolith still holds its original bcrypt hash until the point of no return, so the hook can be re-run and any user can be rolled back. Users who never log in during the quarter are handled by a background sweep: we do not hold plaintext passwords, so the sweep cannot migrate them. Instead those accounts are migrated lazily on their next login, which is the only credential-preserving option. Dormant accounts (no login for the migration window) stay on the monolith's login, which keeps working because we are not removing it yet.\n\nStep 4 (weeks 7-9): Ramp the flag to 10%, 50%, then 100% of users over three weeks, with a dashboard tracking hook failures, bcrypt verification latency, and login error rates. Each ramp step is reversible by reducing the flag. End state: most active users authenticate through the provider; the monolith's password table is still authoritative for anyone not yet migrated.\n\nSessions while both systems are live: the monolith keeps its server-side session store, and the OIDC callback creates a local session tied to the provider's subject identifier, so existing session logic and CSRF handling do not change. Logging out locally does not end the provider session and vice versa, so we add back-channel logout: the provider notifies the monolith to revoke its session, and the monolith's logout calls the provider's end-session endpoint. Sessions created before cutover remain valid until their normal expiry; we do not invalidate them en masse, which avoids a forced re-login spike. Token lifetimes are kept short on the provider side during the overlap to limit exposure if a revocation is missed.\n\nStep 5 (weeks 10-11): Run a dual-control period in which every successful login is also recorded in both systems and mismatches are alerted, and rehearse full rollback in staging and in production during a low-traffic window, timing it to confirm it completes inside the one-hour limit. Step 6 (week 12): Point of no return. We stop writing to the monolith's password hash, retire the local password form, and remove the bcrypt verification path. Before this we confirm that every active user has either migrated or is in the dormant set with a documented fallback, and we snapshot the password table so that the old hashes are recoverable for an agreed period even after the code path is gone. Reaching this point is safe because each prior step was reversible, and the irreversible act is deliberately the smallest one: deleting a code path, not deleting data.\n\nCleanup after the point of no return (following weeks): delete the password column only after the snapshot retention period expires, remove back-channel and dormant-user shims once the dormant population is zero or explicitly accepted, and decommission the feature flag and dual-write code. Caveats and open questions: the provider's hook timeout and rate limits must be checked against peak login traffic; the snapshot retention period needs a decision from legal and security; and we have not yet confirmed whether the provider stores imported password hashes in a form we can export if we later leave, which should be verified before step 3.",
+  "words": 828,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1015,
+      "outputTokens": 1556,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008795
+    },
+    "latencyMs": 9271,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

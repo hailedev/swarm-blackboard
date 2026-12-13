@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku",
+  "run": 1,
+  "index": 3,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:41:15.071Z",
+  "spentUsd": 0.0008834,
+  "text": "Recommendation: implement a token bucket per customer and per API key, with capacity equal to the plan's per-minute allowance (600 to 6,000 for paying plans, 60 for free) and a refill rate of allowance divided by 60 tokens per second. Enforce it locally in each region using a small, asynchronously synchronised counter in a regional store, accept a bounded overshoot across regions, and fail open when the store is unavailable. This meets the five-millisecond budget because the hot path performs only an in-memory check on a cached bucket, with no synchronous cross-region call.\n\nWhy a token bucket: the client-facing contract is that a customer may spend its whole minute's allowance at once, then wait. A fixed-window counter technically permits this, but it resets at minute boundaries, so a burst straddling a boundary can admit nearly double the limit within a few seconds, and a client that spends its quota early is blocked for the rest of the window. A sliding-window log is accurate but stores one timestamp per request, which is expensive at 6,000 requests per minute across many customers. A leaky bucket smooths output and would reject the legitimate two-second burst, turning a scheduled job's normal behaviour into 429s. The token bucket accumulates unused capacity up to the full allowance, so a quiet client regains its entire quota and can spend it in a burst, while the steady-state average is still capped at the plan rate. Memory is two numbers per bucket (tokens and last-update time), so it scales cheaply.\n\nState and multi-region sharing: each region keeps a local bucket per customer, held in process memory with the regional store (for example a Redis-style cluster) as the durable copy. Each region is allocated a share of the customer's quota, for instance an equal split of the allowance across three regions, plus periodic rebalancing of unused tokens between regions based on recent demand. Requests consume only local tokens, so the hot path never waits on another region. The consequence is inaccuracy: because a client's requests can land in any region, a customer can exceed its global limit when its traffic is skewed, and it can be wrongly throttled in one region while holding unused tokens in another. Rebalancing every few hundred milliseconds bounds the error; with a 6,000 per minute plan split three ways, a skewed client might see its effective limit vary between roughly one third and the full allowance in a single region, and the worst-case overshoot during a synchronisation gap is on the order of the tokens issued in one sync interval, which at this rate is tens of requests. For a free plan of 60 per minute the absolute error is small but the relative error is large, so free-tier limits should be enforced more conservatively.\n\nStore failure: the limiter must never be the reason the API is down. Each lookup has a hard timeout of about two milliseconds; if the regional store is slow or unreachable, the limiter falls back to its last known local bucket state and continues to enforce it, so brief outages degrade accuracy rather than availability. If the store has been unavailable beyond a grace period, or a customer has no local state, the limiter fails open: it admits the request and emits a metric and alert. Failing open accepts that during an outage a heavy client could exceed its quota; the bounded damage is the rate the local bucket still permits, multiplied by the outage length and the number of regions. Writes to the store are asynchronous and best-effort, so a slow store adds no latency to requests. The main thing this design gets wrong is protection during a long outage with a misbehaving client, which is left to the upstream capacity controls rather than the limiter.\n\nClient visibility and retries: every response carries headers stating the limit, the remaining tokens in the current view, and the time until the bucket is full again, using the conventional RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset fields. Throttled requests receive HTTP 429 with a Retry-After header giving seconds until at least one token is available, computed from the refill rate, so a client waiting that long will succeed barring other traffic. Clients should retry with exponential backoff and jitter, honouring Retry-After as a floor, and should not retry immediately on a 429. Because the local view can lag the global one, the Retry-After value is an estimate; the design should document that a retry may occasionally still be throttled in another region and that clients must tolerate that.\n\nOpen questions and caveats: the skew tolerance and sync interval need measurement against real traffic before committing to numbers; the rebalancing policy could oscillate under adversarial traffic; and the five-millisecond budget should be validated under the regional store's p99 latency, not its average. The team should also decide whether free-tier customers accept a looser fairness guarantee, and whether the fail-open policy meets the company's contractual obligations for paying customers during an incident.",
+  "words": 825,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1054,
+      "outputTokens": 1556,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008834
+    },
+    "latencyMs": 9229,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

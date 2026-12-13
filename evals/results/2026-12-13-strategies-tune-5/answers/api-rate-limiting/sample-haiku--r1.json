@@ -1,0 +1,72 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "ef12145",
+  "tries": 2,
+  "at": "2026-12-13T05:41:23.256Z",
+  "spentUsd": 0.00151715,
+  "outcome": "answered",
+  "text": "Recommendation: enforce each customer's plan limit with a token bucket whose capacity equals the per-minute allowance (600 to 6,000 for paying plans, 60 for free) and whose refill rate is that allowance divided by 60 tokens per second. Keep each region's bucket in process memory on the API nodes, backed by a regional key-value store that is written asynchronously, and reconcile consumption across the three regions on a short interval. Fail open to conservative local buckets whenever the store is slow or unreachable. This lets a scheduled job spend its whole minute's quota in two seconds, keeps the long-run rate bounded, adds only an in-memory check to the request path, and guarantees the limiter never takes the API down.\n\nWhy a token bucket. A fixed-window counter resets at minute boundaries, so a client can send 600 requests at 12:00:59 and another 600 at 12:01:00, roughly doubling its effective rate across the boundary; it also cannot distinguish a legitimate two-second burst from a sustained flood within the window. A sliding-window log is accurate but stores a timestamp per request, which is too memory-heavy at 6,000 requests per minute across many customers and too slow to update inside a five-millisecond budget. A leaky bucket smooths output and would reject the burst the plan explicitly permits, misrepresenting the contract. The token bucket accumulates unused capacity up to a full minute's allowance while the client is quiet, spends it freely in a burst, and then refills at the plan rate, so the average is enforced exactly. Its state per key is two numbers, a token count and a last-refill timestamp, which is cheap to store and to update atomically.\n\nWhere state lives and how three regions share quota. Strict global enforcement would need a synchronous cross-region round trip on every request, typically 80 to 200 milliseconds, which blows the five-millisecond budget by more than an order of magnitude. So each region enforces a local allocation of the customer's budget, an equal third each with a small reserve rebalanced every few seconds according to observed demand, and gossips consumption counts to the others about once per second. A client whose requests land in several regions therefore sees its quota as the sum of local buckets, and the inaccuracy is real. Under skewed traffic a client can be throttled in one region while holding unused tokens in another, which under-admits, and during a sudden demand shift it can exceed its plan by up to the unreplicated consumption in one sync interval. For a 6,000-per-minute plan with one-second sync that overshoot is on the order of a hundred requests in the worst case and usually a few percent. For a 60-per-minute free plan the absolute error is a handful of requests but the relative error is large, so free tiers should be enforced more conservatively, with smaller regional shares. A customer who needs exact global limits would require a separate, slower tier.\n\nStore failure. The limiter must never be the reason the API is down. Each store lookup carries a hard timeout of about two milliseconds, inside the five-millisecond budget. If the store is slow or unreachable, or a circuit breaker has opened after repeated timeouts, the request falls back to the node's last known local bucket for that customer, sized to a conservative fraction of the regional share, and is admitted or rejected against it. Brief outages therefore degrade accuracy rather than availability. If a customer has no local state at all, or the store has been unavailable beyond a grace period, the limiter fails open, admits the request, and emits a metric and an alert. Writes to the store are asynchronous and best-effort, so a slow store adds no latency to requests. The circuit breaker probes the store periodically and closes again on recovery. The cost is explicit: during a long outage a determined client can exceed its plan by roughly the local bucket rate multiplied by the outage length and the number of nodes. Protection against a misbehaving client during a prolonged outage is left to upstream capacity controls and possibly an edge defence that fails closed for abusive traffic classes.\n\nWhat clients see. Every response carries RateLimit-Limit with the plan's per-minute allowance, RateLimit-Remaining with the tokens left in the answering region's view, and RateLimit-Reset with seconds until the bucket is full again. Because the remaining count is regional, clients should treat it as a hint. A rejected request returns 429 Too Many Requests with a Retry-After header in whole seconds, computed as the time until one token is available at the refill rate (about 0.1 seconds on a 600-per-minute plan, rounded up to one second), plus a small jitter so many clients do not retry in lockstep. Retry-After is advisory and the server enforces the limit regardless, so a retry may occasionally be throttled in another region. Clients should back off exponentially with jitter, treat Retry-After as a floor, and never retry immediately on a 429. Free accounts receive the same headers with a limit of 60.\n\nCaveats and open questions. The design is approximate by construction: regional shares misallocate quota under skewed traffic, reconciliation admits a bounded overshoot, and fail-open periods can exceed plans. These numbers must be measured in production before the sync interval and reserve policy are tuned, and the rebalancing policy should be checked for oscillation under adversarial traffic. The five-millisecond budget must be validated against the store's p99 latency rather than its average, because the timeout, not the mean, decides whether the budget holds. Refill should use each node's monotonic clock, since wall-clock skew between regions of tens of milliseconds only slightly perturbs the arithmetic. Open questions remain: whether free-tier customers should fail closed during an outage to protect against abuse, how to bill overage the limiter admitted during degradation, whether the fail-open policy meets contractual obligations to paying customers during an incident, and whether per-endpoint limits are needed in addition to the per-customer total.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 781,
+        "costUsd": 0.0008524,
+        "latencyMs": 9468,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 864,
+        "costUsd": 0.0018292999999999998,
+        "latencyMs": 9789,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 825,
+        "costUsd": 0.0008834,
+        "latencyMs": 9229,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5424,
+        "outputTokens": 1930,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00151715
+      },
+      "latencyMs": 8175,
+      "attempts": 1,
+      "truncated": false,
+      "words": 987,
+      "costUsd": 0.00151715
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.00508225,
+    "elapsedMs": 36661,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 987,
+  "wordBudget": 900
+}

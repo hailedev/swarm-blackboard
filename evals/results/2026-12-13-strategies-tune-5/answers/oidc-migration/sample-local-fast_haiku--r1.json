@@ -1,0 +1,72 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:37:00.498Z",
+  "spentUsd": 0.0015495500000000002,
+  "outcome": "answered",
+  "text": "Recommendation: run the migration as a set of additive, flag-gated steps over the quarter. The monolith keeps its bcrypt login and server-side sessions as the source of truth until late in the quarter, while the hosted identity provider (IdP) is populated and then progressively takes over. Credentials move lazily, on each successful login, using the IdP's migration hook, so no user is forced to reset a password. The point of no return is the moment the monolith stops verifying passwords itself, and it is reached only after a verified coverage check and a one-week soak.\n\nWeeks 1-3, preparation. Confirm the IdP's import hook can accept an externally supplied bcrypt hash and store it as a verifiable credential, and test this against a copy of the data with a handful of known accounts. Add an OIDC client registration, a feature flag store readable by the monolith at request time, and a metrics dashboard for login success, hook latency and hook errors. At the end of this phase nothing user-visible has changed, every change is behind a flag that is off, and reverting means deploying the previous build, which takes minutes. Truth after this step: the IdP is configured but holds no users.\n\nWeeks 4-6, shadow migration on login. When a password login succeeds locally, the monolith asynchronously calls the IdP hook with the username and the bcrypt hash it just verified, and the IdP stores the credential. The hook is idempotent, so repeated calls are harmless. Failure of the hook never affects the user's login: the failure is logged and queued for retry. Truth after this step: every user who has logged in since the start of week 4 has a credential on the IdP, and the monolith still issues every session. Reverting means turning the shadow flag off; the queue is simply left to drain.\n\nWeeks 7-9, OIDC as a parallel sign-in path. Add an OIDC login route alongside the password form. Users who choose it are authenticated by the IdP and receive a monolith session created from the verified ID token, so session handling is unchanged for the rest of the application. Existing monolith cookies stay valid throughout. Session behaviour while both systems are live is therefore one-directional: the monolith is the only session issuer, and IdP tokens are only ever exchanged for monolith sessions. Truth after this step: two sign-in routes exist and both produce the same kind of session.\n\nWeeks 10-11, make the IdP primary for new logins. Flip the default sign-in button to OIDC, but keep password login available behind a flag. Once a user has been migrated, the IdP verifies their password, so the local bcrypt check is redundant for them but still runs as a comparison and logs any disagreement. Any disagreement is a stop signal. Reverting is one flag flip, with no session invalidation needed.\n\nUsers who do not log in during the quarter are the main risk, and the plan handles them explicitly. Their bcrypt hashes stay in the monolith database untouched, and their credentials are not yet on the IdP. A nightly job exports the list of unmigrated active accounts so that support can see how many remain. Before the point of no return, the monolith keeps a fallback: if an account has no IdP credential, the password form verifies locally and triggers the hook, migrating the user on that same login without any reset. Users who stay dormant past the cutover can still log in this way for as long as the local hashes exist, which is why the hashes are retained until the cleanup phase.\n\nWeek 12, coverage check and point of no return. Before the switch, run a report comparing the set of active users with the set holding an IdP credential. The gate is that every active user has either a credential on the IdP or a recent successful login that the hook has confirmed, and the dormant remainder is explicitly accepted and covered by the fallback. The point of no return is removing the local password verification path from the sign-in code, so that the monolith never checks a bcrypt hash directly. This is reversible within an hour only while the local hashes are intact and the previous build is deployable, so the removal ships behind a flag that is kept on for one week and then the code is deleted. Session-wise, cutover does not invalidate existing monolith sessions; they expire on their normal schedule.\n\nAfter the point of no return, cleanup happens in stages and each stage is itself reversible for a while. First, shadow hooks and the retry queue are removed once the queue has been empty for two weeks. Second, the local bcrypt hashes are moved to an encrypted archive table rather than dropped, and only deleted after a further month without any fallback hits in the logs. Third, the password-form code and the local verification module are deleted. Throughout, the metrics dashboard watches login success rates and fallback counts; a sustained rise in failures is the trigger to revert the relevant flag. The migration is complete when no fallback path has been used for a full month and the archive is deleted.\n\nOpen questions to resolve early: whether the IdP can accept a bcrypt hash without re-hashing it, which decides whether the hook is a pass-through or a transformation; how the team will handle the IdP's rate limits during a surge of first logins at the start of shadow mode; and whether any downstream services read the monolith's session table directly, since those would need updating before the table is archived. Each of these should be answered in week 1, because a negative answer to the first changes the hook design, and the other two change the dates for the shadow and cleanup phases.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1165,
+        "costUsd": 0,
+        "latencyMs": 20844,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 925,
+        "costUsd": 0,
+        "latencyMs": 16204,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1047,
+        "costUsd": 0,
+        "latencyMs": 18223,
+        "calls": 2
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 6743,
+        "outputTokens": 1731,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0015495500000000002
+      },
+      "latencyMs": 11194,
+      "attempts": 1,
+      "truncated": false,
+      "words": 962,
+      "costUsd": 0.0015495500000000002
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0.0015495500000000002,
+    "elapsedMs": 66465,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 962,
+  "wordBudget": 900
+}

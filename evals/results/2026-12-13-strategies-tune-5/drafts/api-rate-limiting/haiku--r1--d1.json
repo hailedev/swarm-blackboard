@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku",
+  "run": 1,
+  "index": 1,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:26:38.552Z",
+  "spentUsd": 0.0008524,
+  "text": "Recommendation: enforce each customer's plan limit with a token bucket whose capacity equals the per-minute allowance and whose refill rate is allowance divided by sixty per second, keeping the bucket state in a regional in-memory store with asynchronous replication across the three regions, and failing open with local per-node fallback limits whenever that store is slow or unreachable. This gives bursty clients their full minute's quota in a short spike while keeping the long-run rate bounded, adds only a local memory lookup to the request path, and never lets the limiter take the API down.\n\nAlgorithm. A fixed-window counter resets at minute boundaries, so a client can send 600 requests at 12:00:59 and another 600 at 12:01:00, doubling the effective rate across the boundary; and it is coarse for a client that spends its whole quota in two seconds, because it cannot tell a burst from a sustained flood within the window. A sliding-window log is accurate but stores a timestamp per request, which is memory-heavy at 6,000 requests per minute across many customers. A leaky bucket smooths output and would reject the legitimate two-second burst that the product is designed to allow. The token bucket accumulates up to a full minute's tokens while idle and spends them freely, so a scheduled job sending 600 requests in two seconds succeeds, then the bucket drains and refills at 10 tokens per second, enforcing the long-run average. Its state per customer is two numbers, the token count and a last-updated timestamp, so it is cheap to store and to update atomically.\n\nState and cross-region sharing. The three regions cannot each hold the true global count without coordination on every request, which would blow the five-millisecond budget across a wide-area link. Instead each region keeps a local bucket per customer and periodically reconciles with the others. The simplest sound scheme splits the customer's allowance into regional shares, for example one third each, rebalanced every few seconds according to observed usage. A client whose traffic is all in one region can then use only its share, which is an error of up to two thirds of the quota in the worst case for a single-region burst. Alternatively, allow each region the full allowance and reconcile asynchronously, which lets a client exceed the plan by up to a factor of three during the reconciliation lag, in the worst case roughly 1,800 requests per minute on a 600-per-minute plan. The right trade depends on what the business treats as a violation; I would choose regional shares for paid plans, since overage is a billing and fairness question, and accept under-admission of a burst concentrated in one region.\n\nFailure behaviour. Every limiter call has a hard timeout of a few milliseconds. If the store answers late, or the call errors, the request is admitted against a conservative local bucket held in process memory on each API node, sized at a fraction of the customer's regional share, so that a store outage degrades enforcement rather than availability. The cost is that during an outage, limits are enforced only approximately and a determined client could exceed its plan by the number of nodes times the local bucket size. The circuit breaker opens after repeated timeouts so that the request path stops paying the timeout cost, and it probes the store periodically to recover. Admission is never blocked by the limiter's own health; only the accuracy of the count suffers.\n\nWhat clients see. Every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers reflecting the customer's plan and current bucket state. When a request is rejected, the API returns 429 Too Many Requests with a Retry-After header in seconds, computed from the time until enough tokens accumulate for one request, plus a small jitter so that many clients do not retry in lockstep. Retry-After is advisory and the server enforces it regardless. Clients should back off exponentially with jitter when they see 429 and should not retry before the stated time. Free accounts receive the same headers with a limit of 60.\n\nCaveats and open questions. The design is approximate by construction: regional shares misallocate quota under skewed traffic, asynchronous reconciliation admits a bounded overage, and fail-open periods can exceed plans. Those numbers should be measured in production and the reconciliation interval tuned against the overage the business will tolerate. The five-millisecond budget assumes the regional store is colocated with the API nodes; if the store is cross-region, the design must rely entirely on local state. Open questions include whether free-tier clients should fail closed during outages to protect against abuse, how to bill overage that the limiter admitted during degradation, and whether per-endpoint limits are needed in addition to the per-customer total.",
+  "words": 781,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1054,
+      "outputTokens": 1494,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008524
+    },
+    "latencyMs": 9468,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

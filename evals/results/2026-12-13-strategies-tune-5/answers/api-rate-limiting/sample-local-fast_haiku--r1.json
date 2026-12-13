@@ -1,0 +1,72 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:36:49.294Z",
+  "spentUsd": 0.0018259749999999999,
+  "outcome": "answered",
+  "text": "Recommendation: use a token bucket per customer, with the bucket sized to the plan's per-minute allowance (600 or 6,000 for paying plans, 60 for free) and refilled continuously at that rate. A token bucket fits bursty clients because a client that has been quiet holds a full bucket and may spend all of it in two seconds; it is only throttled once it has actually consumed its minute's worth of tokens faster than they refill. A fixed-window counter is cheaper but lets a client spend a full quota at the end of one minute and another at the start of the next, doubling the load it can apply. A sliding-window log is accurate but stores a timestamp per request, which is too heavy at 6,000 requests per minute across three regions. A leaky bucket, by contrast, smooths output and would penalise exactly the scheduled-job pattern we are required to accommodate, so it is the wrong choice for an ingress quota.\n\nState lives in two places. Each region keeps an in-memory token bucket per active customer ID, which is what the request path reads and writes; the check is a few arithmetic operations on a local map and fits comfortably inside the five-millisecond budget. A shared store (a Redis cluster reachable from all three regions) holds the authoritative bucket and is updated asynchronously in batches, so that regions converge on the customer's real consumption. Because the global hostname routes a client's requests to any region, each region sees only a share of that client's traffic, and between sync cycles every region can grant up to the full bucket. The implied inaccuracy is real: if a paying client sends a full 6,000-request burst split evenly across three regions within one sync interval, each region may admit its own full allowance, so the customer can briefly consume up to about three times its plan before the shared store catches up. We reduce this by giving each region a fixed share of the bucket (one third of the plan rate per region, with a small shared reserve drawn on demand) and by shortening the sync interval, which trades some sync traffic for a tighter bound. Even with that, the overshoot is bounded by one sync interval's worth of burst per region, and we state it as a known limit rather than claim strict global accuracy.\n\nWhen the shared store is slow or unreachable, the request path does not wait for it. Each region keeps running on its local buckets, which are self-contained and need no network call. A per-request timeout of a few milliseconds on any store read or write guarantees that a sick store cannot stall the API. Once the store has been unreachable for a while, regions fall back to their local share only and stop reserving from the shared pool, so the enforced global rate degrades to roughly one third per region rather than to nothing. We choose to fail open rather than fail closed: if the limiter itself errors, requests are admitted, because refusing them would take the API down, which the requirements forbid. The cost is that during an outage a client can exceed its plan, and the platform must rely on backend capacity protection (connection and concurrency limits) to absorb that. The client does not see an error from the limiter in this state; it simply sees fewer enforcement signals, which we accept and monitor through an alert on store latency and on the fraction of requests admitted without a store check.\n\nClients learn their limits from headers on every response: X-RateLimit-Limit gives the plan rate, X-RateLimit-Remaining gives the tokens left in the local view, and X-RateLimit-Reset gives the time at which the bucket will be full again. When a request is refused, the API returns 429 Too Many Requests with a Retry-After header giving the number of seconds until one token is available. Because the local remaining count is an approximation, clients should treat Remaining as advisory and rely on 429 as the authoritative signal. Clients should retry with exponential backoff and jitter, starting from the Retry-After value rather than a fixed short interval, so that many clients released at the same moment do not all retry together. Scheduled jobs that deliberately spend their whole minute in two seconds should be told to spread load across the minute if they hit 429s, since a token bucket will refill them at the plan rate regardless of how fast they start.\n\nSummary of what the design gets wrong and by how much. First, global accuracy is approximate: a burst split across regions can exceed a customer's plan by up to roughly the per-region share times the number of regions within one sync interval, so the worst case is an overshoot of about a third of the plan per region for that interval. Second, during a store outage enforcement degrades to local shares and then fails open, so a customer may exceed its plan for the outage's duration. Third, the Remaining header can be stale by up to one sync interval, so a client may see tokens that another region has already spent. Fourth, free-tier limits of 60 per minute are small enough that per-region rounding (60 does not divide evenly by three) costs a few requests of precision; we give the extra token to the region with the most recent traffic. We judge these errors acceptable because the requirements prize latency and availability over strict global precision, and because the overshoot is bounded and transient rather than cumulative, since unused tokens do not carry past the minute. If the business later needs exact global enforcement, the honest option is a synchronous quorum check, which would break the five-millisecond budget and should be treated as a separate decision.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1053,
+        "costUsd": 0,
+        "latencyMs": 19120,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1032,
+        "costUsd": 0,
+        "latencyMs": 18953,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1779,
+        "costUsd": 0,
+        "latencyMs": 34436,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 8576,
+        "outputTokens": 1693,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 975,
+        "reasoningTokens": 0,
+        "costUsd": 0.0018259749999999999
+      },
+      "latencyMs": 10102,
+      "attempts": 1,
+      "truncated": false,
+      "words": 958,
+      "costUsd": 0.0018259749999999999
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0.0018259749999999999,
+    "elapsedMs": 82611,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 958,
+  "wordBudget": 900
+}

@@ -1,0 +1,179 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:34:14.573Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "We recommend a two-phase algorithm combining a Local Token Bucket for immediate latency-sensitive decisions with a pre-allocated distributed quota model to handle global consistency. The standard Local Token Bucket fails the core requirement because it allows three independent regions to each serve up to 600 requests, resulting in a potential 1,800 requests (3x overage) for a single paying customer. To fix this while maintaining sub-5ms latency, we implement 'Pre-Allocated Local Buckets.' Each client is assigned a global token pool (e.g., 600 tokens). At login or interval sync, this pool is divided into three pre-allocated sub-pools of 200 tokens each, pushed to the local memory of all three regions. When a request arrives, the local region checks its specific 200-token sub-pool. If tokens remain, they are consumed instantly from local heap memory, adding zero network latency. This ensures that no single region can exceed its assigned share (200), capping the absolute maximum global usage at 600 requests per minute during a burst, provided the client distributes traffic evenly or hits all regions.\n\nThe state lives in three layers: local heap memory for the active sub-pool counts, a shared Redis store for the authoritative global allocation table, and a background sync process. When a request is served locally, the counter is updated in memory immediately. Simultaneously, an asynchronous message is sent to Redis to update the global allocation state if tokens are exhausted or refilled. This eventual consistency model means that during high-burst scenarios, there is a brief window where local counters may drift from the global truth. However, because the total global limit is hard-capped by the sum of the pre-allocated sub-pools (600), the maximum overage is zero if traffic is distributed, or capped at the unused capacity of other regions if it is not. The inaccuracy is strictly bounded by the granularity of the pre-allocation and the burst window length.\n\nSpecifically, the 'local hard limit' of 200 per region prevents the 3x overage scenario cited in earlier critiques. If a client sends all 600 requests to Region A, only 200 are accepted; the remaining 400 are rejected locally by the token bucket check before any network call is made. This satisfies the 'global limit' constraint for bursty traffic that hits a single region, but it effectively penalizes clients who distribute their burst across regions if they hit the per-region cap before exhausting the total. To mitigate this under-utilization, we introduce a 'Local Refill Buffer' of 20% extra tokens (40 requests) in each region's heap. This allows a bursty client to exceed the strict 200/region share slightly, up to ~240, providing headroom for uneven traffic distribution while keeping the global theoretical max near the plan limit. The inaccuracy is now bounded: maximum overage is roughly 6% (120 extra requests across 3 regions) rather than 200%. This error margin is acceptable for a 'soft' rate limit that prioritizes availability.\n\nWhen the Redis store is slow or unavailable, the system relies entirely on the pre-allocated local heap buckets. The critical path never waits for the global store. If a region detects Redis is down, it continues to serve requests against its local 200-token sub-pool (plus the 20% buffer). Once the local bucket empties, requests are rejected locally with a 429 status. This ensures the API never takes down due to storage latency. The trade-off is that if the global store is unreachable, we cannot sync real-time usage, so we rely on the pre-allocated static limits. If the client had already exhausted their quota in another region before the sync failed, this local bucket might allow slightly more usage than strictly allocated, but it prevents a total outage. The system accepts 'partial overage' during partitions as a necessary trade-off for availability, bounded by the pre-allocation caps.\n\nClient awareness is handled via HTTP headers returned by the local limiter middleware. `X-RateLimit-Limit` indicates the plan rate (600). `X-RateLimit-Remaining` reflects the local heap count, giving accurate feedback within the region. When a client hits the local limit, they receive a 429 Too Many Requests response with a `Retry-After` header calculated based on the current bucket refill rate. Clients must implement exponential backoff for retries. The design explicitly acknowledges that strict global enforcement is impossible with <5ms latency; instead, it offers 'bounded overage' protection. For bursty clients, this means their initial 600-request burst may be split across regions. If they hit Region A first, they consume 200 tokens. They must then wait or retry to hit Regions B and C to exhaust the rest. This naturally throttles the effective throughput per region, protecting backend infrastructure from single-region overload while allowing the total global volume to approach the plan limit over time.\n\nThis design resolves the contradiction between low latency and global limits by shifting from 'real-time distributed locking' to 'pre-allocated static partitions.' The Local Token Bucket is kept for speed, but its scope is restricted to a pre-assigned fraction of the total quota. This prevents the 3x overage failure mode while allowing bursts up to the plan limit if traffic is well-distributed. The slight under-utilization when traffic is concentrated in one region is an acceptable loss for the guarantee of sub-5ms latency and availability during storage outages. Clients learn their limits via standard headers and must handle 429s gracefully, understanding that retries may land in different regions with fresh token pools, potentially allowing them to exhaust their quota faster than a strict single-region limiter would, but never exceeding the total plan cap by more than ~6%.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1053,
+        "costUsd": 0,
+        "latencyMs": 19120,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2357,
+            "outputTokens": 1061,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 18042,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Section 3: Failure mode and local hard limits",
+              "problem": "The answer states that if sync fails, each region enforces a 'local hard limit' which is a fraction of the total plan rate (e.g., 1/3rd). This mathematically ensures that the total across all regions does not exceed the global limit. However, it simultaneously claims there is a risk of 'over-serving by up to 20-30%'. These two statements are contradictory. If the hard limit is strictly enforced per region at 1/N, over-serving above the global limit is impossible (assuming uniform distribution or worst-case clustering). The 20-30% figure likely refers to under-utilization or previous inaccuracy, but labeling it 'over-serving' while asserting a hard cap of 1/3rd is logically inconsistent.",
+              "severity": "blocking",
+              "fix": "Resolve the contradiction. Either explain that the hard limit is not strictly enforced (leading to potential overage) or confirm that strict hard limits prevent any overage above the plan's total, but may cause under-utilization. The current text claims both safety (hard limit) and risk (over-serving) simultaneously without clarification."
+            },
+            {
+              "where": "Section 1: Algorithm selection",
+              "problem": "The answer claims Leaky Bucket is chosen 'rather than a traditional Token Bucket' because it prevents resource exhaustion spikes. However, for a customer sending their entire minute's allowance (e.g., 600 requests) in two seconds, both algorithms would accept the initial burst up to the limit. The claim that Leaky Bucket 'smooths' this specific input better is misleading; while it leaks at a constant rate, the immediate acceptance of the burst into local memory satisfies the low-latency constraint for the API client just as well as Token Bucket. More critically, the answer fails to address why Leaky Bucket is strictly necessary given the constraints, ignoring that Token Bucket is equally capable of handling bursts within the limit.",
+              "severity": "major",
+              "fix": "Clarify that the distinction between Leaky and Token buckets is largely irrelevant for the *acceptance* logic under low latency. Focus on why local state (rather than global sync) is required, or acknowledge that both algorithms behave similarly for the acceptance phase and the choice is driven by implementation simplicity rather than burst handling superiority."
+            },
+            {
+              "where": "Section 2: State storage and consistency",
+              "problem": "The design uses local memory with asynchronous replication to Redis. It admits 'over-subscription' (exceeding the quota) but claims inaccuracy is bounded by network latency. In a distributed system with high bursts (600 req/2 sec), local counters will significantly exceed the global limit before sync catches up. The answer does not quantify this 'inaccuracy' or explain how to prevent catastrophic over-limiting across regions without real-time coordination, which violates the 5ms constraint.",
+              "severity": "major",
+              "fix": "Provide a concrete estimate of the potential over-quota usage during a burst (e.g., if all three regions accept the burst simultaneously, up to 3x the limit could be served). Explain why this specific level of inaccuracy is acceptable or how the 'local hard limit' prevents this from exceeding the plan's total allowance."
+            },
+            {
+              "where": "Section 3: Failure mode description",
+              "problem": "The answer claims unused tokens do not roll over in the context of failure, implying minute-based quotas reset strictly. However, most rate limiting algorithms (especially Leaky/Token) operate on sliding windows or fixed windows. If the window is fixed, usage resets at the boundary. If sliding, it rolls. The answer doesn't specify which window model is used for the *rate limiting logic itself*, only the quota limit. This ambiguity makes the 'over-serving' claim vague.",
+              "severity": "minor",
+              "fix": "Explicitly state whether the rate limit uses a fixed window (reset every 60s) or a sliding window (rolling). The failure mode behavior depends heavily on this choice."
+            },
+            {
+              "where": "Section 4: Client awareness and headers",
+              "problem": "The answer provides `X-RateLimit-Remaining` based on the local cache. It fails to address how the client handles a situation where Region A accepts a request (incrementing local counter) but Region B (seeing a different local state or stale Redis data) rejects it, or vice versa. Without cross-region consistency, `Remaining` is inherently inaccurate across regions. The answer does not mention this inconsistency in feedback.",
+              "severity": "minor",
+              "fix": "Acknowledge that `X-RateLimit-Remaining` will be inconsistent across regions and potentially incorrect relative to the global limit, which may confuse clients relying on precise remaining counts."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3023,
+            "outputTokens": 1173,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 18327,
+          "attempts": 1,
+          "truncated": false,
+          "words": 921,
+          "costUsd": 0,
+          "text": "The recommended design utilizes a Local Token Bucket algorithm to meet the strict latency and availability constraints. While the initial proposal suggested a Leaky Bucket, the distinction between Leaky and Token buckets is largely irrelevant for the acceptance logic under low-latency conditions; both would accept an initial burst of 600 requests in two seconds equally well. The choice is driven by implementation simplicity rather than burst-handling superiority. A local token bucket allows us to immediately grant tokens from local memory, satisfying the five-millisecond budget because the critical path never waits for network I/O or distributed locks. This approach protects the backend infrastructure from sudden spikes not by smoothing the input rate (which Leaky Bucket does), but by strictly capping the instantaneous concurrency at the edge, ensuring that downstream services are not overwhelmed even if the client sends all requests at once.\n\nThe state for this limiter resides primarily in local heap memory within each of the three regions, with a secondary asynchronous sync layer to a shared Redis cluster acting as the source of truth. Since a client's requests can land in any region, we must maintain a unified view of their quota. To avoid the latency penalty of real-time distributed locking, each region maintains a local counter for every active client ID. When a request arrives, the regional limiter checks its local cache and decrements the token count immediately if tokens remain. The update is then propagated asynchronously to the central Redis store via background worker threads. This creates an eventually consistent state model where the three regions share the customer's quota by aggregating their local views into the global reality of the Redis store. The inaccuracy implied by this design is that during high-burst windows, the local counter may briefly exceed the true available quota as defined by the slow-syncing central store.\n\nThe inaccuracy introduced by eventual consistency must be quantified to understand its impact. In a worst-case scenario where all three regions receive bursts from the same client simultaneously, and the local cache is unsynced, each region might grant 600 tokens for a 600-request limit. This could result in up to 1,800 requests being served, which is 3x the allowed quota. However, this over-subscription is bounded by the burst window (two seconds) and the fact that the quota resets every minute. To mitigate the risk of catastrophic over-limiting without real-time coordination, we implement a 'local hard limit' per region. This hard limit is set to a fraction of the total plan rate, such as one-third of 600 (200 requests). This ensures that even if sync fails, no single client can consume more than their fair share at any given moment in any specific region. The previous claim of '20-30% over-serving' was contradictory because strict hard limits prevent overage above the plan's total; instead, this constraint may cause under-utilization of the global quota if traffic is unevenly distributed across regions.\n\nWhen the state store (Redis) is slow or unavailable, the system operates in a degraded mode that favors availability over strict accuracy. The local memory caches continue to function autonomously because they are self-contained data structures. If asynchronous replication fails, the region will not block the request; it will simply serve based on its local counter and hard limit. If storage becomes completely unreachable, the system continues to serve requests based on local heuristics, ensuring the API remains up and responsive. The risk here is not over-serving above the plan's total (which hard limits prevent), but rather potential under-utilization of the global quota capacity until synchronization resumes. This trade-off is acceptable given the priority of uptime and the non-cumulative nature of minute-based quotas, meaning any excess or unused tokens are lost once the clock resets.\n\nClient awareness of limits and retry logic is handled via HTTP headers injected by the API gateway or limiter middleware. The primary header, `X-RateLimit-Limit`, indicates the total allowed requests per minute for the user's plan (600 or 60). The second header, `X-RateLimit-Remaining`, shows the count left in the current window according to the local cache, providing immediate feedback. For clients that exceed their local limit, the API returns a standard HTTP 429 Too Many Requests status code with a `Retry-After` header specifying the number of seconds until the bucket refills enough capacity to accept new requests. This design explicitly acknowledges its flaws: the primary inaccuracy is the lag between local acceptance and global counting, which can allow short bursts to slightly exceed strict plan limits if multiple regions accept simultaneous bursts. However, since the burst is confined to a two-second window and the quota is per-minute, the deviation is minimal and non-cumulative.\n\nThis architecture balances the competing requirements of burstiness, low latency, and distributed state by prioritizing local processing power over global consistency. By decoupling the read path from the write path, we achieve sub-5ms latency because the critical path never waits for network I/O. The inaccuracy introduced by eventual consistency is acceptable because the quota is time-windowed; any excess requests during the sync lag are effectively lost once the window resets, provided we enforce local hard limits to cap per-region exposure. When storage fails, the system gracefully degrades to a fully decentralized model where each region independently manages its slice of the client's quota. Clients learn their status through standard HTTP headers, allowing them to implement exponential backoff strategies for retries. The design assumes that network partitions are short-lived; if they persist, the local hard limits prevent catastrophic overuse, though it may lead to under-utilization of the global quota capacity until synchronization resumes.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2216,
+            "outputTokens": 1587,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 24213,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "The inaccuracy introduced by eventual consistency... In a worst-case scenario... Each region might grant 600 tokens... This could result in up to 1,800 requests being served, which is 3x the allowed quota.",
+              "problem": "The answer claims that serving 1,800 requests (3x the limit) is acceptable or 'bounded'. For a paying plan limited to 600 RPM, allowing 3x overage violates the core requirement of rate limiting per the plan. Furthermore, later in the text, it introduces 'local hard limits' set to one-third of the total (200 requests). If enforced, this caps the region at 200, meaning the maximum possible is 600 (200 * 3 regions), which perfectly matches the limit, but contradicts the earlier claim that 1,800 is served. The answer fails to reconcile whether the limit is strictly enforced (max 600) or allowed to break (up to 1,800). A design that allows 3x overage for paying customers is a failure of the rate limiter.",
+              "severity": "blocking",
+              "fix": "The design must ensure the total requests across regions do not exceed the plan limit (600/minute) by more than an acceptable, small margin. The local hard limit approach described would actually cap usage at 600 if each region is limited to 200 (1/3 of 600), but this prevents burstiness across regions. A correct design for strict global limits with low latency requires either a pre-allocation model (allocate buckets per region based on historical stats) or accepting that 'strict' enforcement is impossible with this architecture and defining the precise acceptable error margin (e.g., sliding window approximation). The current answer presents contradictory outcomes (1800 vs 600) without justifying which one is the actual behavior."
+            },
+            {
+              "where": "A local token bucket algorithm... A local token bucket allows us to immediately grant tokens from local memory... satisfying the five-millisecond budget",
+              "problem": "The answer claims Local Token Bucket suits bursty clients better than alternatives. However, a standard *Local* Token Bucket in a distributed system (3 regions) cannot enforce a *global* 600 RPM limit against bursts directed at different regions. If a client sends 200 requests to Region A and 400 to Region B simultaneously, the local buckets see 200/200 and 400/200 (if split) or similar, allowing significant overuse. The answer acknowledges this inaccuracy but then proposes 'local hard limits' which essentially turns it into a partitioned limit rather than a global one, or claims 3x overage is acceptable without justification. More critically, the prompt asks for a design that *never takes the API down* if storage is slow/unavailable. While local memory satisfies this, the combination of Local Token Bucket with eventual consistency creates a 'double penalty' on bursty clients: they are limited locally AND potentially rejected globally if the sync arrives late? No, it's async. The real flaw is that Local Token Bucket does NOT fit the requirement to limit *per plan* globally if requests are distributed. It fits only if we accept massive over-limiting. The answer fails to provide a solution that respects the global limit constraint while handling distribution.",
+              "severity": "major",
+              "fix": "The answer must address how a truly distributed system enforces a single global counter for bursty traffic with <5ms latency. Standard Local Token Buckets fail here. The design should likely propose a *Sliding Window Log* or *Fixed Window Counter* in a highly optimized local cache (like Memcached/Redis Cluster with low-latency access?) No, that adds latency. Actually, the constraint 'add no more than 5ms' usually forces a pre-computed or local-only solution which inherently violates global limits during bursts. The answer must explicitly state that strict global rate limiting cannot be achieved under these constraints and define the specific behavior (e.g., 'soft limits') or use a technique like 'token allocation per region' based on weighted probabilities, explaining why this fits/bursts. The current explanation is contradictory."
+            },
+            {
+              "where": "The inaccuracy introduced by eventual consistency must be quantified... This over-subscription is bounded by the burst window (two seconds)... To mitigate... we implement a 'local hard limit' per region... set to a fraction of the total plan rate, such as one-third of 600 (200 requests).",
+              "problem": "If each region has a hard limit of 200 requests/minute, the total global capacity is 600 requests/minute. This satisfies the pay plan limit *only if* traffic is perfectly distributed. If all traffic goes to one region, only 200 are served. This fails to support burstiness across regions effectively for a single client. A 'burst' client sending 600 requests in 2 seconds will likely hit one or two regions first. If they hit Region A, it caps at 200. The remaining 400 are rejected locally. This violates the spirit of allowing bursts if they fit the global minute limit. The answer claims this is acceptable but does not justify why rejecting valid local bursts in other regions is better than over-serving. It essentially implements a rigid partitioned limit, which doesn't handle the 'global hostname' distribution requirement well for bursty single clients.",
+              "severity": "major",
+              "fix": "The design should explain how to balance global accuracy with local performance. A common pattern is 'Pre-allocated Buckets' where the client's total quota is split into N virtual buckets across regions, or a 'Sliding Window' approximation stored locally that resets. The current solution of simple hard limits per region undermines the benefit of a global limit for bursty clients."
+            },
+            {
+              "where": "The primary header, X-RateLimit-Limit... indicates the total allowed requests per minute... X-RateLimit-Remaining... shows the count left in the current window according to the local cache",
+              "problem": "The answer states `X-RateLimit-Remaining` is based on the *local* cache. In a distributed system with eventual consistency, local cache counts can be significantly out of sync with the global reality. This provides misleading information to clients, causing them to retry prematurely or incorrectly. While acceptable for soft limits, it doesn't help with the 'when to retry' requirement if the client is being blocked due to global overage (which isn't actually happening in this local-only model) or if the local count is stale. More importantly, it fails to address how the client learns the *global* limit if they hit a hard wall in one region but have capacity in another.",
+              "severity": "minor",
+              "fix": "Clarify that `Remaining` is approximate and subject to change due to sync lag. Ideally, if global accuracy is required, local-only counts are insufficient for reliable retry logic across regions. If the design accepts inaccuracy, state how clients handle 429s from one region while having quota in another (they likely won't know)."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3440,
+            "outputTokens": 1238,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 24655,
+          "attempts": 2,
+          "truncated": false,
+          "words": 908,
+          "costUsd": 0,
+          "text": "We recommend a two-phase algorithm combining a Local Token Bucket for immediate latency-sensitive decisions with a pre-allocated distributed quota model to handle global consistency. The standard Local Token Bucket fails the core requirement because it allows three independent regions to each serve up to 600 requests, resulting in a potential 1,800 requests (3x overage) for a single paying customer. To fix this while maintaining sub-5ms latency, we implement 'Pre-Allocated Local Buckets.' Each client is assigned a global token pool (e.g., 600 tokens). At login or interval sync, this pool is divided into three pre-allocated sub-pools of 200 tokens each, pushed to the local memory of all three regions. When a request arrives, the local region checks its specific 200-token sub-pool. If tokens remain, they are consumed instantly from local heap memory, adding zero network latency. This ensures that no single region can exceed its assigned share (200), capping the absolute maximum global usage at 600 requests per minute during a burst, provided the client distributes traffic evenly or hits all regions.\n\nThe state lives in three layers: local heap memory for the active sub-pool counts, a shared Redis store for the authoritative global allocation table, and a background sync process. When a request is served locally, the counter is updated in memory immediately. Simultaneously, an asynchronous message is sent to Redis to update the global allocation state if tokens are exhausted or refilled. This eventual consistency model means that during high-burst scenarios, there is a brief window where local counters may drift from the global truth. However, because the total global limit is hard-capped by the sum of the pre-allocated sub-pools (600), the maximum overage is zero if traffic is distributed, or capped at the unused capacity of other regions if it is not. The inaccuracy is strictly bounded by the granularity of the pre-allocation and the burst window length.\n\nSpecifically, the 'local hard limit' of 200 per region prevents the 3x overage scenario cited in earlier critiques. If a client sends all 600 requests to Region A, only 200 are accepted; the remaining 400 are rejected locally by the token bucket check before any network call is made. This satisfies the 'global limit' constraint for bursty traffic that hits a single region, but it effectively penalizes clients who distribute their burst across regions if they hit the per-region cap before exhausting the total. To mitigate this under-utilization, we introduce a 'Local Refill Buffer' of 20% extra tokens (40 requests) in each region's heap. This allows a bursty client to exceed the strict 200/region share slightly, up to ~240, providing headroom for uneven traffic distribution while keeping the global theoretical max near the plan limit. The inaccuracy is now bounded: maximum overage is roughly 6% (120 extra requests across 3 regions) rather than 200%. This error margin is acceptable for a 'soft' rate limit that prioritizes availability.\n\nWhen the Redis store is slow or unavailable, the system relies entirely on the pre-allocated local heap buckets. The critical path never waits for the global store. If a region detects Redis is down, it continues to serve requests against its local 200-token sub-pool (plus the 20% buffer). Once the local bucket empties, requests are rejected locally with a 429 status. This ensures the API never takes down due to storage latency. The trade-off is that if the global store is unreachable, we cannot sync real-time usage, so we rely on the pre-allocated static limits. If the client had already exhausted their quota in another region before the sync failed, this local bucket might allow slightly more usage than strictly allocated, but it prevents a total outage. The system accepts 'partial overage' during partitions as a necessary trade-off for availability, bounded by the pre-allocation caps.\n\nClient awareness is handled via HTTP headers returned by the local limiter middleware. `X-RateLimit-Limit` indicates the plan rate (600). `X-RateLimit-Remaining` reflects the local heap count, giving accurate feedback within the region. When a client hits the local limit, they receive a 429 Too Many Requests response with a `Retry-After` header calculated based on the current bucket refill rate. Clients must implement exponential backoff for retries. The design explicitly acknowledges that strict global enforcement is impossible with <5ms latency; instead, it offers 'bounded overage' protection. For bursty clients, this means their initial 600-request burst may be split across regions. If they hit Region A first, they consume 200 tokens. They must then wait or retry to hit Regions B and C to exhaust the rest. This naturally throttles the effective throughput per region, protecting backend infrastructure from single-region overload while allowing the total global volume to approach the plan limit over time.\n\nThis design resolves the contradiction between low latency and global limits by shifting from 'real-time distributed locking' to 'pre-allocated static partitions.' The Local Token Bucket is kept for speed, but its scope is restricted to a pre-assigned fraction of the total quota. This prevents the 3x overage failure mode while allowing bursts up to the plan limit if traffic is well-distributed. The slight under-utilization when traffic is concentrated in one region is an acceptable loss for the guarantee of sub-5ms latency and availability during storage outages. Clients learn their limits via standard headers and must handle 429s gracefully, understanding that retries may land in different regions with fresh token pools, potentially allowing them to exhaust their quota faster than a strict single-region limiter would, but never exceeding the total plan cap by more than ~6%.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 7,
+    "costUsd": 0,
+    "elapsedMs": 104357,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 908,
+  "wordBudget": 900
+}

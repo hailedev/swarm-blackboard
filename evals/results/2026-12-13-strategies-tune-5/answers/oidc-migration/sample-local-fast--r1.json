@@ -1,0 +1,72 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:31:12.587Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "The migration will proceed in four ordered phases over the quarter, ensuring zero downtime and full reversibility at every step. The strategy relies on establishing the Identity Provider (IdP) as a parallel store of truth while keeping the monolith’s bcrypt hashes as the sole active authenticator until the final cutover. This approach guarantees that no user is ever forced to reset their password and that sessions remain stable throughout the transition.\n\nPhase 1 (Weeks 1–4) focuses on infrastructure and credential mirroring without altering login behavior. Engineers will configure the IdP to accept password hashes and build a secure backend hook. The critical implementation here is establishing trust between the monolith and the IdP without exposing plaintext passwords. Since bcrypt is deterministic, the most secure method is to have the monolith generate a new salted hash for the IdP using the known plaintext only if available, or more likely, rely on the IdP’s ability to accept pre-hashed credentials if supported. However, since we cannot force resets, we must extract the hash from the monolith and transmit it securely. If the IdP requires its own hashing, we must introduce a temporary, secure intermediate step where the hook receives the plaintext from a local cache during login or uses a secure key derivation exchange. To ensure safety, we implement a 'Shadow Sync' mechanism: upon every successful local bcrypt validation, an asynchronous background job pushes the username and current bcrypt hash to the IdP. The IdP stores this as its reference credential. No user-facing changes occur; the monolith remains the single source of truth for authentication.\n\nPhase 2 (Weeks 5–10) introduces silent federation for active users while maintaining full monolith control. For the ~40,000 active users who have logged in during Phase 1, their credentials are now mirrored in the IdP. We update the monolith’s login flow to support a 'dual-check' architecture: after successful local bcrypt validation, we silently verify against the IdP if the user exists there. This validates the integrity of the migration. Crucially, session issuance remains entirely handled by the monolith. Existing server-side sessions continue to function as before. For users who do not log in during this phase, they remain unaffected and un-migrated on the IdP side until their next login attempt. The system state is defined by dual storage: active users have valid hashes in both systems, but only the monolith issues valid sessions.\n\nPhase 3 (Weeks 11–14) manages session transitions for new authentications without disrupting existing ones. We introduce a feature flag that allows the monolith to issue 'hybrid' or 'bridge' sessions for new logins. When an active user logs in, after successful local verification, we also establish their presence in the IdP’s active session store if they weren't already synced. For users logging in for the first time in this phase (previously inactive), the system validates against the monolith’s bcrypt hash and immediately triggers the sync to the IdP. The key innovation here is preparing for the switch without switching yet: we ensure that all active users have a valid session record in the IdP. This allows us to eventually trust the IdP for session validation. We keep the monolith as the primary authentication source because it holds the definitive hashes. If the IdP fails, the monolith still works. Reversibility is absolute: disabling the hybrid session logic reverts all new logins to pure monolith behavior instantly.\n\nPhase 4 (Weeks 15–16) executes the Point of No Return (PNR) and cleanup. The PNR is reached by flipping a hot-swap feature flag that changes the primary authentication source from the monolith’s local bcrypt store to the IdP via OIDC. To ensure no downtime, this is done during low-traffic hours with immediate monitoring. New login attempts are redirected to the IdP; existing sessions issued in Phase 3 remain valid until expiration or explicit logout. The 'emergency fallback' for users who never logged in is handled by a temporary, hidden pathway: if an OIDC login fails for a user not found in the IdP, we briefly check the local bcrypt hash. If it succeeds, we sync them to the IdP and block the legacy path for that specific account forever. This ensures no user is locked out. Once we verify 100% of active users are migrated and stable (approx. 24 hours), we permanently disable the local bcrypt validation endpoint. The system is now OIDC-only.\n\nPost-PNR cleanup begins immediately. We remove the synchronous hybrid sync hooks from the codebase as they are no longer needed for migration. The monolith’s bcrypt hash table is marked as 'archived' rather than deleted, preserving a rollback window for 30 days. If the IdP suffers a catastrophic failure, we can revert the authentication flag and restore local password logins within an hour. After 30 days of stability, we delete the archived bcrypt hashes to reduce attack surface and storage costs. The monolith’s role shifts from authenticator to identity consumer, trusting only OIDC tokens.\n\nAddressing the success criteria: We have an ordered plan where each step is reversible via code reverts or feature flags within an hour. Existing users move over without forced resets because we migrate hashes silently; inactive users are migrated upon their first login event during Phase 3 or via the emergency fallback in Phase 4. Sessions behave smoothly because the monolith manages them until the PNR, at which point new sessions are OIDC-signed while existing ones expire naturally. The Point of No Return is the disabling of local bcrypt validation, reached safely by ensuring full migration coverage and retaining a short-lived emergency fallback for dormant accounts. Cleanup involves archiving and then deleting legacy hashes once stability is confirmed.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1165,
+        "costUsd": 0,
+        "latencyMs": 20844,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 925,
+        "costUsd": 0,
+        "latencyMs": 16204,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1047,
+        "costUsd": 0,
+        "latencyMs": 18223,
+        "calls": 2
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 4863,
+        "outputTokens": 1223,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 23913,
+      "attempts": 1,
+      "truncated": false,
+      "words": 933,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0,
+    "elapsedMs": 79184,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 933,
+  "wordBudget": 900
+}

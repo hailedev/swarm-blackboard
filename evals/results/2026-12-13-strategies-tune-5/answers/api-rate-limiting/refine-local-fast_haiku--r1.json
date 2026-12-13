@@ -1,0 +1,209 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:37:58.867Z",
+  "spentUsd": 0.0021859,
+  "outcome": "answered",
+  "text": "To meet the strict latency and availability constraints, we select the Leaky Bucket algorithm with an initial burst capacity sized to the plan's maximum, rather than a Sliding Window Counter or Token Bucket. A Leaky Bucket processes requests at a fixed rate (plan size divided by 60 seconds) but allows an initial burst equal to the bucket's total capacity. This fits bursty clients perfectly: a scheduled job can dump its entire minute’s allowance in two seconds, and the limiter accepts them instantly without queuing, draining only over the subsequent minutes. Unlike a Leaky Bucket that strictly caps the output rate, this configuration allows a \n\nburst window\n\nwhere the full quota is available immediately. This ensures O(1) local checks under five milliseconds while providing precise long-term throttling. The algorithm avoids the exact timestamp tracking of a Log Window (too heavy for low latency) and the approximation errors of fixed counters, offering deterministic behavior for paying customers.\n\nThe state lives in local heap memory within each region to guarantee sub-millisecond response times, with an asynchronous background process syncing counts to a shared Redis cluster. The global hostname routes clients to any of the three regions, so the limiter must track the total usage across all regions. When a request arrives, the regional service checks its local heap counter. If the count is within the client's allocated burst capacity (e.g., 600 for a paying plan), it is accepted immediately and added to the local log. The Redis sync is non-blocking; updates are pushed asynchronously. This design implies that during peak bursts, concurrent requests hitting different regions may be counted locally before the global state is updated, leading to transient over-admission if not strictly capped.\n\nTo bound this inaccuracy, each region enforces a 'local hard limit' calculated as the total plan rate divided by the number of regions (e.g., 200 for a 600-request plan). This split ensures that even if all three regions are hit simultaneously, the maximum theoretical over-admission is bounded by the sum of these local caps. For a 600-request plan, the worst-case over-serving is 3 x 200 = 600 requests, meaning the client could exceed their plan limit by up to 100% (receiving 1200 requests instead of 600) if the global lock fails. This is not transient; over-admitted requests remain in the sliding window for up to 60 seconds before expiring. The design accepts this bounded risk because recovering from a partition requires waiting for the window to slide, not immediate synchronization.\n\nWhen the Redis store is slow or unavailable, the system defaults to local enforcement only, ensuring high availability. Each region continues to enforce its local hard limit (e.g., 200/region). If traffic is heavily skewed to a single region, the client may hit this local cap before using their full global quota, resulting in under-admission. For a fully skewed client, they can only consume one-third of their plan (200/600), leading to a 67% loss of quota availability until traffic redistributes or the window resets. This trade-off is acceptable because it prevents catastrophic over-serving during outages, keeping the API functional even if strictly fair sharing across regions is temporarily violated.\n\nClient visibility and retry logic are handled via standard HTTP headers. Every response includes X-RateLimit-Limit (the plan max) and X-RateLimit-Remaining (local count). If the local hard limit or global quota is exceeded, the client receives a 429 Too Many Requests. The Retry-After header specifies the seconds until the oldest request in the window expires, allowing new ones to pass. For a sliding window, this is calculated as the age of the oldest recorded request plus the current second offset. If storage is down, Retry-After reflects the local window's expiry. Clients must implement exponential backoff with jitter on 429 responses to prevent thundering herds during burst recovery, retrying only after the specified window has elapsed.\n\nThe Leaky Bucket with local burst allowances resolves the conflict between bursty traffic and low-latency constraints by decoupling the read path (local memory) from the write path (async Redis). This avoids blocking overhead that would exceed the five-millisecond budget. The algorithm admits bursts immediately without queuing, which is superior to Token Buckets that might delay non-bursty requests or Leaky Buckets that cap steady rates too aggressively. While the design introduces potential over-admission during network partitions, this is bounded by the per-region caps and persists for the duration of the sliding window (up to 60 seconds). Free-tier clients are protected from throttling below their plan by ensuring local hard limits scale with their tier, though they remain subject to the same skew-induced under-admission risks as paying customers during skewed traffic patterns.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1053,
+        "costUsd": 0,
+        "latencyMs": 19120,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2559,
+            "outputTokens": 1435,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1320,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011384000000000001
+          },
+          "latencyMs": 7537,
+          "attempts": 1,
+          "costUsd": 0.0011384000000000001,
+          "findings": [
+            {
+              "where": "\"The choice of a Leaky Bucket is critical for bursty clients because it enforces a constant output rate... the local cache accepts them immediately... the underlying service treats them as a queue\"",
+              "problem": "A leaky bucket with a queue delays or drains bursts at a fixed rate, so a client sending 600 requests in two seconds would see them queued and slowed, not accepted immediately; the answer contradicts itself by describing both immediate acceptance and queued draining. Also the answer never specifies queue depth, so the claim that bursts are absorbed is unsupported.",
+              "severity": "blocking",
+              "fix": "Choose one consistent algorithm (token bucket or sliding window counter with a per-minute allowance and burst capacity) and state precisely how a two-second burst of the full minute quota is admitted, delayed, or rejected, with the queue or bucket size used."
+            },
+            {
+              "where": "\"each region enforces a local hard limit, which is a fraction of the total plan rate (e.g., 1/3rd of 600 for three regions)\"",
+              "problem": "A fixed 1/3 split means a client whose traffic lands in only one region can use at most 200 of its 600 requests per minute, and a 1/3 share of 60 is 20 per region, so free clients are throttled far below plan; the split is not justified against the stated constraint that requests can land in any region.",
+              "severity": "major",
+              "fix": "State how the per-region share is computed and rebalanced (e.g., by observed traffic share with a floor) and quantify the worst-case under-admission for single-region and uneven traffic."
+            },
+            {
+              "where": "\"The risk here is potential over-serving by up to 20-30% of the allocated quota per region during the outage window\"",
+              "problem": "The 20-30% figure is asserted without derivation; with a 1/3 local hard limit per region, three regions can together admit 100% of the plan rate, so over-serving during outage depends on how many regions the client hits, and an unsupported percentage is presented as a bound.",
+              "severity": "major",
+              "fix": "Derive the worst-case over-admission from the per-region limits, sync lag and region count, and state it as a bound in requests per minute for both 600 and 60 plans."
+            },
+            {
+              "where": "Success criteria on how the client learns its limit and when to retry",
+              "problem": "The answer gives 429 with Retry-After but does not state the behaviour when storage is down (whether 429, 503, or pass-through) or how a client should use Retry-After with jitter across bursty clients, so the client-visible degraded behaviour is incomplete.",
+              "severity": "major",
+              "fix": "Specify the exact status and headers the client receives in the degraded and storage-down modes and the recommended retry policy including jitter."
+            },
+            {
+              "where": "\"The primary header, X-RateLimit-Limit ... X-RateLimit-Remaining ... shows the count left in the current window according to the local cache\"",
+              "problem": "Remaining is taken from the local cache, which may differ from the true global count by the sync lag; the answer does not say the header can be wrong by that amount, nor define Retry-After precisely for a leaky bucket versus a fixed window.",
+              "severity": "minor",
+              "fix": "Document that Remaining is a regional estimate, define the reset time, and specify how Retry-After is computed from the chosen algorithm."
+            },
+            {
+              "where": "\"any excess requests during the sync lag are effectively lost ... provided we enforce local hard limits\"",
+              "problem": "The claim that over-admitted requests are lost is misleading: they were already served and cost backend capacity, so they are not lost from the API's perspective; the answer also does not bound the sync lag despite naming it as the source of inaccuracy.",
+              "severity": "minor",
+              "fix": "Say over-admitted requests are served and consume capacity, and bound the sync lag with a measured or target figure."
+            },
+            {
+              "where": "\"The algorithm fits the five-millisecond budget because the core logic is a simple counter decrement ... O(1)\" and \"the critical path never waits for network I/O\"",
+              "problem": "The per-region local cache for thousands of clients, plus the fallback to a sync path, is asserted to fit 5ms without any estimate; the answer itself raises GC overhead as an open question, so the latency claim is unsupported.",
+              "severity": "minor",
+              "fix": "Give a latency budget breakdown for the request path and what happens to the 5ms bound under GC pauses and cache misses."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2978,
+            "outputTokens": 932,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 15051,
+          "attempts": 1,
+          "truncated": false,
+          "words": 722,
+          "costUsd": 0,
+          "text": "To meet the low-latency and high-availability constraints, we select a Sliding Window Counter algorithm with local burst allowances, rather than a Leaky Bucket or traditional Token Bucket. This algorithm tracks the exact timestamp of each request within a rolling minute window, which perfectly suits bursty clients by allowing a defined 'burst capacity' above the steady-state rate without delaying the request in a queue. Unlike a Leaky Bucket that inherently slows down bursts to a fixed leak rate, our approach immediately accepts requests within the local allowance and only rejects them if the global rate is exceeded. This ensures O(1) local checks under five milliseconds while providing precise control over long-term averages. The algorithm is implemented in local heap memory within each region, with an asynchronous sync layer to a shared Redis cluster that acts as the single source of truth for global quota enforcement.\n\nThe state lives in local counters for low-latency access and a central Redis store for consistency. When a client’s request lands in any of the three regions, the regional limiter checks its local memory. If the request falls within the allocated burst allowance (e.g., 100 requests allowed in a short burst), it is accepted immediately, and the local counter is incremented. This increment is then pushed to Redis asynchronously. Because Redis sync is not awaited, there is inevitable inaccuracy: concurrent bursts across regions can temporarily exceed the true global quota. The maximum inaccuracy is bounded by the number of regions (3) multiplied by the burst allowance, meaning we might over-serve by up to 200 requests above the plan limit during a synchronized peak, but this is transient and corrects itself as the sliding window rolls.\n\nWhen the Redis store is slow or unavailable, the system defaults to local enforcement only, ensuring availability. Each region enforces a 'local hard limit' that prevents any single client from consuming the entire global quota in one region alone. This limit is calculated as the total plan rate divided by the number of regions (e.g., 200 for a 600-request plan), with a safety floor to prevent free-tier under-utilization. If traffic is heavily skewed to one region, the client may hit this local cap before reaching their global allowance, resulting in temporary under-admission. However, this ensures that no single outage can cause catastrophic over-serving. The risk of over-admission during a total outage is derived from the sum of all regional allowances; if all three regions accept a burst simultaneously, the client could exceed their plan by up to 100% (using the full allowance in each region), but this is mitigated by the fact that unused quota does not roll over across minute windows.\n\nClient visibility and retry logic are handled via HTTP headers. On every response, including rate-limited ones, the API injects `X-RateLimit-Limit` (the plan’s per-minute max) and `X-RateLimit-Remaining` (the local counter’s view). When a client exceeds their local hard limit or global quota, they receive an HTTP 429 Too Many Requests. If storage is down and the local hard limit is hit, the same 429 is returned. The `Retry-After` header specifies the seconds until the sliding window advances enough to admit new requests. Clients must implement exponential backoff with jitter on these 429 responses to prevent thundering herds during burst recovery. This design explicitly accepts that local counters may lag behind reality, but ensures that no request is delayed by network I/O, keeping latency under five milliseconds and maintaining API availability even when the distributed state store fails.\n\nThe chosen Sliding Window Counter with local burst allowances resolves the conflict between bursty traffic and low-latency constraints. By decoupling the read path (local memory) from the write path (async Redis), we avoid the blocking overhead of distributed locking, which would exceed the five-millisecond budget. The algorithm’s ability to admit bursts immediately without queuing makes it superior for scheduled jobs that send full quotas in seconds. While the design introduces potential over-serving during network partitions, this is bounded and non-cumulative due to the sliding window reset. Free-tier clients are protected from throttling below their plan by ensuring local hard limits never drop below a calculated fraction of their allowance, even under skewed traffic. The system degrades gracefully: if Redis fails, local enforcement continues, returning 429s only when strict local caps are breached, and providing clear Retry-After headers for compliant clients to manage their retry cadence.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2003,
+            "outputTokens": 1668,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010475
+          },
+          "latencyMs": 8933,
+          "attempts": 1,
+          "costUsd": 0.0010475,
+          "findings": [
+            {
+              "where": "\"Because Redis sync is not awaited ... The maximum inaccuracy is bounded by the number of regions (3) multiplied by the burst allowance, meaning we might over-serve by up to 200 requests\"",
+              "problem": "The bound is miscalculated and the burst allowance (100) is never derived from the plan. For a 600/min plan the local hard limit is 200 per region, so the over-admission bound is 3 x 200 = 600 (the full plan, i.e. up to 100% over the 600 limit when each region spends its full cap), not 200. The figures in the answer do not hold together.",
+              "severity": "blocking",
+              "fix": "State the bound from the actual per-region allowance: with a per-region cap of plan/3, worst-case admission during a partition equals the plan rate, and explicitly say how much above plan that is for each tier, using the same numbers used for the local cap."
+            },
+            {
+              "where": "\"each region enforces a 'local hard limit' ... calculated as the total plan rate divided by the number of regions (e.g., 200 for a 600-request plan), with a safety floor\"",
+              "problem": "This contradicts the earlier claim that a client can burst 100 requests locally and the claim that the global check is exact when Redis is healthy. Also the answer says the local cap can cause under-admission under skew, yet this cap is a fixed 1/3 split that forces a client to be rejected in one region while the other two regions are idle, so the customer cannot actually use their plan. The answer does not quantify this loss.",
+              "severity": "major",
+              "fix": "Quantify the under-admission for a fully skewed client (a client landing in one region can use only plan/3 of its quota), and state how the cap is rebalanced or why the loss is acceptable."
+            },
+            {
+              "where": "\"unused quota does not roll over across minute windows\" and \"this is transient and corrects itself as the sliding window rolls\"",
+              "problem": "The answer claims the design uses a sliding window counter with a rolling minute, but the over-admission it describes is not self-correcting in a sliding window: admitted requests remain in the window for a full minute, so an overshoot persists for up to 60 seconds rather than being transient. The statement that unused quota does not roll over is also irrelevant to over-admission during a partition.",
+              "severity": "major",
+              "fix": "State that over-admitted requests stay counted for a full window (up to 60 s) and that the excess is not recovered until they age out; correct the claim that it corrects immediately."
+            },
+            {
+              "where": "\"A named limiting algorithm ... Sliding Window Counter ... tracks the exact timestamp of each request within a rolling minute window\"",
+              "problem": "The answer contradicts itself: a sliding window log stores exact timestamps, while a sliding window counter approximates with two fixed-window counts. The O(1) claim applies to the counter, not an exact timestamp log. The answer also does not explain why a token bucket with burst capacity is not the better fit, despite describing exactly that behaviour (a burst allowance above a steady rate).",
+              "severity": "major",
+              "fix": "Name one algorithm precisely (a token bucket with capacity sized to the burst and a refill rate of plan/minute, or a sliding window counter with its approximation stated), and explain why it admits a two-second burst where a leaky bucket queues or delays it."
+            },
+            {
+              "where": "\"Clients must implement exponential backoff with jitter ... The Retry-After header specifies the seconds until the sliding window advances enough\"",
+              "problem": "No concrete retry guidance is given: the answer does not say how Retry-After is computed for a sliding window or what a client should do after a burst that exhausts the minute's quota. Retry-After is also not defined for the storage-down case, where the local window may reset on a different schedule than the global one.",
+              "severity": "major",
+              "fix": "Define Retry-After as the time until the next admission is possible under the limiter's own state, explain how it is derived in each mode (healthy versus local-only), and specify the retry cadence for a client that has exhausted its minute's quota."
+            },
+            {
+              "where": "\"Each region enforces a 'local hard limit' ... with a safety floor to prevent free-tier under-utilization\"",
+              "problem": "The safety floor is never given a value. For free accounts (60/min) a 1/3 split is 20 per region, and a floor that raises the cap above plan/3 would reintroduce the over-admission the design claims to bound. The answer leaves the number and its effect unstated.",
+              "severity": "minor",
+              "fix": "State the floor value for free tier and recompute the worst-case admission with it included."
+            },
+            {
+              "where": "\"X-RateLimit-Remaining (the local counter's view)\"",
+              "problem": "Reporting the local counter's view means a client can see Remaining values that disagree between requests landing in different regions, and that Remaining can be positive while the request is rejected by the global check. The header is therefore not a reliable signal of the client's real remaining quota, which the answer does not acknowledge.",
+              "severity": "minor",
+              "fix": "State that Remaining is an estimate that can differ by region and can overstate availability, and say what the header reports when Redis is unreachable."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2909,
+            "outputTokens": 1021,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 16480,
+          "attempts": 1,
+          "truncated": false,
+          "words": 763,
+          "costUsd": 0,
+          "text": "To meet the strict latency and availability constraints, we select the Leaky Bucket algorithm with an initial burst capacity sized to the plan's maximum, rather than a Sliding Window Counter or Token Bucket. A Leaky Bucket processes requests at a fixed rate (plan size divided by 60 seconds) but allows an initial burst equal to the bucket's total capacity. This fits bursty clients perfectly: a scheduled job can dump its entire minute’s allowance in two seconds, and the limiter accepts them instantly without queuing, draining only over the subsequent minutes. Unlike a Leaky Bucket that strictly caps the output rate, this configuration allows a \n\nburst window\n\nwhere the full quota is available immediately. This ensures O(1) local checks under five milliseconds while providing precise long-term throttling. The algorithm avoids the exact timestamp tracking of a Log Window (too heavy for low latency) and the approximation errors of fixed counters, offering deterministic behavior for paying customers.\n\nThe state lives in local heap memory within each region to guarantee sub-millisecond response times, with an asynchronous background process syncing counts to a shared Redis cluster. The global hostname routes clients to any of the three regions, so the limiter must track the total usage across all regions. When a request arrives, the regional service checks its local heap counter. If the count is within the client's allocated burst capacity (e.g., 600 for a paying plan), it is accepted immediately and added to the local log. The Redis sync is non-blocking; updates are pushed asynchronously. This design implies that during peak bursts, concurrent requests hitting different regions may be counted locally before the global state is updated, leading to transient over-admission if not strictly capped.\n\nTo bound this inaccuracy, each region enforces a 'local hard limit' calculated as the total plan rate divided by the number of regions (e.g., 200 for a 600-request plan). This split ensures that even if all three regions are hit simultaneously, the maximum theoretical over-admission is bounded by the sum of these local caps. For a 600-request plan, the worst-case over-serving is 3 x 200 = 600 requests, meaning the client could exceed their plan limit by up to 100% (receiving 1200 requests instead of 600) if the global lock fails. This is not transient; over-admitted requests remain in the sliding window for up to 60 seconds before expiring. The design accepts this bounded risk because recovering from a partition requires waiting for the window to slide, not immediate synchronization.\n\nWhen the Redis store is slow or unavailable, the system defaults to local enforcement only, ensuring high availability. Each region continues to enforce its local hard limit (e.g., 200/region). If traffic is heavily skewed to a single region, the client may hit this local cap before using their full global quota, resulting in under-admission. For a fully skewed client, they can only consume one-third of their plan (200/600), leading to a 67% loss of quota availability until traffic redistributes or the window resets. This trade-off is acceptable because it prevents catastrophic over-serving during outages, keeping the API functional even if strictly fair sharing across regions is temporarily violated.\n\nClient visibility and retry logic are handled via standard HTTP headers. Every response includes X-RateLimit-Limit (the plan max) and X-RateLimit-Remaining (local count). If the local hard limit or global quota is exceeded, the client receives a 429 Too Many Requests. The Retry-After header specifies the seconds until the oldest request in the window expires, allowing new ones to pass. For a sliding window, this is calculated as the age of the oldest recorded request plus the current second offset. If storage is down, Retry-After reflects the local window's expiry. Clients must implement exponential backoff with jitter on 429 responses to prevent thundering herds during burst recovery, retrying only after the specified window has elapsed.\n\nThe Leaky Bucket with local burst allowances resolves the conflict between bursty traffic and low-latency constraints by decoupling the read path (local memory) from the write path (async Redis). This avoids blocking overhead that would exceed the five-millisecond budget. The algorithm admits bursts immediately without queuing, which is superior to Token Buckets that might delay non-bursty requests or Leaky Buckets that cap steady rates too aggressively. While the design introduces potential over-admission during network partitions, this is bounded by the per-region caps and persists for the duration of the sliding window (up to 60 seconds). Free-tier clients are protected from throttling below their plan by ensuring local hard limits scale with their tier, though they remain subject to the same skew-induced under-admission risks as paying customers during skewed traffic patterns.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.0021859,
+    "elapsedMs": 67121,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 763,
+  "wordBudget": 900
+}

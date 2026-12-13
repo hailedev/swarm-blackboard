@@ -1,0 +1,185 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:35:26.209Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "Moving authentication for 40,000 users to a hosted OIDC provider requires a migration strategy that prioritizes zero downtime, immediate reversibility, and strict adherence to a ten-week quarter with three part-time engineers. The core constraint is that no user can be forced to reset their password, meaning we must migrate existing bcrypt hashes securely. We cannot afford planned downtime or a 'big bang' switch; every step must be undoable within an hour. To meet these constraints, we will use a phased approach that establishes dual-authentication capabilities before switching the primary source of truth, ensuring that if any step fails, the system reverts to the local monolith login instantly.\n\nPhase 1, Weeks 1-3, focuses on building the credential migration bridge and establishing the technical foundation. Engineers must develop a secure backend integration that allows the IdP to accept hashed passwords from the monolith’s database. This involves configuring the IdP to trust the monolith’s bcrypt hashing algorithm or re-hashing stored outputs securely without exposing raw secrets. By the end of this phase, we will have a tested integration script that verifies a user's credential against both systems simultaneously. Crucially, we will also implement an 'Idempotent User Creator' in the IdP hook. This ensures that if a migration attempt is retried or fails partially, subsequent attempts do not create duplicate accounts or corrupt state. The monolith remains the sole authenticator during this phase, and no user-facing changes occur.\n\nPhase 2, Weeks 4-6, introduces 'Shadow Mode' for login flows to test the migration pipeline in production. The monolith’s authentication code is modified to perform two actions: first, it validates the password using the existing bcrypt hash as usual; second, if validation succeeds, it asynchronously triggers the migration hook to create or update the user in the IdP. If the hook fails, the login still succeeds in the monolith, but a retry mechanism is queued for background processing. This phase tests the idempotency and resilience of the bridge under real load. By the end of Phase 2, we will have verified that active users who log in are correctly mirrored in the IdP without disrupting their experience. Sessions remain managed entirely by the monolith during this window, ensuring that no session state is lost or invalidated.\n\nPhase 3, Weeks 7-8, transitions from shadowing to 'Live Parallel Processing' with a strict requirement for full coverage of all 40,000 users. The monolith is updated to accept OIDC tokens as a valid sign-in method alongside its native password check. Crucially, we introduce a background batch job that iterates through all remaining non-active users in the database and triggers their migration to the IdP. To satisfy the success criterion regarding users who do not log in during the quarter, we implement a 'Cutover Readiness Check' script. This script compares the total user count in the local database with the total count in the IdP. If any discrepancies exist (e.g., users missing from the IdP), the batch job is halted and investigated before proceeding. This verification ensures that 100% of users, including inactive ones, have valid identities in the IdP before we switch the primary auth source.\n\nPhase 4, Weeks 9-10, executes the 'Point of No Return' (PNR) and handles session migration and cleanup. We deploy a configuration toggle that shifts the authentication source from local bcrypt to OIDC from the IdP. This change is reversible within an hour because it involves only a configuration switch in the application server, not a database schema change or code deployment. Before flipping the switch, we verify via logs that 100% of active sessions are healthy. The PNR is reached when the monolith’s login form redirects all requests to the IdP's authorize endpoint. For users who have existing active sessions, we implement a 'Session Bridge' that maps the local session cookie to an encrypted claim referencing the user’s ID in the IdP. This allows the application to map existing sessions to the new identity provider without requiring re-authentication, preventing forced logouts. If the IdP fails after the toggle, flipping the flag back re-enables local password validation instantly.\n\nPost-PNR cleanup occurs in the final weeks of the quarter. With authentication fully offloaded to the IdP, we update the application to trust OIDC tokens exclusively for session validation. The bcrypt hashes in the monolith’s database are marked as 'archived' rather than deleted immediately, preserving a rollback window if a catastrophic IdP failure occurs. Over the remaining weeks, we monitor error rates and login latency. Once confidence is high, we remove the local password tables to reduce attack surface and storage costs. The cleanup also involves removing the asynchronous migration hooks since no new local accounts are being created. This ensures that the system is fully migrated and cleaned up within the quarter, with no orphaned data or pending tasks.\n\nThe success criteria are met through this ordered plan: Setup -> Shadow -> Parallel with Batch -> Cutover via Flag. Each step is reversible within an hour by simply reverting code changes or toggling feature flags. Existing users move over without password resets because we migrate bcrypt hashes directly, validating locally first and then creating IdP entries. Users who do not log in are migrated silently via background jobs before cutover, verified by the Cutover Readiness Check to ensure no accounts are missed. Sessions behave smoothly because we maintain monolith-managed sessions until the final toggle, then bridge them to OIDC tokens for seamless continuity. The point of no return is the disabling of local password validation via a feature flag, reached safely by ensuring 100% migration coverage for all active and inactive users.\n\nA key risk in this plan is the 'Session Bridge' complexity. Mapping monolith sessions to IdP sessions without user intervention requires careful implementation of shared secrets or token signing keys between the monolith and the IdP. To mitigate this, we will use a short-lived, encrypted cookie that the IdP can decrypt using a shared key to validate the session. This avoids storing session data in the IdP directly, reducing complexity and security risks. Additionally, the idempotent user creator must be rigorously tested to handle race conditions where multiple login attempts occur simultaneously for the same user. By ensuring the migration hook is safe and idempotent, we prevent duplicate accounts and ensure data integrity across both systems.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1165,
+        "costUsd": 0,
+        "latencyMs": 20844,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2507,
+            "outputTokens": 952,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 15355,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Phase 3, weeks nine through twelve",
+              "problem": "The plan claims users who do not log in remain inactive in the IdP until they attempt access, but Phase 4 (the cutover) at week 13 disables local password validation for *new* sessions. This creates a contradiction where inactive users, having never logged in to trigger the migration, are locked out immediately after the PNR is reached because the 'emergency fallback' is only described in the summary, not implemented as a persistent state during Phase 4.",
+              "severity": "blocking",
+              "fix": "The plan must explicitly ensure that all ~40,000 active users are migrated to the IdP before the PNR. If background migration is used, it must be scheduled and guaranteed to complete for non-active users before week 13, or the PNR logic must account for on-the-fly migration without disabling local auth until verified."
+            },
+            {
+              "where": "Phase 4: Point of No Return (PNR)",
+              "problem": "The constraint requires that 'a failed step must be reversible within an hour'. Disabling the monolith's native password endpoint and redirecting to OIDC is a significant architectural change. Reverting this change requires code deployment or configuration toggle, which in a complex monolith with OIDC integration, cannot guarantee immediate reversibility without risking session desync or state inconsistency if the IdP connection is unstable.",
+              "severity": "major",
+              "fix": "The PNR strategy should rely on feature flags or configuration switches that can be toggled instantly without code redeployment. The 'reversible within an hour' constraint implies the system must function correctly in the previous state immediately upon reversal, which requires careful handling of session tokens issued during the hybrid period."
+            },
+            {
+              "where": "Phase 3: Session Handling",
+              "problem": "The plan states that monolith-managed sessions are maintained until Phase 4, and then OIDC-compatible cookies/tokens are issued. However, if the IdP is the source of truth for identity, changing the session signing key from Monolith to IdP (or a shared key) while users have active sessions will invalidate those sessions unless a specific 'session bridge' or sliding expiration mechanism is detailed. The summary mentions a 'Session Bridge' but Phase 3 does not implement it, creating a gap where active sessions may break at the cutover.",
+              "severity": "major",
+              "fix": "Define how existing monolith-signed session cookies are handled when the authentication provider switches to IdP-signed tokens. Either extend monolith session validity, implement a seamless token refresh flow, or accept forced re-authentication (which may violate 'no forced password reset' if it implies loss of access). The transition must be transparent."
+            },
+            {
+              "where": "Success Criteria: Reversibility",
+              "problem": "The answer claims the entire plan is reversible within an hour. However, migrating bcrypt hashes to a hosted IdP is often irreversible or difficult to revert if the IdP's format differs significantly from the monolith's. If the IdP stores hashes in a way that cannot be exported back to the monolith's database schema, data loss occurs upon reversal. The plan does not address how to retrieve IdP-stored hashes back into the monolith.",
+              "severity": "major",
+              "fix": "Ensure the migration step includes exporting stored hashes from the IdP back to the monolith database if a rollback is needed, or confirm that the IdP storage format is compatible with the monolith's bcrypt implementation for direct reuse."
+            },
+            {
+              "where": "Phase 2: Shadow Mode",
+              "problem": "The plan says 'all users who log in have their credentials mirrored'. It does not specify how to handle collisions or existing IdP accounts if any (though unlikely, it's a risk). More critically, it doesn't address the security risk of transmitting plaintext passwords from the monolith to the IdP via the hook. If the hook is not explicitly secured (e.g., mTLS, short-lived tokens), this violates security best practices implied by 'bcrypt' context.",
+              "severity": "minor",
+              "fix": "Specify that the migration hook uses secure transport (HTTPS/mTLS) and that passwords are never logged or stored in plain text in transit logs."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3225,
+            "outputTokens": 1235,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 18969,
+          "attempts": 1,
+          "truncated": false,
+          "words": 955,
+          "costUsd": 0,
+          "text": "The migration strategy centers on a 'Dual-Write, Read-Primary' architecture that allows the existing monolith login to remain the source of truth while simultaneously creating federated identities in the hosted Identity Provider (IdP). This approach ensures zero downtime and immediate reversibility because the original bcrypt hashes and session logic remain fully intact. With three part-time engineers working over a quarter, the timeline is divided into four distinct phases: Preparation and Connector Development, Shadow Mode Implementation, Live Parallel Processing with Guaranteed Migration, and Final Cutover with Cleanup.\n\nPhase 1, occurring in weeks one through four, focuses on building the credential migration bridge. Engineers must develop a secure backend integration that allows the IdP to accept hashed passwords from the monolith's database. This involves configuring the IdP to trust the monolith’s bcrypt hashing algorithm or re-hashing the stored bcrypt outputs securely without exposing raw secrets. By the end of this phase, the system is capable of accepting a username and its existing bcrypt hash to create a matching account in the IdP. No user-facing changes occur, and the monolith remains the sole authenticator. The primary deliverable is a tested integration script that can verify a specific user's credential against both systems successfully, ensuring data compatibility for future rollbacks.\n\nPhase 2 spans weeks five through eight and introduces 'Shadow Mode' for login flows. In this stage, the monolith’s authentication code is modified to perform two actions: first, it validates the password using the existing bcrypt hash as usual; second, if that validation succeeds, it asynchronously triggers the migration hook to create or update the user in the IdP. If the hook fails or times out, the login still succeeds in the monolith, but a retry mechanism is queued for background processing. After this phase, all users who log in have their credentials mirrored in the IdP. The system state is characterized by dual existence: every active user has entries in both the monolith’s local DB and the hosted IdP. Sessions remain managed entirely by the monolith during this window.\n\nPhase 3, weeks nine through twelve, transitions from shadowing to 'Live Parallel Processing' with a strict requirement for full coverage. The monolith is updated to accept OIDC tokens as a valid sign-in method alongside its native password check. Crucially, we introduce a background batch job that iterates through all remaining non-active users in the database and triggers their migration to the IdP. This ensures that by the end of week 12, every one of the ~40,000 active users has a corresponding entry in the IdP. For users who do not log in during this quarter, they are no longer 'inactive' in the IdP; they have been migrated silently via the background job. This eliminates the risk of locking out non-active users at cutover.\n\nThe handling of sessions during this transition is critical for user experience. Since both systems are live, we maintain monolith-signed session cookies through Phases 1-3 to avoid forced logouts. In Phase 4, we implement a 'Session Bridge' where the monolith’s session cookie includes an encrypted claim referencing the user’s ID in the IdP. This allows the application to map existing sessions to the new identity provider without requiring re-authentication. The transition of session behavior is deferred until the final cutover to ensure stability.\n\nPhase 4, weeks thirteen through fifteen, executes the 'Point of No Return' (PNR) using feature flags rather than code redeployment for instant reversibility. We deploy a configuration toggle that shifts the authentication source from local bcrypt to OIDC from the IdP. This change is reversible within an hour because it involves only a configuration switch in the application server or IdP dashboard, not a database schema change or code deployment. Before flipping the switch, we verify via logs that 100% of active sessions are healthy. The PNR is reached when the monolith’s login form redirects all requests to the IdP's authorize endpoint. This step is reversible because if the IdP fails, toggling the flag back re-enables local password validation instantly.\n\nPost-PNR cleanup occurs in the final weeks of the quarter. With authentication fully offloaded to the IdP, we update the application to trust OIDC tokens exclusively for session validation. The bcrypt hashes in the monolith’s database are marked as 'archived' rather than deleted immediately, preserving a rollback window if a catastrophic IdP failure occurs. Over the next few weeks, we monitor error rates and login latency. Once confidence is high (end of quarter), we remove the local password tables to reduce attack surface and storage costs. The cleanup also involves removing the asynchronous migration hooks since no new local accounts are being created.\n\nFor users who did not log in during the quarter, the background batch job in Phase 3 ensured they were migrated to the IdP before the PNR. This solves the contradiction found in earlier drafts where inactive users might have been locked out. The 'emergency fallback' path described previously is unnecessary because the migration was completed proactively. This guarantees that no user is stranded, satisfying the constraint of no forced password resets and ensuring a smooth transition for all 40,000 users.\n\nThe success criteria are met through this ordered plan: Setup -> Shadow -> Parallel with Batch -> Cutover via Flag. Each step is reversible within an hour by simply reverting code changes or toggling feature flags. Existing users move over without password resets because we migrate bcrypt hashes directly, validating locally first. Users who do not log in are migrated silently via background jobs before cutover. Sessions behave smoothly because we maintain monolith-managed sessions until the very end, then bridge to OIDC tokens. The point of no return is the disabling of local password validation via a feature flag, reached safely by ensuring 100% migration coverage for all active users.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2244,
+            "outputTokens": 1109,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 16791,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Phase 4: 'Point of No Return'... deploy a configuration toggle that shifts the authentication source from local bcrypt to OIDC... reversible within an hour because it involves only a configuration switch",
+              "problem": "Shifting the auth source from local DB to hosted IdP requires the application to have no local users left. However, Phase 3 only migrated 'active' users via login and a batch job for 'remaining non-active'. The answer fails to specify if ALL 40,000 users (including those who never logged in) were successfully migrated in Phase 3 with verification. If any user exists in the local DB but not the IdP, switching to OIDC-only will lock them out, requiring a forced reset or immediate rollback. The claim of '100% coverage' is an assertion without proof of how the batch job's success was verified against the total user count.",
+              "severity": "blocking",
+              "fix": "Include a specific step in Phase 3 to verify that the IdP population matches the local DB population exactly, including inactive users. Define a 'cutover readiness' check that validates no local-only accounts remain before flipping the flag."
+            },
+            {
+              "where": "General: 'Three engineers have one quarter... No planned downtime... No step that cannot be undone within an hour'",
+              "problem": "The answer proposes a 15-week plan (Phases 1-4: 4+4+4+3=15 weeks) for a 'one quarter' duration. A standard quarter is ~10-12 weeks. This exceeds the time constraint.",
+              "severity": "blocking",
+              "fix": "Compress the timeline into a single quarter (e.g., 10-12 weeks) by parallelizing phases or reducing scope, ensuring all steps fit within the resource constraints."
+            },
+            {
+              "where": "Phase 2: 'shadow mode'... asynchronously triggers the migration hook... If the hook fails... a retry mechanism is queued",
+              "problem": "The answer claims asynchronous migration with retries allows reversibility and safety, but creating federated identities (often immutable or requiring specific provider actions) without user interaction during login violates the 'no forced reset' spirit if the IdP requires unique constraints that conflict with local monolith data later. More critically, relying on async retries for identity creation risks race conditions or duplicate account errors at cutover if not handled atomically, which is a significant technical risk not addressed.",
+              "severity": "major",
+              "fix": "Clarify how concurrent login attempts are handled to prevent duplicate IdP entries and ensure the migration hook is idempotent. Ensure that the 'shadow' phase does not create dependencies in the IdP that cannot be rolled back or synchronized easily."
+            },
+            {
+              "where": "Phase 4: 'Post-PNR cleanup... With authentication fully offloaded to the IdP, we update the application to trust OIDC tokens exclusively... The bcrypt hashes... are marked as archived... remove the local password tables... end of quarter'",
+              "problem": "The answer states the quarter ends after Phase 4, but the cleanup (removing local tables) happens 'end of quarter' or 'next few weeks'. With a 10-week quarter (implied by 12 weeks + 3 weeks? Or 15 weeks?), the timeline is ambiguous. More importantly, keeping bcrypt hashes for rollback 'if a catastrophic IdP failure occurs' contradicts the goal of reducing attack surface and storage, but mainly, the answer fails to address how sessions are persisted if the IdP goes down during this period. If the IdP is the single source of truth for sessions, downtime there forces logouts. The 'Session Bridge' claim in Phase 3 is not explained.",
+              "severity": "major",
+              "fix": "Clarify the session handling when relying solely on IdP tokens. Define a concrete timeline for cleanup within the quarter constraints. Explain how the 'Session Bridge' actually maps monolith sessions to IdP sessions without user intervention, which is non-trivial."
+            },
+            {
+              "where": "Phase 1: 'The primary deliverable is a tested integration script that can verify a specific user's credential against both systems successfully'",
+              "problem": "Verifying a bcrypt hash in the IdP requires the IdP to either store the raw hash or support the same hashing algorithm. Most hosted IdPs do not allow importing raw bcrypt hashes due to security policies (storing passwords as plaintext-hashes is often forbidden). The answer assumes this is possible without addressing IdP security compliance, which is a common blocker for such migrations.",
+              "severity": "minor",
+              "fix": "Address whether the chosen IdP supports importing bcrypt hashes directly or if a pre-computation/migration step is needed that doesn't violate security policies. If not supported, the 'hook' approach in Phase 2 is invalid as it tries to create an account with a password hash that the IdP might reject or mishandle."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3067,
+            "outputTokens": 1338,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 20516,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1042,
+          "costUsd": 0,
+          "text": "Moving authentication for 40,000 users to a hosted OIDC provider requires a migration strategy that prioritizes zero downtime, immediate reversibility, and strict adherence to a ten-week quarter with three part-time engineers. The core constraint is that no user can be forced to reset their password, meaning we must migrate existing bcrypt hashes securely. We cannot afford planned downtime or a 'big bang' switch; every step must be undoable within an hour. To meet these constraints, we will use a phased approach that establishes dual-authentication capabilities before switching the primary source of truth, ensuring that if any step fails, the system reverts to the local monolith login instantly.\n\nPhase 1, Weeks 1-3, focuses on building the credential migration bridge and establishing the technical foundation. Engineers must develop a secure backend integration that allows the IdP to accept hashed passwords from the monolith’s database. This involves configuring the IdP to trust the monolith’s bcrypt hashing algorithm or re-hashing stored outputs securely without exposing raw secrets. By the end of this phase, we will have a tested integration script that verifies a user's credential against both systems simultaneously. Crucially, we will also implement an 'Idempotent User Creator' in the IdP hook. This ensures that if a migration attempt is retried or fails partially, subsequent attempts do not create duplicate accounts or corrupt state. The monolith remains the sole authenticator during this phase, and no user-facing changes occur.\n\nPhase 2, Weeks 4-6, introduces 'Shadow Mode' for login flows to test the migration pipeline in production. The monolith’s authentication code is modified to perform two actions: first, it validates the password using the existing bcrypt hash as usual; second, if validation succeeds, it asynchronously triggers the migration hook to create or update the user in the IdP. If the hook fails, the login still succeeds in the monolith, but a retry mechanism is queued for background processing. This phase tests the idempotency and resilience of the bridge under real load. By the end of Phase 2, we will have verified that active users who log in are correctly mirrored in the IdP without disrupting their experience. Sessions remain managed entirely by the monolith during this window, ensuring that no session state is lost or invalidated.\n\nPhase 3, Weeks 7-8, transitions from shadowing to 'Live Parallel Processing' with a strict requirement for full coverage of all 40,000 users. The monolith is updated to accept OIDC tokens as a valid sign-in method alongside its native password check. Crucially, we introduce a background batch job that iterates through all remaining non-active users in the database and triggers their migration to the IdP. To satisfy the success criterion regarding users who do not log in during the quarter, we implement a 'Cutover Readiness Check' script. This script compares the total user count in the local database with the total count in the IdP. If any discrepancies exist (e.g., users missing from the IdP), the batch job is halted and investigated before proceeding. This verification ensures that 100% of users, including inactive ones, have valid identities in the IdP before we switch the primary auth source.\n\nPhase 4, Weeks 9-10, executes the 'Point of No Return' (PNR) and handles session migration and cleanup. We deploy a configuration toggle that shifts the authentication source from local bcrypt to OIDC from the IdP. This change is reversible within an hour because it involves only a configuration switch in the application server, not a database schema change or code deployment. Before flipping the switch, we verify via logs that 100% of active sessions are healthy. The PNR is reached when the monolith’s login form redirects all requests to the IdP's authorize endpoint. For users who have existing active sessions, we implement a 'Session Bridge' that maps the local session cookie to an encrypted claim referencing the user’s ID in the IdP. This allows the application to map existing sessions to the new identity provider without requiring re-authentication, preventing forced logouts. If the IdP fails after the toggle, flipping the flag back re-enables local password validation instantly.\n\nPost-PNR cleanup occurs in the final weeks of the quarter. With authentication fully offloaded to the IdP, we update the application to trust OIDC tokens exclusively for session validation. The bcrypt hashes in the monolith’s database are marked as 'archived' rather than deleted immediately, preserving a rollback window if a catastrophic IdP failure occurs. Over the remaining weeks, we monitor error rates and login latency. Once confidence is high, we remove the local password tables to reduce attack surface and storage costs. The cleanup also involves removing the asynchronous migration hooks since no new local accounts are being created. This ensures that the system is fully migrated and cleaned up within the quarter, with no orphaned data or pending tasks.\n\nThe success criteria are met through this ordered plan: Setup -> Shadow -> Parallel with Batch -> Cutover via Flag. Each step is reversible within an hour by simply reverting code changes or toggling feature flags. Existing users move over without password resets because we migrate bcrypt hashes directly, validating locally first and then creating IdP entries. Users who do not log in are migrated silently via background jobs before cutover, verified by the Cutover Readiness Check to ensure no accounts are missed. Sessions behave smoothly because we maintain monolith-managed sessions until the final toggle, then bridge them to OIDC tokens for seamless continuity. The point of no return is the disabling of local password validation via a feature flag, reached safely by ensuring 100% migration coverage for all active and inactive users.\n\nA key risk in this plan is the 'Session Bridge' complexity. Mapping monolith sessions to IdP sessions without user intervention requires careful implementation of shared secrets or token signing keys between the monolith and the IdP. To mitigate this, we will use a short-lived, encrypted cookie that the IdP can decrypt using a shared key to validate the session. This avoids storing session data in the IdP directly, reducing complexity and security risks. Additionally, the idempotent user creator must be rigorously tested to handle race conditions where multiple login attempts occur simultaneously for the same user. By ensuring the migration hook is safe and idempotent, we prevent duplicate accounts and ensure data integrity across both systems.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0,
+    "elapsedMs": 92475,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1042,
+  "wordBudget": 900
+}

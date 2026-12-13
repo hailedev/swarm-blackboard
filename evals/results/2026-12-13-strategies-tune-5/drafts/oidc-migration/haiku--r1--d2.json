@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku",
+  "run": 1,
+  "index": 2,
+  "commit": "ef12145",
+  "tries": 1,
+  "at": "2026-12-13T05:27:08.098Z",
+  "spentUsd": 0.0009355,
+  "text": "Recommendation: migrate in a strangler-style sequence of reversible flag flips rather than a single cutover. Run the monolith's login and the hosted identity provider (IdP) side by side, let the IdP verify credentials through a migration hook that checks the legacy bcrypt hash on first login and then stores the password in the IdP, and move traffic gradually behind a feature flag. The point of no return is deliberately late, reached only after every user has either migrated or been handled by a cohort plan, and it is reached by a reversible decision (retiring the legacy write path) that is itself gated for a full week before being made.\n\nStep 1 (weeks 1–2): stand up the IdP tenant, define the OIDC client for the monolith, and build a shadow-login path. At the end of this step nothing user-visible has changed; the monolith still authenticates exclusively against its own bcrypt table and sessions. Rollback is trivial because nothing has been switched. Step 2 (weeks 3–4): implement the migration hook in the IdP. On a login attempt for an unknown IdP user, the IdP calls a monolith endpoint that verifies the username and password against the bcrypt hash and, on success, returns the profile and the password so it is stored in the IdP. The monolith remains authoritative; the IdP is only a cache of verified credentials. True after this step: the hook exists, is tested on staging with synthetic accounts, and is behind a kill switch that returns 'unavailable' to the IdP.\n\nStep 3 (weeks 5–6): add OIDC login as an opt-in path behind a per-user or per-cohort flag, starting with staff accounts. Users in the flag still authenticate with their existing password, which is verified by the hook. The monolith issues its own session cookie after a successful OIDC callback, so downstream code is unchanged. Rollback: flip the flag off; users fall back to the local form in under a minute. Step 4 (weeks 7–9): widen the flag through cohorts (1%, 10%, 50%, 100%) with a bake time of several days at each. Monitor hook latency, failure rate, lockouts and support tickets. A failed cohort is rolled back by lowering the percentage, which is reversible within an hour.\n\nUsers who do not log in during the migration: because the hook only triggers on login, dormant users keep their bcrypt rows untouched and simply stay on the legacy path. This is safe and is the reason the legacy table is not deleted until the end. For users who become active later, the flag is already at 100 percent so they land on the IdP with their old password verified by the hook. For accounts that never return, a scheduled job in week 10 emails a notice and, after a long grace period, archives them rather than forcing a reset. No user is ever required to reset a password merely because of the migration.\n\nSessions during coexistence: two session stores exist. The monolith keeps its server-side session table, and the IdP holds its own session and refresh tokens. The rule is that the monolith session is always the one the application checks, so a successful OIDC login mints a monolith session as well. Logout must clear both: the monolith invalidates its session and calls the IdP's end-session endpoint, and the IdP's back-channel logout is wired to revoke monolith sessions for that subject. Forced cross-system session invalidation is handled by a short-lived bridge so that a password change in either system does not leave a stale session alive for more than the token lifetime. Expect a modest rise in login latency during this phase; set session lifetimes equal on both sides to avoid confusing users.\n\nCaveats: the hook is a new dependency on the critical login path, so its availability and latency must be measured before widening the flag, and the IdP must be able to retry or queue on transient failures. Password hashes sent to a third party are a security and compliance question that legal should sign off on before step 2. The IdP's own hash policy may differ from bcrypt cost settings, so bcrypt rows should be re-hashed on migration only if the IdP supports it. Open questions are whether the IdP's import API can accept bcrypt directly, and how much of the 40,000 is actually active in a given quarter.\n\nPoint of no return: the moment the monolith stops accepting local password verification and the IdP becomes the sole writer of credentials. This is reached only after the 100 percent cohort has held for at least one full week with error rates within the agreed budget, and after every active user has an IdP credential. It is staged: first disable local password change, then disable the legacy login form, and only then drop the bcrypt column. Each sub-step is reversible within an hour until the column is dropped. Once it is dropped, rollback means restoring from backup, so the column is archived, not destroyed, for a further quarter.\n\nAfter the point of no return, clean up: remove the migration hook and its endpoint, delete the local session code path that is no longer reachable, remove the feature flag, retire the legacy login templates, and purge the archived bcrypt table on the agreed retention schedule. Close the quarter by reviewing the audit logs for any login that used the old path, and document the remaining dormant accounts and their handling so the next team knows the state of the system.",
+  "words": 910,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1015,
+      "outputTokens": 1668,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0009355
+    },
+    "latencyMs": 10016,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}
