@@ -36,10 +36,10 @@
 | `sample:local-fast` | 3 | 4 | 0 | 2 | 1 | 0 | 0 |
 | `sample:local-fast+haiku` | 3 | 4 | 0 | 2 | 1 | 0 | 0 |
 
-| Refine arm | Answers | Stopped early after critique 1 | after critique 2 | Rewrote twice | Other endings | Unchanged (the draft stands) | Started from a later draft |
-|---|---|---|---|---|---|---|---|
-| `refine:local-fast` | 3 | 0 | 0 | 3 | — | 0 | 2 |
-| `refine:local-fast+haiku` | 3 | 0 | 0 | 3 | — | 0 | 2 |
+| Refine arm | Answers | Stopped early after critique 1 | after critique 2 | Rewrote twice | Other endings | Unchanged (the draft stands) | Started from a later draft | Rewrites | Rewrite length, % of what it rewrote: min / median / max | Rewrites cut off |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `refine:local-fast` | 3 | 0 | 0 | 3 | — | 0 | 2 | 6 | 76 / 102 / 157 | 0 |
+| `refine:local-fast+haiku` | 3 | 0 | 0 | 3 | — | 0 | 2 | 6 | 68 / 88 / 111 | 0 |
 
 Findings per critique, by severity. A critique with nothing blocking or major ends the refinement; minor findings are recorded and not sent to the writer.
 

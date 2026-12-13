@@ -663,6 +663,16 @@ describe('summariseStrategies', () => {
         cleanAtSecond: 2,
         unchanged: 2,
         startedLater: 1,
+        // Four rewrites: three of a 600-word draft and one of a 650-word rewrite, each 650 words.
+        rewrites: {
+          made: 4,
+          cutOff: 0,
+          share: {
+            min: 100,
+            median: expect.closeTo(108.3333, 3) as number,
+            max: expect.closeTo(108.3333, 3) as number,
+          },
+        },
       },
     ]);
     expect(summary.thinking).toEqual([]);
@@ -719,7 +729,9 @@ describe('renderStrategiesReport', () => {
       '| `w` | 6 | 5 | 1 | 1 | 1 | $0.0065 | 600 / 600 / 600 | 4 | 1 | 0 | 0 | 1 |',
     );
     expect(text).toContain('| `sample:w` | 5 | 3 | 3 | 1 | 1 | 0 | 1 |');
-    expect(text).toContain('| `refine:w+c` | 5 | 2 | 2 | 1 | — | 2 | 1 |');
+    expect(text).toContain(
+      '| `refine:w+c` | 5 | 2 | 2 | 1 | — | 2 | 1 | 4 | 100 / 108 / 108 | 0 |',
+    );
     expect(text).toContain('| `refine:w+c` | 1 | 5 | 1 | 3 | 2 | 1.2 | 0 | 0 | 0 | 3 |');
     expect(text).toContain('| `refine:w+c` | 2 | 3 | 1 | 0 | 1 | 0.7 | 0 | 0 | 0 | 1 |');
     expect(text).toContain('- `beta/refine-w_c--r1`: $0.0310 of a $0.0300 cap');

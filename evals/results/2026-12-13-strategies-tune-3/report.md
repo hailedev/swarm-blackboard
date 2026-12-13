@@ -31,9 +31,9 @@
 |---|---|---|---|---|---|---|---|
 | `sample:haiku` | 2 | 0 | 2 | 0 | 0 | 0 | 0 |
 
-| Refine arm | Answers | Stopped early after critique 1 | after critique 2 | Rewrote twice | Other endings | Unchanged (the draft stands) | Started from a later draft |
-|---|---|---|---|---|---|---|---|
-| `refine:haiku` | 3 | 0 | 0 | 3 | — | 0 | 0 |
+| Refine arm | Answers | Stopped early after critique 1 | after critique 2 | Rewrote twice | Other endings | Unchanged (the draft stands) | Started from a later draft | Rewrites | Rewrite length, % of what it rewrote: min / median / max | Rewrites cut off |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `refine:haiku` | 3 | 0 | 0 | 3 | — | 0 | 0 | 6 | 104 / 111 / 113 | 0 |
 
 Findings per critique, by severity. A critique with nothing blocking or major ends the refinement; minor findings are recorded and not sent to the writer.
 

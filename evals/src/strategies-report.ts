@@ -199,6 +199,13 @@ export interface RefineCounts {
   unchanged: number;
   /** Answers whose starting draft was not the run's first. */
   startedLater: number;
+  rewrites: {
+    made: number;
+    /** Rewrites that used their whole allowance, the last of an answer or not. */
+    cutOff: number;
+    /** A rewrite's words as a percentage of the words of what it rewrote; null with no rewrite. */
+    share: { min: number; median: number; max: number } | null;
+  };
 }
 
 export interface ThinkingCounts {
@@ -580,6 +587,20 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
     const stopped: Record<string, number> = {};
     for (const detail of details) stopped[detail.stopped] = (stopped[detail.stopped] ?? 0) + 1;
     const clean = details.filter((d) => d.stopped === 'clean');
+    // Each rewrite beside what it rewrote: the starting draft, then the rewrite before it.
+    const rewrites = details.flatMap((d) => {
+      let before = d.drafts[d.drafts.length - 1]?.words ?? 0;
+      return d.rounds.flatMap((r) => {
+        if (r.revision === null) return [];
+        const made = {
+          share: before === 0 ? null : (r.revision.words / before) * 100,
+          cutOff: r.revision.truncated,
+        };
+        before = r.revision.words;
+        return [made];
+      });
+    });
+    const shares = rewrites.flatMap((r) => (r.share === null ? [] : [r.share]));
     return [
       {
         arm,
@@ -590,6 +611,14 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
         cleanAtSecond: clean.filter((d) => d.rounds.length === 2).length,
         unchanged: details.filter((d) => d.revisions === 0 && d.stopped !== 'no_draft').length,
         startedLater: details.filter((d) => d.drafts.length > 1 && d.stopped !== 'no_draft').length,
+        rewrites: {
+          made: rewrites.length,
+          cutOff: rewrites.filter((r) => r.cutOff).length,
+          share:
+            shares.length === 0
+              ? null
+              : { min: Math.min(...shares), median: median(shares) ?? 0, max: Math.max(...shares) },
+        },
       },
     ];
   });
@@ -925,6 +954,9 @@ export const renderStrategiesReport = (
           'Other endings',
           'Unchanged (the draft stands)',
           'Started from a later draft',
+          'Rewrites',
+          'Rewrite length, % of what it rewrote: min / median / max',
+          'Rewrites cut off',
         ],
         summary.refines.map((r) => [
           ref(r.arm),
@@ -938,6 +970,11 @@ export const renderStrategiesReport = (
             .join(', ') || '—',
           String(r.unchanged),
           String(r.startedLater),
+          String(r.rewrites.made),
+          r.rewrites.share === null
+            ? '—'
+            : `${num(r.rewrites.share.min, 0)} / ${num(r.rewrites.share.median, 0)} / ${num(r.rewrites.share.max, 0)}`,
+          String(r.rewrites.cutOff),
         ]),
       ),
       '',
