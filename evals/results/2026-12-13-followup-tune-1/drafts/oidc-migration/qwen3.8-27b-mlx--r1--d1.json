@@ -1,0 +1,32 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "qwen3.8-27b-mlx",
+  "run": 1,
+  "index": 1,
+  "commit": "2ed06c1",
+  "tries": 1,
+  "at": "2026-12-13T11:55:52.073Z",
+  "elapsedMs": 43302,
+  "spentUsd": 0,
+  "text": "Begin the quarter by establishing a read-only shadow sync between the monolith and the identity provider. Engineers extract usernames and bcrypt hashes from the local database and transmit them securely to the provider, which stores the hashes in a dormant state. This step is fully reversible because the provider merely holds the data without enforcing it; if the sync fails, the monolith continues to operate independently. At the end of this phase, every active user has a corresponding record in the provider, but no authentication logic has changed. The system remains entirely dependent on the legacy login, with no risk to ongoing operations.\n\nNext, implement a migration hook in the monolith’s login flow. When a user authenticates successfully with their existing password, the monolith triggers an async call to the provider, migrating that specific credential to active status. This approach avoids forced resets because users continue using their known passwords, which the provider validates via the same bcrypt algorithm. The hook is non-blocking, so authentication latency remains unchanged. Reversibility is maintained by logging each migration event; if an error occurs, the system can revert to the legacy path by disabling the hook via a feature flag. After this phase, newly active users have valid sessions in both systems, while inactive users remain exclusively on the legacy platform.\n\nDuring the dual-live period, sessions are managed through a transparent session bridge. The monolith continues to issue its own server-side sessions, but upon successful authentication, it also requests an OIDC token from the provider. A middleware component intercepts incoming requests, validating either the legacy session cookie or the provider’s JWT. If both are present, the middleware prioritizes the OIDC token to ensure consistency. This design allows seamless user experience: a user can start on the legacy system and be redirected to the provider for subsequent logins without interruption. Reversibility holds because the middleware can be configured to ignore OIDC tokens entirely, falling back to legacy sessions within minutes if provider issues arise.\n\nFor users who do not log in during the quarter, their credentials remain dormant in the provider. To handle this, the team deploys a background job that periodically checks for inactive users and pre-migrates their hashes asynchronously. This ensures that when an inactive user finally logs in, the provider is already prepared to validate their credentials. The job runs at low priority to avoid impacting system performance. If the background job fails, it is safe to retry or disable, as the user will simply fall back to the legacy login. This strategy guarantees that no user is left behind, and the migration is eventually consistent without forcing any immediate action on inactive accounts.\n\nThe point of no return is reached when the legacy login endpoint is disabled and all authentication is routed exclusively through the provider. This transition is prepared by first redirecting a small percentage of traffic to the provider, monitoring error rates and user complaints for a week. If anomalies occur, the feature flag re-enables legacy login within an hour. Once confidence is high, traffic is shifted to 100% provider authentication. At this moment, the monolith no longer issues new sessions, but existing legacy sessions remain valid for their natural expiration to avoid sudden logouts. The system is now fully dependent on the provider, marking the irreversible step.\n\nAfter the cutover, cleanup begins by decommissioning the legacy login infrastructure. The monolith’s user table is archived, and the session store is purged after the maximum session lifetime expires. The migration hook is removed from the codebase, and the background job is disabled. Engineers also delete the dormant credential records from the provider for users who never logged in, ensuring data hygiene. This phase takes two weeks, allowing time to verify that no legacy sessions are in use and that all users are successfully authenticating via OIDC. The final state is a clean, provider-only authentication system with no legacy artifacts.\n\nThroughout the quarter, monitoring and rollback mechanisms are critical. Engineers set up alerts for migration failures, session validation errors, and provider latency. Each step includes a documented rollback procedure that can be executed within an hour. For example, if the dual-live phase causes increased errors, the middleware can be reconfigured to ignore OIDC tokens, reverting to legacy sessions immediately. This disciplined approach ensures that the migration is smooth, reversible, and aligned with the company’s zero-downtime requirements.\n\nIn summary, the migration proceeds through shadow sync, hook-based migration, session bridging, and gradual cutover. Users move over incrementally without forced resets, inactive users are handled by background jobs, and sessions remain transparent to end-users. The point of no return is carefully reached after thorough testing, and cleanup ensures a final, streamlined system. This plan respects all constraints, delivering a reliable and reversible authentication migration within one quarter.",
+  "words": 793,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.8:27b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 548,
+      "outputTokens": 991,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 43301,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

@@ -1,0 +1,203 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "2ed06c1",
+  "tries": 1,
+  "at": "2026-12-13T11:08:19.941Z",
+  "spentUsd": 0.00707816,
+  "outcome": "answered",
+  "text": "Recommendation: move authentication in stages. Use the identity provider's migration hook to verify each user's existing bcrypt password against the monolith on that user's first login at the provider. The monolith stays the session authority until the end, each stage is a flag or configuration change revertible within an hour, and the one irreversible act, deleting bcrypt hashes, comes last after a soak. The schedule below uses a 13-week quarter; the point of no return is reached inside it only if the dormant-user decision in Step 1 is to bulk-import hashes, and otherwise falls after the quarter with a named owner.\n\nReasoning: a bulk export of all 40,000 hashes is a big-bang copy with no proof the hashes verify in the new system. Lazy migration means the provider holds credentials only for users who have authenticated, every migrated credential is proven on a real login, and nobody is forced to reset. Making the monolith an OIDC relying party first, and creating a local session from the provider callback early, proves session handling on staff before any customer depends on it.\n\nStep 1 (weeks 1-2): inventory, contract and decisions. Confirm the hook's request and response contract, whether the provider imports bcrypt directly and at which cost factors, and that every stored hash is bcrypt. Decide dormant-user retention: owner is the product lead with the security owner, decision due end of week 2. Default if undecided: hashes are retained until the last dormant user has migrated, and no bulk import is attempted. True after: production is unchanged, the contract is written down, and the retention decision is recorded.\n\nStep 2 (weeks 3-4): build dark. Add OIDC relying-party support behind a flag off for everyone, including the authorisation-code callback that validates the ID token and creates a local session keyed to the provider subject identifier. Build a legacy verification endpoint for the hook: it checks username and password against bcrypt, is authenticated by a shared secret, is rate-limited, and never returns hash material. True after: deployed with flags off, so behaviour is identical to today.\n\nStep 3 (week 5): staff pilot. Staff log in through the provider; the hook verifies against the monolith, the provider creates the user record, and the callback creates a local session. Session limit: a 12-hour maximum age applies only to local sessions created from Step 3 onward; sessions already open keep their existing lifetime until they expire or are renewed, after which they are capped at 12 hours. Rollback is flipping the flag off, restoring local login for staff; provider records left behind are inert. True after: staff authenticate through the provider and receive a local session, while everyone else uses the monolith's own login.\n\nStep 4 (weeks 6-8): cohort ramp. Route 1%, 10%, 50% and then 100% of users to the provider's login, watching failed-login rate, hook latency, lockouts and support tickets at each step, pausing or rolling back if any metric moves. Routing rule: a user in the ramp cohort is sent to the provider; a user who has logged in at the provider is always sent to the provider; a user not yet in the ramp uses the local form and hook-backed flow. Dormant users are those never reached by the ramp and without a provider record. True after: each migrated user logs in only through the provider on the next login, and users not yet reached still use the local form.\n\nStep 5 (week 9): back-channel logout. Enable back-channel logout so that a password change, account disable or session revocation at the provider ends the matching monolith sessions, keyed on the stored subject identifier. Until live, a provider-side disable leaves a monolith session in place for up to the 12-hour maximum age; once logout delivery is verified in test and at 100%, the maximum age is reduced further. True after: provider-side revocation ends monolith sessions within logout delivery time, and maximum age remains a backstop if a logout event is lost.\n\nStep 6 (weeks 10-11): local form behind a flag, not deleted. Users with a provider record go only to the provider. The local password form stays deployed behind a flag that routes only dormant users to it; on successful bcrypt verification the monolith creates the provider record and hands off to the provider flow. True after: every user with a provider record logs in only through the provider, and every dormant user logs in through the monolith form that migrates them on success.\n\nSessions while both systems are live: existing monolith sessions remain valid through the whole migration, and nobody is logged out at cutover. The 12-hour maximum age is the one exception, and it applies to new local sessions from Step 3 and to existing ones only when they next renew, as stated in Step 3. A new provider login produces a new local session; the two systems do not share sessions, and the monolith does not depend on the provider session after login. From Step 5, provider-side revocation also ends local sessions.\n\nRollback and the one-hour guarantee: routing and relying-party code are reversible within an hour by flipping flags back to the local form, and no code is removed before cleanup. The guarantee does not cover credentials for users who changed their password at the provider, because the monolith cannot verify the new password and reverting them would force a reset. Affected population: every migrated user who changed a password at the provider. Mitigations: freeze provider-side password changes for migrated users during Steps 4 to 6 unless the provider can verify credentials back to the monolith, which is an open question to settle in Step 1. Until then, the provider remains the login path for changed passwords.\n\nPoint of no return: deleting the bcrypt hashes and retiring the hook. Before that, routing and relying-party code are reversible within an hour, but credential rollback is not available for users who changed passwords at the provider, as above. Deletion must not occur while any user depends on a local hash. Schedule: if the dormant decision is a bulk import, the import runs in week 10 with its own verification (sample logins for each cost factor and a reconciliation count), reversible by discarding imported records before any user relies on them; if the decision is to retain hashes, deletion waits until zero dormant users remain, which is outside this quarter, and the owner of that later work is the security lead, funded in the next quarter's plan.\n\nReaching the point safely: run a frozen state for at least four weeks with local login disabled for migrated users and hashes retained, confirm no login has fallen back to the local path, take a verified backup of the user table, and obtain sign-off from the security owner before deletion. In the bulk-import route this frozen state runs after the import, so it ends in week 14 and falls outside the quarter; in the retain route it has no fixed end and is owned by the security lead.\n\nCleanup after the point of no return: remove the local password form, login and reset handlers, bcrypt verification code, the legacy hook endpoint and its shared secret, password-related session fields, and feature flags. Rotate the provider client secret, update the security and runbook documentation, and keep audit logs under the retention policy. Retain the offline backup for the period the policy requires, then destroy it.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 889,
+        "costUsd": 0.0025856,
+        "latencyMs": 27349,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2114,
+            "outputTokens": 3637,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2270,
+            "costUsd": 0.0020431100000000003
+          },
+          "latencyMs": 17408,
+          "attempts": 1,
+          "costUsd": 0.0020431100000000003,
+          "findings": [
+            {
+              "where": "Step 6 \"Remove the local password form\" and the reasoning that \"every step is reversible within an hour by flipping routing back to the local form\"",
+              "problem": "Removing the local password form is a code change, not a flag. Once it is removed, restoring local login needs a redeploy, which cannot be guaranteed within an hour. This breaks the constraint that every failed step is reversible within an hour and contradicts the answer's own claim that all steps before the point of no return are flag-reversible.",
+              "severity": "blocking",
+              "fix": "Keep the local form behind a flag or in place (routed away, not deleted) until the point of no return, and describe the actual rollback for the Step 6 change as a flag flip that works within an hour."
+            },
+            {
+              "where": "Step 6: \"Remove the local password form for migrated users. True after: no user can log in with a password through the monolith.\" and the dormant-users paragraph",
+              "problem": "Dormant users have not migrated and, per Step 4 and the dormant-users paragraph, still use the local form until they return. The stated end state of Step 6 (no password login through the monolith) therefore contradicts the plan for users who never log in, and the answer never says how a dormant user reaches a login form once the local form is removed.",
+              "severity": "major",
+              "fix": "State precisely which login path each user population has after Step 6, including dormant users, and make the Step 6 end state consistent with that. Explain how a dormant user who returns reaches the hook-backed login."
+            },
+            {
+              "where": "Step 5 \"Wire the callback so the monolith creates its own local session\" (week 9) versus Step 3 and Step 4",
+              "problem": "Staff in Step 3 and every cohort in Step 4 authenticate through the provider, and the monolith must create a local session on that login. The callback that does this is only built in Step 5, so Steps 3 and 4 cannot work as described. The session section also says session behaviour is 'unchanged until step 5', which is not true given that the callback is required from Step 3.",
+              "severity": "major",
+              "fix": "Move the OIDC callback and local session creation into Step 2 or Step 3 and state what the session behaviour is at the end of Step 3 and Step 4."
+            },
+            {
+              "where": "Sessions paragraph: \"Session behaviour is therefore unchanged until step 5\" and Step 5 back-channel logout",
+              "problem": "From Step 4 through to Step 5 the monolith has no logout linkage to the provider. A user disabled or re-credentialed at the provider keeps a live monolith session. The answer presents the 'maximum session age backstop' as available at Step 5 but does not say what the exposure window is before Step 5 or whether it is covered.",
+              "severity": "major",
+              "fix": "Define the revocation behaviour for the period between provider disable and back-channel logout, and state the session lifetime in force at each step so the exposure window is explicit."
+            },
+            {
+              "where": "Step 5: \"enable back-channel logout so a password change or account disable at the provider ends the monolith sessions\"",
+              "problem": "OIDC back-channel logout signals session termination; it is not triggered automatically by a password change. The answer assumes the provider emits a logout event on password change without establishing that the provider does so, so the stated guarantee is unsupported.",
+              "severity": "minor",
+              "fix": "Confirm which provider events emit back-channel logout (password change, disable, credential reset) and list only those as covered, with the remaining cases handled explicitly."
+            },
+            {
+              "where": "Point of no return: \"deleting the bcrypt hashes\", and the cleanup step \"Retain the offline backup for the period the policy requires\"",
+              "problem": "The plan takes a verified backup of the user table that contains the bcrypt hashes and keeps it for the policy period. Deleting the live hashes is therefore not irreversible in practice, and the answer does not address the conflict between this retention and any requirement to remove dormant credentials. It also omits the timeline cost: the four-week frozen state begins at week 11 and ends at week 15, outside the one-quarter window.",
+              "severity": "minor",
+              "fix": "Say whether the point of no return is inside or outside the quarter, state the date it falls on, and state what the backup retains and who can restore from it."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3129,
+            "outputTokens": 2198,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00142267
+          },
+          "latencyMs": 9523,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1223,
+          "costUsd": 0.00142267,
+          "text": "Recommendation: move authentication in stages, using the identity provider's migration hook to verify each user's existing bcrypt password against the monolith on that user's first login at the provider. The monolith stays the session authority until the end, each stage is a flag or configuration change that can be reverted in minutes, and the one irreversible act, deleting the bcrypt hashes, comes last, after a long soak.\n\nReasoning: a bulk export of all 40,000 hashes into the provider is possible if it accepts bcrypt imports, but it is a big-bang copy with no proof that the hashes verify in the new system. Lazy migration means the provider holds credentials only for users who have actually authenticated, every migrated credential is proven on a real login, and nobody is forced to reset. Making the monolith an OIDC relying party first, and creating a local session from the provider callback early, means the session handling is proven on staff before any customer depends on it.\n\nStep 1 (weeks 1-2): inventory and contract. Confirm the hook's request and response contract, whether the provider can import bcrypt hashes directly and at which cost factors, and that every stored hash is bcrypt. True after: production is unchanged and the contract is written down.\n\nStep 2 (weeks 3-4): build dark. Add OIDC relying-party support to the monolith behind a flag that is off for everyone, including the authorisation-code callback that exchanges the code, validates the ID token and creates a local session keyed to the provider subject identifier. Build a legacy verification endpoint for the hook. It checks username and password against bcrypt, is authenticated by a shared secret, is rate-limited, and never returns hash material. True after: deployed with flags off, so behaviour is identical to today.\n\nStep 3 (week 5): staff pilot. Staff accounts log in through the provider; the hook verifies against the monolith, the provider creates the user record, and the callback creates the monolith's local session. Rollback is flipping the flag off, which restores local login for staff; provider records left behind are inert. Staff sessions are the only ones that change: existing sessions stay valid and are not touched. True after: staff authenticate through the provider and receive a local monolith session, while the monolith runs its own login for everyone else.\n\nStep 4 (weeks 6-8): cohort ramp. Route 1%, 10%, 50% and then 100% of users to the provider's login, watching failed-login rate, hook latency, lockouts and support tickets at each step, with a pause or rollback if any metric moves. Each cohort gets the same local session creation as staff. True after: each migrated user authenticates only through the provider on the next login, and users not yet in the ramp still use the local form.\n\nStep 5 (week 9): back-channel logout. Enable back-channel logout so that a password change, account disable or session revocation at the provider ends the matching monolith sessions, using the subject identifier stored at the callback. Until this is live, a user disabled or re-credentialed at the provider keeps a monolith session for as long as that session lives, so the local session maximum age is shortened during Steps 3 and 4 to bound that window, for example to 12 hours, and is reduced further at this step once logout events are confirmed. True after: provider-side revocation ends monolith sessions within the logout delivery time, and the maximum session age remains as a backstop if a logout event is lost.\n\nStep 6 (weeks 10-11): route the local form to a flag, not a deletion. Migrated users are routed to the provider; the local password form stays deployed and reachable behind a flag that is set so that only dormant users, meaning accounts with no successful provider login, are sent to the local form and then to the hook-backed flow. Dormant users keep a password login through the monolith, verified by bcrypt, that migrates them to the provider on success. True after: every user with a provider record logs in only through the provider, and every dormant user logs in through the monolith form that hands off to the provider.\n\nDormant users: users who never log in during the quarter keep their hashes in the monolith, and the hook keeps working for them until the day it is retired. When they return, they reach the local form, which verifies the password and then creates the provider record on that login, with no reset. The open question for product is how long dormant hashes must be retained; if the company wants them removed earlier, the only route that avoids a forced reset is a bulk import beforehand, and that needs a decision before week 10. Because the local form is kept for dormant users, the monolith still offers password login until the point of no return, which is the intended end state for this population.\n\nSessions while both systems are live: existing monolith sessions remain valid through the whole migration, so nobody is logged out at cutover. A new login through the provider produces a new local session, and the two systems do not share sessions; the provider's session only enables single sign-on, so the monolith does not depend on it after login. From Step 3 onward, provider logins create local sessions; from Step 5, provider-side revocation also ends them. Between a provider-side disable and the arrival of the back-channel logout, the exposure is bounded by the maximum session age in force at that step, which is set to 12 hours from Step 3, and the exposure window is shortened further once logout delivery is verified.\n\nRollback and the one-hour guarantee: every step before the point of no return is reversible within an hour by flipping routing or flags back to the local form, and no code is removed before then. Flags are the only rollback mechanism, so the local form, the legacy endpoint and the callback all stay deployed until cleanup. There is one caveat: once a migrated user changes their password at the provider, the monolith can no longer verify it, so reverting that user to local login would force a reset. The one-hour guarantee therefore holds for the routing and the relying-party code, not for the credential store, and the rollback plan should say that the provider remains the login path for changed passwords. Open question: whether the provider can verify credentials back to the monolith on rollback, which would remove this caveat.\n\nPoint of no return: deleting the bcrypt hashes and retiring the hook. Before that, every step is reversible within an hour by flipping routing back to the local form. Reaching the point safely: run the frozen state for at least four weeks with local login disabled for migrated users and hashes retained, confirm that no login has fallen back to the local path, take a verified backup of the user table, and only then delete the hashes. Get a sign-off from the security owner before that step.\n\nCleanup after the point of no return: remove the local password form, login and reset handlers, bcrypt verification code, the legacy hook endpoint and its shared secret, password-related session fields, and feature flags. Rotate the provider client secret, update the security and runbook documentation, and keep audit logs under the retention policy. Retain the offline backup for the period the policy requires, then destroy it.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2690,
+            "outputTokens": 3494,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1600,
+            "costUsd": 0.00202921
+          },
+          "latencyMs": 17027,
+          "attempts": 1,
+          "costUsd": 0.00202921,
+          "findings": [
+            {
+              "where": "Point of no return paragraph: \"deleting the bcrypt hashes and retiring the hook\" after a frozen state with \"local login disabled for migrated users\"; and the Dormant users paragraph",
+              "problem": "Dormant users keep password login through the monolith and their hashes are the only credential they have. Deleting the hashes at the point of no return forces every dormant user to reset, which the constraints forbid. The plan never resolves how these users reach the end state, and its own wording (\"the intended end state for this population\") conflicts with deleting their hashes.",
+              "severity": "blocking",
+              "fix": "Specify a concrete end state for dormant users that involves no forced reset, such as a bulk import of their hashes into the provider before deletion, with the decision and date set. Or state that hashes are not deleted until the last dormant user has migrated, and define when that is. The point of no return must not be reached while any user still depends on a local hash."
+            },
+            {
+              "where": "Step 4 (weeks 6-8), Step 5 (week 9), Step 6 (weeks 10-11), and the point-of-no-return paragraph (\"run the frozen state for at least four weeks\")",
+              "problem": "The schedule does not fit the quarter. Step 6 ends in week 11, and a frozen state of at least four weeks puts the point of no return at about week 15. A quarter is about 13 weeks, and the plan also needs time for the backup and sign-off.",
+              "severity": "blocking",
+              "fix": "Show a week-by-week schedule that ends the frozen state and the point of no return inside the quarter, or state that the point of no return falls outside this quarter and say who owns that later work and how it is funded. Keep the four-week soak and the staged steps as stated, and drop anything that cannot fit."
+            },
+            {
+              "where": "Step 3: \"the local session maximum age is shortened during Steps 3 and 4\" and Sessions section: \"existing monolith sessions remain valid through the whole migration\"",
+              "problem": "Shortening the maximum session age from Step 3 applies to all sessions, not only staff ones. That contradicts the statement that staff sessions are the only ones that change and that existing sessions are untouched. A session created before Step 3 with a longer lifetime would be cut short at the new limit.",
+              "severity": "major",
+              "fix": "State precisely which sessions the 12-hour limit applies to and what happens to sessions already open when it takes effect (for example, it applies only to sessions created after the change, or existing sessions are capped at their next renewal). Make the session section and the Step 3 description say the same thing."
+            },
+            {
+              "where": "Rollback and the one-hour guarantee paragraph, and Point of no return paragraph (\"Before that, every step is reversible within an hour by flipping routing back to the local form\")",
+              "problem": "The answer states that every step is reversible within an hour, then admits that any user who changed their password at the provider cannot be returned to local login without a reset. Reversibility therefore fails for those users, and the point-of-no-return paragraph repeats the unqualified claim.",
+              "severity": "major",
+              "fix": "Replace the unqualified guarantee with the actual scope: routing and relying-party code are reversible within an hour, and credential rollback is not for users who changed passwords at the provider. Name the affected population and the mitigation (for example, a provider-to-monolith verification path, or a freeze on provider password changes during rollout). Apply the same qualification in the point-of-no-return text."
+            },
+            {
+              "where": "Step 4 and Step 6: \"Route 1%, 10%, 50% and then 100% of users to the provider's login\" versus \"only dormant users, meaning accounts with no successful provider login, are sent to the local form\"",
+              "problem": "The routing rules conflict. At 100% every user is routed to the provider, yet dormant users are defined as those with no provider login and are sent to the local form. The plan does not say which routing rule governs users who have not yet been reached in the ramp, or how the cohort flag and the dormant flag interact.",
+              "severity": "major",
+              "fix": "Define one routing rule for each population: users in the ramp, users reached by the ramp who have not logged in, and dormant users. State which flag controls each and what each user sees at each step, so that the rule is unambiguous at 100%."
+            },
+            {
+              "where": "Dormant users paragraph: \"The open question for product is how long dormant hashes must be retained ... needs a decision before week 10.\"",
+              "problem": "The retention question is left open, but the plan's steps depend on its answer, and the decision is due in week 10 while the plan has no default. Without a default the plan cannot be executed as written, and the bulk-import option needs its own migration steps and time that the schedule does not include.",
+              "severity": "major",
+              "fix": "Make a retention decision part of the plan, with a named owner and a date before Step 1 completes. Include the bulk-import route as a scheduled step if it is chosen, with its own reversibility and verification, and say what happens to dormant users under each choice."
+            },
+            {
+              "where": "Step 2: \"Build a legacy verification endpoint for the hook ... authenticated by a shared secret\" and Cleanup: \"remove ... the legacy hook endpoint and its shared secret\"",
+              "problem": "The hook's availability is the single point of failure for every login during the ramp. The plan gives no fallback if the hook is slow or down at 50% or 100%, beyond a generic pause. A hook outage would lock out migrated users while the monolith still holds the hashes, and the plan does not say how that is detected or handled within the one-hour rollback window.",
+              "severity": "minor",
+              "fix": "Specify the hook's availability target, the timeout and failure behaviour at the provider, and the rollback trigger for hook errors. Say how the team confirms the monolith endpoint can carry the full login load before the ramp goes above 10%."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 4394,
+            "outputTokens": 2266,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00158317
+          },
+          "latencyMs": 9832,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1226,
+          "costUsd": 0.00158317,
+          "text": "Recommendation: move authentication in stages. Use the identity provider's migration hook to verify each user's existing bcrypt password against the monolith on that user's first login at the provider. The monolith stays the session authority until the end, each stage is a flag or configuration change revertible within an hour, and the one irreversible act, deleting bcrypt hashes, comes last after a soak. The schedule below uses a 13-week quarter; the point of no return is reached inside it only if the dormant-user decision in Step 1 is to bulk-import hashes, and otherwise falls after the quarter with a named owner.\n\nReasoning: a bulk export of all 40,000 hashes is a big-bang copy with no proof the hashes verify in the new system. Lazy migration means the provider holds credentials only for users who have authenticated, every migrated credential is proven on a real login, and nobody is forced to reset. Making the monolith an OIDC relying party first, and creating a local session from the provider callback early, proves session handling on staff before any customer depends on it.\n\nStep 1 (weeks 1-2): inventory, contract and decisions. Confirm the hook's request and response contract, whether the provider imports bcrypt directly and at which cost factors, and that every stored hash is bcrypt. Decide dormant-user retention: owner is the product lead with the security owner, decision due end of week 2. Default if undecided: hashes are retained until the last dormant user has migrated, and no bulk import is attempted. True after: production is unchanged, the contract is written down, and the retention decision is recorded.\n\nStep 2 (weeks 3-4): build dark. Add OIDC relying-party support behind a flag off for everyone, including the authorisation-code callback that validates the ID token and creates a local session keyed to the provider subject identifier. Build a legacy verification endpoint for the hook: it checks username and password against bcrypt, is authenticated by a shared secret, is rate-limited, and never returns hash material. True after: deployed with flags off, so behaviour is identical to today.\n\nStep 3 (week 5): staff pilot. Staff log in through the provider; the hook verifies against the monolith, the provider creates the user record, and the callback creates a local session. Session limit: a 12-hour maximum age applies only to local sessions created from Step 3 onward; sessions already open keep their existing lifetime until they expire or are renewed, after which they are capped at 12 hours. Rollback is flipping the flag off, restoring local login for staff; provider records left behind are inert. True after: staff authenticate through the provider and receive a local session, while everyone else uses the monolith's own login.\n\nStep 4 (weeks 6-8): cohort ramp. Route 1%, 10%, 50% and then 100% of users to the provider's login, watching failed-login rate, hook latency, lockouts and support tickets at each step, pausing or rolling back if any metric moves. Routing rule: a user in the ramp cohort is sent to the provider; a user who has logged in at the provider is always sent to the provider; a user not yet in the ramp uses the local form and hook-backed flow. Dormant users are those never reached by the ramp and without a provider record. True after: each migrated user logs in only through the provider on the next login, and users not yet reached still use the local form.\n\nStep 5 (week 9): back-channel logout. Enable back-channel logout so that a password change, account disable or session revocation at the provider ends the matching monolith sessions, keyed on the stored subject identifier. Until live, a provider-side disable leaves a monolith session in place for up to the 12-hour maximum age; once logout delivery is verified in test and at 100%, the maximum age is reduced further. True after: provider-side revocation ends monolith sessions within logout delivery time, and maximum age remains a backstop if a logout event is lost.\n\nStep 6 (weeks 10-11): local form behind a flag, not deleted. Users with a provider record go only to the provider. The local password form stays deployed behind a flag that routes only dormant users to it; on successful bcrypt verification the monolith creates the provider record and hands off to the provider flow. True after: every user with a provider record logs in only through the provider, and every dormant user logs in through the monolith form that migrates them on success.\n\nSessions while both systems are live: existing monolith sessions remain valid through the whole migration, and nobody is logged out at cutover. The 12-hour maximum age is the one exception, and it applies to new local sessions from Step 3 and to existing ones only when they next renew, as stated in Step 3. A new provider login produces a new local session; the two systems do not share sessions, and the monolith does not depend on the provider session after login. From Step 5, provider-side revocation also ends local sessions.\n\nRollback and the one-hour guarantee: routing and relying-party code are reversible within an hour by flipping flags back to the local form, and no code is removed before cleanup. The guarantee does not cover credentials for users who changed their password at the provider, because the monolith cannot verify the new password and reverting them would force a reset. Affected population: every migrated user who changed a password at the provider. Mitigations: freeze provider-side password changes for migrated users during Steps 4 to 6 unless the provider can verify credentials back to the monolith, which is an open question to settle in Step 1. Until then, the provider remains the login path for changed passwords.\n\nPoint of no return: deleting the bcrypt hashes and retiring the hook. Before that, routing and relying-party code are reversible within an hour, but credential rollback is not available for users who changed passwords at the provider, as above. Deletion must not occur while any user depends on a local hash. Schedule: if the dormant decision is a bulk import, the import runs in week 10 with its own verification (sample logins for each cost factor and a reconciliation count), reversible by discarding imported records before any user relies on them; if the decision is to retain hashes, deletion waits until zero dormant users remain, which is outside this quarter, and the owner of that later work is the security lead, funded in the next quarter's plan.\n\nReaching the point safely: run a frozen state for at least four weeks with local login disabled for migrated users and hashes retained, confirm no login has fallen back to the local path, take a verified backup of the user table, and obtain sign-off from the security owner before deletion. In the bulk-import route this frozen state runs after the import, so it ends in week 14 and falls outside the quarter; in the retain route it has no fixed end and is owned by the security lead.\n\nCleanup after the point of no return: remove the local password form, login and reset handlers, bcrypt verification code, the legacy hook endpoint and its shared secret, password-related session fields, and feature flags. Rotate the provider client secret, update the security and runbook documentation, and keep audit logs under the retention policy. Retain the offline backup for the period the policy requires, then destroy it.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00966376,
+    "elapsedMs": 81139,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1226,
+  "wordBudget": 900
+}

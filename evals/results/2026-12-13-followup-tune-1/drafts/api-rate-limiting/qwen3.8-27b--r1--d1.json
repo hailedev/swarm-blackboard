@@ -1,0 +1,32 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "qwen3.8-27b",
+  "run": 1,
+  "index": 1,
+  "commit": "2ed06c1",
+  "tries": 1,
+  "at": "2026-12-13T11:23:49.608Z",
+  "elapsedMs": 83180,
+  "spentUsd": 0,
+  "text": "Use a token bucket algorithm, configured with a bucket capacity equal to the customer’s total per-minute quota (e.g., 600 tokens for a paid tier, 60 for free) and a refill rate equal to that quota divided by sixty seconds (10 tokens/second for paid, 1 for free). This directly accommodates bursty workloads because the full minute’s allowance is available at any given moment if the bucket was previously full. A scheduled job that fires its entire quota in two seconds succeeds, as it simply drains the pre-accumulated tokens. Fixed-window or sliding-window counters are inferior here: fixed windows cause edge-case spikes where a client could send 2x its quota across two adjacent windows, while sliding windows require continuous state aggregation that is far more expensive to compute under a 5ms latency budget. The token bucket is both permissive of legitimate bursts and mathematically bounded, preventing sustained abuse without penalizing spiky-but-valid usage.\n\nState lives in a distributed, low-latency in-memory cache, specifically Redis, with each region operating a local replica. The three regions share the customer’s quota through an eventual-consistency model: every request atomically decrements the local counter, and the delta is asynchronously propagated to the other two regions via a lightweight pub/sub channel or periodic synchronization. This architecture avoids the need for synchronous cross-region round trips, which would violate the 5ms constraint. The inaccuracy implied by this design is that the sum of tokens across all three regions may exceed the global quota by up to the rate of propagation lag. If a client sends 10 requests simultaneously across all three regions, they will all succeed, even if the global quota is only 10. In the worst case, oversubscription is bounded by the maximum concurrency across regions during the propagation window, which is typically under 10% of the total quota for a 600-token bucket.\n\nWhen the central state store is slow or unreachable, the system fails open. If the Redis instance in a region is down, the local process falls back to a process-local token bucket initialized with the customer’s full quota. This ensures the API keeps serving, prioritizing availability over strict enforcement. The client sees no difference in latency or success rate; the request is served immediately using the local tokens. If the state store recovers, the local counters are reconciled with the global state, and any oversubscription is effectively “forgiven” to maintain user experience. This approach is critical for the constraint that the limiter’s unavailability must not take the API down. A client during an outage may technically exceed its global quota by the amount of local tokens consumed before reconciliation, but this is an acceptable trade-off for maintaining uptime.\n\nClients learn their limits through standard HTTP response headers. Every response includes `X-RateLimit-Limit` (the total quota), `X-RateLimit-Remaining` (tokens left in the bucket), and `X-RateLimit-Reset` (the Unix timestamp when the bucket will next be full, calculated as the time needed to refill the current deficit). If a request is rejected, the API returns a `429 Too Many Requests` status with a `Retry-After` header indicating the exact number of seconds until the next token is available. This allows well-behaved clients to implement exponential backoff or precise sleep-and-retry logic. Clients should parse `Retry-After` to avoid polling and should monitor `X-RateLimit-Remaining` in successful responses to proactively throttle before hitting the limit, reducing the likelihood of 429 errors.\n\nThe design gets it wrong in two specific ways, quantified as follows. First, the eventual-consistency model allows global oversubscription of up to 10% of the quota during high-concurrency bursts, meaning a client might get 660 successful requests against a 600-token limit in a worst-case multi-region race. This is a trade-off for the 5ms latency requirement; synchronous consensus would add 20-50ms of cross-region latency. Second, the fail-open behavior during outages allows unbounded overshoot if the local process is restarted frequently, as each restart resets the local bucket to full. This could theoretically allow a client to exceed its quota by 100% of the limit during a prolonged, flapping outage. To mitigate this, the local bucket should be initialized with the last-known remaining tokens from the last successful read, not the full quota, though this adds minor complexity. Neither failure mode compromises security or stability, but both represent deliberate relaxations of strict quota enforcement in favor of availability and speed.\n\nIn summary, the token bucket algorithm is the optimal choice for bursty clients, and its state is distributed across regions with eventual consistency to meet the 5ms latency constraint. The system fails open to ensure availability, and clients are guided by standard HTTP headers to manage their retry logic. The primary inaccuracies are limited oversubscription during high concurrency and potential overshoot during state store outages, both of which are acceptable trade-offs for the stated requirements of speed and uptime.",
+  "words": 789,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.8:27b",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 573,
+      "outputTokens": 1077,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 83178,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

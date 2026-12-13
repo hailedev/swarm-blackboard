@@ -1,0 +1,203 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "2ed06c1",
+  "tries": 1,
+  "at": "2026-12-13T11:06:58.787Z",
+  "spentUsd": 0.01158623,
+  "outcome": "answered",
+  "text": "Recommendation: enforce a token bucket per customer key, with capacity equal to the plan's per-minute allowance (600 for a paying tier, 60 for free) and refill at the limit divided by 60 tokens per second. Each region admits requests from local memory against leased tokens, so the request path never waits on a cross-region call. This keeps added latency well under 5 ms and lets the API keep serving when the limiter's storage fails. The design accepts three error effects, all quantified below: a rolling-minute burst of about twice the limit, under-admission from stranded lease tokens, and an overshoot during storage outages that depends on the degraded-mode policy.\n\nWhy a token bucket: a scheduled job with a 600-per-minute allowance that sends its whole minute in two seconds finds a full bucket, so all 600 requests are admitted. The bucket then refills at 10 tokens per second. A fixed window also admits the burst, but it resets abruptly and allows up to twice the limit across a window boundary. A sliding log is exact but stores a timestamp per request, which is costly at 6,000 requests per minute in every region. A sliding counter needs shared counting per window. A leaky bucket smooths output to a constant rate, so a legitimate burst would be queued or rejected, which is the wrong behaviour for this client profile. The generic cell rate algorithm is equivalent to a token bucket and needs one stored timestamp per key, so it is a reasonable implementation choice.\n\nThe bucket's own bound: in any window of T seconds, admissions are at most 600 plus 10 times T. A client that drains its bucket at t=0 and drains it again at t=60 is admitted about 1,200 times within one 60-second span. This is a property of the algorithm, not an outage effect, and we accept it because the plan explicitly allows a full minute's allowance to be spent at once. Over ten minutes the ceiling is 6,000 plus 600, and a client that never bursts stays within 600 per minute. A stricter rolling-minute bound would require reduced capacity, which would reject a full-allowance burst and conflict with the bursty client profile.\n\nWhere state lives: each region keeps in-process bucket state for active customers. A single global counter is ruled out because cross-region round trips of 60 to 150 ms exceed the 5 ms budget. Instead the global pool is divided into leases. A lease is a block of tokens moved from a customer's global pool to a region, for example up to 10 percent of the minute's allowance, with an expiry of about one second if unused. A region requests a new lease asynchronously when its local balance falls below half a lease, from a small regional store or a consensus store used only at lease time. The store is therefore touched roughly once per second per region per active customer, not once per request.\n\nReturning unused tokens: the store records each lease as a debit with an expiry time. Regions report consumed counts when they renew and on a periodic flush. When a lease expires, the store credits back its size minus the last reported consumption, so expired tokens return to the global pool within about one second of expiry. The pool balance is accrued refill minus granted tokens plus returned tokens, capped at capacity. If a region goes silent, its unreported remainder is treated as consumed until its next report. This never over-admits, but it means up to one lease per region per customer can be lost until reconciliation. That loss is the only way leases remove capacity permanently.\n\nAccuracy: normal-path admissions are bounded by the bucket ceiling, about twice the limit within any rolling 60 seconds, because leases only move tokens already accrued into the pool. Leases therefore add no overshoot. Their error is under-admission. Tokens leased to an idle region sit unused until the lease expires, so a burst landing in one region can be throttled early while other regions hold unspent tokens. The stranded amount is bounded by lease size, roughly 50 requests or under 10 percent of a paying minute, and returns within about one second. For the free tier a lease of the same proportion is only a handful of requests, so free-tier leases should be sized more finely. Clock skew between regions adds a small error to refill arithmetic, which should be bounded with monotonic local clocks. These figures are estimates to be validated by load tests, not measured results.\n\nWhen storage is slow or down: the request path uses a strict timeout of about 2 ms on any store call and a circuit breaker per region. Admission continues against the local balance and any unexpired lease. When leases can no longer be renewed, the region enters degraded mode and admits at a fair share of the limit, one third of the plan rate per region. Fair shares sum to the plan limit, so the rate across all regions is 600 per minute for a paying customer, not 600 per region. The region keeps this fair-share cap for the whole outage rather than failing open, so the overshoot is the total fair-share rate times the outage duration: 600 additional requests per minute of outage, or 60 for free customers, not multiplied by the number of regions. Tokens leased before the outage add no overshoot. A full-minute outage at the start of a customer's quota window could admit up to about 600 requests beyond the plan, effectively doubling that minute's quota. If product owners instead choose true fail-open, overshoot is unbounded for the outage's duration, which contradicts the bounded-overshoot design; we do not recommend it.\n\nUnder-admission in degraded mode: a bursty client whose traffic lands in one region gets only its one-third share. For a paying customer that is a burst capacity of about 200 and a sustained rate of about 200 per minute, so a 600-request two-second job has about 200 admitted and about 400 rejected or delayed. For a free customer the figures are about 20 and 20 per minute. We accept this as the cost of an outage, because the only alternative that keeps the overshoot bound is to give the region more than its share, which the region cannot verify without the global pool. The fair-share cap is recomputed as soon as the store recovers.\n\nRetry-After: when a region rejects on token exhaustion it uses its last-known global pool level from the most recent lease reply. If the pool is empty, Retry-After is the time needed to accrue a minimum block at the plan rate: 10 tokens at 10 per second for a paying customer, or 1 token at 1 per second for free, which is 1 second. If the pool holds tokens but the lease request is still pending, Retry-After is 1 second. This is an estimate. Other regions may take the refill first, so a retry can be rejected again with a fresh Retry-After, and no admission on retry is guaranteed. While the customer is over quota the wait is governed by the refill rate and competing demand, and can exceed a few seconds. Requests are rejected rather than queued, so the limiter never holds a request waiting for tokens.\n\nHow clients learn their limits: every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, following the IETF rate-limit header draft, so clients see their allowance before they hit it. These values are advisory. Remaining can be lower than the true global figure while tokens are stranded in another region, and during an outage it reflects only the local estimate.\n\nWhat the client sees during a storage outage: normal responses and no errors caused by the limiter. A 429 is returned only when a region makes an enforced local decision. The limiter never returns 503 for its own failures, because that would turn a storage outage into an API outage.\n\nClient behaviour: honour Retry-After, add random jitter, use capped exponential backoff, and limit total retries. A client that has drained its bucket needs up to a minute to regain its full allowance, so burst-oriented jobs should wait between bursts rather than retry in a tight loop.\n\nOpen questions and caveats: the customer key must be defined, either per API key or per account, and per-address limits for unauthenticated traffic need separate handling. Lease size, lease lifetime and minimum block are tuning parameters that trade stranded capacity against store load and must be set by measurement. The degraded-mode duration, fair-share percentage and any fail-open decision are policy questions needing sign-off from product and security owners. In production the team should measure the rate of 429s caused by stranded tokens, the actual Retry-After-to-success delay, the under-admission of single-region clients during degraded mode, and the overshoot during any storage incident, since these figures determine whether the error bounds are acceptable.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 954,
+        "costUsd": 0.002778,
+        "latencyMs": 29136,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2282,
+            "outputTokens": 3529,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1321,
+            "reasoningTokens": 2253,
+            "costUsd": 0.002157825
+          },
+          "latencyMs": 17149,
+          "attempts": 1,
+          "costUsd": 0.002157825,
+          "findings": [
+            {
+              "where": "When storage is slow or down: \"the worst-case overshoot during an outage is roughly the fair share times the number of regions times the outage duration... a full minute of outage could admit up to about 600 additional requests\"",
+              "problem": "The formula does not hold. With a fair share of one third of 600 per region across three regions, the combined degraded-mode rate is 600 per minute, which equals the limit, not double it. The formula multiplies by the region count a share that already sums to the whole limit, so the 600-extra figure is not derived from the stated parameters.",
+              "severity": "blocking",
+              "fix": "Derive the overshoot from the stated parameters: the share per region, the number of regions, the outage length, and the admissions already leased or spent before degradation. Give one consistent worst-case number and show the arithmetic."
+            },
+            {
+              "where": "Why a token bucket paragraph: \"A fixed window also admits the burst, but it allows up to twice the limit across a window boundary\" and the Recommendation's \"total admissions cannot exceed the plan limit by more than clock-skew error\"",
+              "problem": "A token bucket with capacity equal to the per-minute limit and refill of limit/60 per second also admits up to about twice the limit in a rolling minute: 600 drained at t=0, then about 600 more refilled by t=60, so roughly 1,200 admissions fall within one 60-second span. The answer criticises fixed windows for this while claiming the chosen design does not over-admit.",
+              "severity": "major",
+              "fix": "State the true worst-case admissions in any 60-second span for the chosen bucket (about 2x the limit), explain it as a property of the algorithm rather than an outage effect, and either justify accepting it or set capacity and refill so the rolling-minute bound matches the plan."
+            },
+            {
+              "where": "Where state lives: \"the store is touched roughly once per second per region per active customer\" and How clients learn: \"For a paying client the next token arrives within 0.1 seconds, so the header will round to 1 second\"",
+              "problem": "Under the lease design, a region with no unexpired leased tokens gets no refill until it obtains a new lease, which can take up to the lease-renewal interval, not 0.1 s. The Retry-After value of 1 s is therefore not a reliable guarantee of when the next request will succeed in that region, and the answer's own stranding discussion contradicts it.",
+              "severity": "major",
+              "fix": "Compute Retry-After from the region's actual lease state, including the time until the next lease can be granted, and state the worst-case wait it implies. Show that a client honouring it is admitted on retry."
+            },
+            {
+              "where": "Recommendation: \"Each region admits requests from local memory against leased tokens... total admissions cannot exceed the plan limit by more than clock-skew error\"",
+              "problem": "The claim of a bounded, skew-only error is asserted without accounting for the bucket's own burst allowance (see the rolling-minute issue) or for lease expiry and re-grant timing. The accuracy paragraph therefore understates how far admissions can exceed the plan limit even outside outages.",
+              "severity": "minor",
+              "fix": "Restate the accuracy bound as the sum of the bucket's inherent rolling-minute burst, clock-skew error and any lease over-grant, with each term quantified."
+            },
+            {
+              "where": "Figures for lease size: \"a lease of up to 10 percent of the minute's allowance... roughly 50 requests or under 10 percent of a paying minute\"",
+              "problem": "Ten percent of 600 is 60, not roughly 50. The stranded figure is therefore inconsistent with the lease size it is derived from, and the free-tier figure of 6 is not reconciled with the same rule.",
+              "severity": "minor",
+              "fix": "Use one lease-size rule and compute the stranded maximum from it for both tiers, for example 60 requests (10% of 600) and 6 requests (10% of 60)."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3207,
+            "outputTokens": 5375,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1077,
+            "reasoningTokens": 3029,
+            "costUsd": 0.0031428249999999997
+          },
+          "latencyMs": 24908,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1262,
+          "costUsd": 0.0031428249999999997,
+          "text": "Recommendation: enforce a token bucket per customer key, with capacity equal to the plan's per-minute allowance (600 for a paying tier, 60 for free) and refill at the limit divided by 60 tokens per second. Each region admits requests from local memory against leased tokens, so the request path never waits on a cross-region call. This keeps added latency well under 5 ms and lets the API keep serving when the limiter's storage fails. The design accepts some under-admission, a rolling-minute burst of about twice the limit, and a bounded overshoot during storage outages, all quantified below.\n\nWhy a token bucket: a scheduled job with a 600-per-minute allowance that sends its whole minute in two seconds finds a full bucket, so all 600 requests are admitted. The bucket then refills at 10 tokens per second. A fixed window also admits the burst, but it resets abruptly and allows up to twice the limit across a window boundary. A sliding log is exact but stores a timestamp per request, which is costly at 6,000 requests per minute in every region. A sliding counter needs shared counting per window. A leaky bucket smooths output to a constant rate, so a legitimate burst would be queued or rejected, which is the wrong behaviour for this client profile. The generic cell rate algorithm is equivalent to a token bucket and needs one stored timestamp per key, so it is a reasonable implementation choice.\n\nThe bucket's own bound: in any window of length T seconds, admissions are at most 600 plus 10 times T. A client that drains its bucket at t=0 and drains it again at t=60 is admitted about 1,200 times within one 60-second span. This is a property of the algorithm, not an outage effect. We accept it because the plan explicitly allows a full minute's allowance to be spent at once. Over longer spans the average converges to the plan limit: over ten minutes the ceiling is 600 plus 6,000, and a client that never bursts stays within 600 per minute. If a stricter rolling-minute bound is required, capacity can be reduced, but a full-allowance burst would then be rejected, which conflicts with the bursty client profile.\n\nWhere state lives: each region keeps in-process bucket state for active customers. A single global counter is ruled out because cross-region round trips of 60 to 150 ms exceed the 5 ms budget. Instead the global budget is divided into leases. A lease is a block of tokens moved from a customer's global pool to a region, for example up to 10 percent of the minute's allowance, and it expires after about one second if unused. Regions request a new lease when their local balance falls below half a lease, asynchronously, from a small regional store or a consensus store used only at lease time. The store is therefore touched roughly once per second per region per active customer, not once per request.\n\nAccuracy: because leased tokens leave the global pool when granted, admissions cannot exceed the plan limit by more than clock-skew error. The error is under-admission. Tokens leased to an idle region sit unused until the lease expires, so a burst landing in one region can be throttled early while other regions hold unspent tokens. The stranded amount is bounded by lease size, roughly 50 requests or under 10 percent of a paying minute, and returns within about one second. For the free tier a lease of the same proportion is only a handful of requests, so free-tier leases should be sized more finely. These figures are estimates to be validated by load tests, not measured results.\n\nWhen storage is slow or down: the request path uses a strict timeout of about 2 ms on any store call and a circuit breaker per region. Admission continues against the local balance and any unexpired lease. When leases can no longer be renewed, the region enters degraded mode and admits at a fair share of the limit, one third of the plan rate per region. Degraded regions cannot see the global pool, so the fair shares are the only control. The shares sum to the plan limit, so the rate across all regions is 600 per minute for a paying customer, not 600 per region. The worst-case overshoot is therefore the total fair-share rate times the outage duration: 600 additional requests per minute of outage, or 60 for a free customer. This is not multiplied by the number of regions. Tokens already leased before the outage were charged to the pool when granted, so they add no overshoot. A full-minute outage at the start of a customer's quota window could therefore admit up to about 600 requests beyond what the plan would otherwise allow, effectively doubling that minute's quota. Degraded mode lasts for a bounded period, after which the region fails open, admitting traffic except for crude per-address abuse protection. The team has judged that preferable to returning errors from the API.\n\nWhat the client sees: during a storage outage clients receive normal responses and no errors caused by the limiter. Their remaining-quota headers reflect the local estimate, which may be imprecise. A 429 is returned only when a region makes an enforced local decision, and the limiter never returns 503 for its own failures, because that would turn a storage outage into an API outage.\n\nHow clients learn their limits: every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, following the IETF rate-limit header draft, so clients see their allowance before they hit it. These values are advisory: Remaining can be lower than the true global figure while tokens are stranded in another region.\n\nWhen to retry: a rejected request receives HTTP 429 with a Retry-After in whole seconds. The value depends on the region's lease state. If the region holds a pending or granted lease request, Retry-After is 1 second. If it has no lease and no pending request, the region waits until the global pool can supply a minimum lease, which at the paying refill rate of 10 tokens per second is about 1 second for a 10-token minimum, and for free clients about 1 second for a 1-token minimum. In normal operation the worst-case wait is therefore about 1.2 seconds, including one cross-region lease round trip of up to 150 ms. A client honouring Retry-After is admitted on its retry because the lease granted in that interval holds at least the minimum block. If the lease store is unreachable the region is in degraded mode and does not return token-based 429s, so no Retry-After is computed from an unknown lease state. Clients should honour Retry-After, add random jitter, use capped exponential backoff, and limit total retries. A client that has drained its bucket needs up to a minute to regain its full allowance, so burst-oriented jobs should wait between bursts rather than retry in a tight loop.\n\nOpen questions and caveats: the customer key must be defined, either per API key or per account, and per-address limits for unauthenticated traffic need separate handling. Lease size, lease lifetime and minimum lease block are tuning parameters that trade stranded capacity against store load and must be set by measurement. Clock skew between regions affects refill arithmetic and should be bounded with monotonic local clocks. The fail-open period and fair-share percentage are policy decisions needing sign-off from product and security owners. The team should measure in production the rate of 429s caused by stranded tokens, the actual Retry-After-to-success delay, and the overshoot during any storage incident, since these figures determine whether the error bounds are acceptable.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2877,
+            "outputTokens": 5138,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3453,
+            "costUsd": 0.00286991
+          },
+          "latencyMs": 22964,
+          "attempts": 1,
+          "costUsd": 0.00286991,
+          "findings": [
+            {
+              "where": "Accuracy paragraph: \"admissions cannot exceed the plan limit by more than clock-skew error\"",
+              "problem": "This contradicts the answer's own bucket analysis, which allows about 1,200 admissions within a 60-second span (600 + 10×60) and says a rolling-minute burst of about twice the limit is accepted. The claim that the limit is never exceeded beyond clock skew is therefore false as stated.",
+              "severity": "major",
+              "fix": "State the true bound: a rolling-minute ceiling of about 2× the limit from the bucket itself, plus the lease and degraded-mode effects. Remove the claim that admissions cannot exceed the plan limit beyond clock skew."
+            },
+            {
+              "where": "Fail-open paragraph: \"Degraded mode lasts for a bounded period, after which the region fails open, admitting traffic except for crude per-address abuse protection\"",
+              "problem": "Fail-open admits traffic with no per-customer limit, so overshoot is unbounded for as long as the outage lasts. This contradicts the introduction's promise of a \"bounded overshoot during storage outages\" and the 600-per-minute overshoot figure, which only covers the degraded-mode period.",
+              "severity": "major",
+              "fix": "Quantify the fail-open overshoot, including its maximum duration and the per-region admission rate, and reconcile it with the bounded-overshoot claim in the introduction. Alternatively, keep a per-customer fair-share cap after fail-open."
+            },
+            {
+              "where": "Retry-After paragraph: \"the worst-case wait is therefore about 1.2 seconds\" and \"A client honouring Retry-After is admitted on its retry because the lease granted in that interval holds at least the minimum block\"",
+              "problem": "The 1.2-second bound assumes the global pool has tokens. If the customer is genuinely over its quota, or other regions take the refill, the lease request returns nothing and Retry-After of 1 second is wrong. Nothing guarantees admission on retry, so the bound is asserted without basis.",
+              "severity": "major",
+              "fix": "Compute Retry-After from the global pool state, or from the time until the next minimum block can be refilled at the plan rate. State the outcome when the pool is empty and say whether the client is then admitted, delayed, or rejected until the refill."
+            },
+            {
+              "where": "Degraded-mode paragraph: \"one third of the plan rate per region\"",
+              "problem": "A bursty client whose traffic lands in one region gets only a third of the plan rate, about 200 per minute for paying tiers. That is far below the 600-in-two-seconds burst the design promised to admit, and the answer never acknowledges this under-admission during outages.",
+              "severity": "major",
+              "fix": "Quantify the burst and sustained under-admission for a client that lands in a single region during degraded mode, and say whether the trade-off is accepted or mitigated."
+            },
+            {
+              "where": "Lease paragraph: \"expires after about one second if unused\" and \"returns within about one second\"",
+              "problem": "The answer does not say whether expired unused tokens go back to the global pool or are lost. If they are lost, under-admission is permanent per lease, not temporary, which contradicts the claim that stranded tokens return within about one second.",
+              "severity": "major",
+              "fix": "State explicitly that expired lease tokens return to the global pool, and describe the mechanism and the arithmetic that keeps the pool consistent."
+            },
+            {
+              "where": "Degraded-mode paragraph vs. the \"What the client sees\" paragraph: \"does not return token-based 429s\" vs. \"A 429 is returned only when a region makes an enforced local decision\"",
+              "problem": "Degraded mode enforces a fair-share limit, which is a local enforced decision, so 429s can still occur there. The answer says degraded regions return no token-based 429s without defining what they do instead, which leaves the client-visible behaviour during outages unclear.",
+              "severity": "minor",
+              "fix": "Define exactly when a degraded region returns 429 (fair-share exhaustion) and what Retry-After it sends in that case."
+            },
+            {
+              "where": "Lease paragraph: \"roughly 50 requests or under 10 percent of a paying minute\"",
+              "problem": "Ten percent of a 600-per-minute allowance is 60 tokens, not roughly 50. The stranded-capacity figure and the lease-size example disagree. Also, stranding can occur in each of the three regions at once, so the bound should be three leases, not one.",
+              "severity": "minor",
+              "fix": "Use one consistent lease size and derive the stranded-capacity bound from it, counting the possible leases held across all three regions."
+            },
+            {
+              "where": "Lease paragraph: \"the store is therefore touched roughly once per second per region per active customer\"",
+              "problem": "At 10 tokens per second, a busy region consuming a 60-token lease needs a new lease about every 6 seconds, not every second. The rate is overstated in one direction, but the arithmetic is not shown and does not match the stated lease size.",
+              "severity": "minor",
+              "fix": "Derive the lease-request rate from lease size and the per-region consumption rate, and state it as a function of load."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 4084,
+            "outputTokens": 5993,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3260,
+            "costUsd": 0.00341567
+          },
+          "latencyMs": 25735,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1469,
+          "costUsd": 0.00341567,
+          "text": "Recommendation: enforce a token bucket per customer key, with capacity equal to the plan's per-minute allowance (600 for a paying tier, 60 for free) and refill at the limit divided by 60 tokens per second. Each region admits requests from local memory against leased tokens, so the request path never waits on a cross-region call. This keeps added latency well under 5 ms and lets the API keep serving when the limiter's storage fails. The design accepts three error effects, all quantified below: a rolling-minute burst of about twice the limit, under-admission from stranded lease tokens, and an overshoot during storage outages that depends on the degraded-mode policy.\n\nWhy a token bucket: a scheduled job with a 600-per-minute allowance that sends its whole minute in two seconds finds a full bucket, so all 600 requests are admitted. The bucket then refills at 10 tokens per second. A fixed window also admits the burst, but it resets abruptly and allows up to twice the limit across a window boundary. A sliding log is exact but stores a timestamp per request, which is costly at 6,000 requests per minute in every region. A sliding counter needs shared counting per window. A leaky bucket smooths output to a constant rate, so a legitimate burst would be queued or rejected, which is the wrong behaviour for this client profile. The generic cell rate algorithm is equivalent to a token bucket and needs one stored timestamp per key, so it is a reasonable implementation choice.\n\nThe bucket's own bound: in any window of T seconds, admissions are at most 600 plus 10 times T. A client that drains its bucket at t=0 and drains it again at t=60 is admitted about 1,200 times within one 60-second span. This is a property of the algorithm, not an outage effect, and we accept it because the plan explicitly allows a full minute's allowance to be spent at once. Over ten minutes the ceiling is 6,000 plus 600, and a client that never bursts stays within 600 per minute. A stricter rolling-minute bound would require reduced capacity, which would reject a full-allowance burst and conflict with the bursty client profile.\n\nWhere state lives: each region keeps in-process bucket state for active customers. A single global counter is ruled out because cross-region round trips of 60 to 150 ms exceed the 5 ms budget. Instead the global pool is divided into leases. A lease is a block of tokens moved from a customer's global pool to a region, for example up to 10 percent of the minute's allowance, with an expiry of about one second if unused. A region requests a new lease asynchronously when its local balance falls below half a lease, from a small regional store or a consensus store used only at lease time. The store is therefore touched roughly once per second per region per active customer, not once per request.\n\nReturning unused tokens: the store records each lease as a debit with an expiry time. Regions report consumed counts when they renew and on a periodic flush. When a lease expires, the store credits back its size minus the last reported consumption, so expired tokens return to the global pool within about one second of expiry. The pool balance is accrued refill minus granted tokens plus returned tokens, capped at capacity. If a region goes silent, its unreported remainder is treated as consumed until its next report. This never over-admits, but it means up to one lease per region per customer can be lost until reconciliation. That loss is the only way leases remove capacity permanently.\n\nAccuracy: normal-path admissions are bounded by the bucket ceiling, about twice the limit within any rolling 60 seconds, because leases only move tokens already accrued into the pool. Leases therefore add no overshoot. Their error is under-admission. Tokens leased to an idle region sit unused until the lease expires, so a burst landing in one region can be throttled early while other regions hold unspent tokens. The stranded amount is bounded by lease size, roughly 50 requests or under 10 percent of a paying minute, and returns within about one second. For the free tier a lease of the same proportion is only a handful of requests, so free-tier leases should be sized more finely. Clock skew between regions adds a small error to refill arithmetic, which should be bounded with monotonic local clocks. These figures are estimates to be validated by load tests, not measured results.\n\nWhen storage is slow or down: the request path uses a strict timeout of about 2 ms on any store call and a circuit breaker per region. Admission continues against the local balance and any unexpired lease. When leases can no longer be renewed, the region enters degraded mode and admits at a fair share of the limit, one third of the plan rate per region. Fair shares sum to the plan limit, so the rate across all regions is 600 per minute for a paying customer, not 600 per region. The region keeps this fair-share cap for the whole outage rather than failing open, so the overshoot is the total fair-share rate times the outage duration: 600 additional requests per minute of outage, or 60 for free customers, not multiplied by the number of regions. Tokens leased before the outage add no overshoot. A full-minute outage at the start of a customer's quota window could admit up to about 600 requests beyond the plan, effectively doubling that minute's quota. If product owners instead choose true fail-open, overshoot is unbounded for the outage's duration, which contradicts the bounded-overshoot design; we do not recommend it.\n\nUnder-admission in degraded mode: a bursty client whose traffic lands in one region gets only its one-third share. For a paying customer that is a burst capacity of about 200 and a sustained rate of about 200 per minute, so a 600-request two-second job has about 200 admitted and about 400 rejected or delayed. For a free customer the figures are about 20 and 20 per minute. We accept this as the cost of an outage, because the only alternative that keeps the overshoot bound is to give the region more than its share, which the region cannot verify without the global pool. The fair-share cap is recomputed as soon as the store recovers.\n\nRetry-After: when a region rejects on token exhaustion it uses its last-known global pool level from the most recent lease reply. If the pool is empty, Retry-After is the time needed to accrue a minimum block at the plan rate: 10 tokens at 10 per second for a paying customer, or 1 token at 1 per second for free, which is 1 second. If the pool holds tokens but the lease request is still pending, Retry-After is 1 second. This is an estimate. Other regions may take the refill first, so a retry can be rejected again with a fresh Retry-After, and no admission on retry is guaranteed. While the customer is over quota the wait is governed by the refill rate and competing demand, and can exceed a few seconds. Requests are rejected rather than queued, so the limiter never holds a request waiting for tokens.\n\nHow clients learn their limits: every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, following the IETF rate-limit header draft, so clients see their allowance before they hit it. These values are advisory. Remaining can be lower than the true global figure while tokens are stranded in another region, and during an outage it reflects only the local estimate.\n\nWhat the client sees during a storage outage: normal responses and no errors caused by the limiter. A 429 is returned only when a region makes an enforced local decision. The limiter never returns 503 for its own failures, because that would turn a storage outage into an API outage.\n\nClient behaviour: honour Retry-After, add random jitter, use capped exponential backoff, and limit total retries. A client that has drained its bucket needs up to a minute to regain its full allowance, so burst-oriented jobs should wait between bursts rather than retry in a tight loop.\n\nOpen questions and caveats: the customer key must be defined, either per API key or per account, and per-address limits for unauthenticated traffic need separate handling. Lease size, lease lifetime and minimum block are tuning parameters that trade stranded capacity against store load and must be set by measurement. The degraded-mode duration, fair-share percentage and any fail-open decision are policy questions needing sign-off from product and security owners. In production the team should measure the rate of 429s caused by stranded tokens, the actual Retry-After-to-success delay, the under-admission of single-region clients during degraded mode, and the overshoot during any storage incident, since these figures determine whether the error bounds are acceptable.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.014364229999999999,
+    "elapsedMs": 119892,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1469,
+  "wordBudget": 900
+}

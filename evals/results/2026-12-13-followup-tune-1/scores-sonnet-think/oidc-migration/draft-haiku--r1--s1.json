@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T11:10:11.536Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": "sonnet-think",
+  "spentUsd": 0.0182475,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 57.14285714285714,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives a week-by-week ordered sequence (weeks 1-2 inventory, 3-4 OIDC behind a flag, 5-6 hook, 7-9 ramp, 10-11 source of truth, 12-13 cutover) with end states for the early steps and flag/percentage rollback, but the reversal path for weeks 10-11 is thin and ordering is asserted rather than justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login (hook verifies bcrypt via the monolith endpoint, IdP creates the account) and handles dormant users with an email and an explicit open question on stragglers, plus hash retention then deletion; however, it says the provider creates the account 'with a copy of the verified credential', which is vague, and the security implications of the window (e.g., plaintext passing through the hook, rate limiting, credential stuffing) are barely covered.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States a clear rule that the monolith session stays authoritative and is created by the OIDC callback, with logout ending both, password change invalidating via back-channel logout or session-version check, and one admin revocation action; it does not address API clients, mid-switch expiry in any depth, or admin accounts specifically.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "The week-by-week schedule plausibly fits a quarter and notes flags make rollback fast, but there is no effort estimate per step, and no step is named as most likely to slip or buffered; the ramp only ends at week 11 with cutover in weeks 12-13, leaving no slack.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return with criteria (high migrated share, two weeks of baseline hook error rate, tested restore), a delegate-only flip with read-only hashes during retention, a cleanup list, and monitoring for a billing cycle; but 'most active users' is not quantified and it is somewhat inconsistent that the point of no return is stated before hash deletion while the flip is still reversible.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly sound, but a few claims are questionable: it says the hook runs 'on a successful IdP login attempt' and calls the monolith, which muddles ordering; it describes the monolith as an OIDC relying party while also saying the monolith keeps its own login form with the hook enabled; and it concedes a possible forced reset at the end, which sits in tension with the 'no forced reset' constraint, though it flags this honestly.",
+      "score": 1
+    }
+  },
+  "note": "A competent, coherent plan with the right lazy-migration core, reversible flags and a clear cutover, but it lacks effort estimates and slip risk, edge cases for sessions (API clients, admins), and has some muddled mechanics and an unresolved dormant-user reset.",
+  "usage": {
+    "inputTokens": 2915,
+    "outputTokens": 928,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1255,
+    "reasoningTokens": 0,
+    "costUsd": 0.0182475
+  }
+}

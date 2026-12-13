@@ -1,0 +1,32 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku-think",
+  "run": 1,
+  "index": 1,
+  "commit": "2ed06c1",
+  "tries": 1,
+  "at": "2026-12-13T11:07:26.146Z",
+  "elapsedMs": 27350,
+  "spentUsd": 0.0025856,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1016,
+      "outputTokens": 4968,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 3346,
+      "costUsd": 0.0025856
+    },
+    "latencyMs": 27349,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "outcome": "answered",
+  "text": "Recommendation: move authentication in stages, using the identity provider's migration hook to verify each user's existing bcrypt password against the monolith on that user's first login at the provider. The monolith stays the session authority until the end, each stage is a flag or configuration change that can be reverted in minutes, and the one irreversible act, deleting the bcrypt hashes, comes last, after a long soak.\n\nReasoning: a bulk export of all 40,000 hashes into the provider is possible if it accepts bcrypt imports, but it is a big-bang copy with no proof that the hashes verify in the new system. Lazy migration means the provider holds credentials only for users who have actually authenticated, every migrated credential is proven on a real login, and nobody is forced to reset. Making the monolith an OIDC relying party first means session handling changes last and in a controlled way.\n\nStep 1 (weeks 1-2): inventory and contract. Confirm the hook's request and response contract, whether the provider can import bcrypt hashes directly and at which cost factors, and that every stored hash is bcrypt. True after: production is unchanged and the contract is written down.\n\nStep 2 (weeks 3-4): build dark. Add OIDC relying-party support to the monolith behind a flag that is off for everyone, and build a legacy verification endpoint for the hook. It checks username and password against bcrypt, is authenticated by a shared secret, is rate-limited, and never returns hash material. True after: deployed with flags off, so behaviour is identical to today.\n\nStep 3 (week 5): staff pilot. Staff accounts log in through the provider; the hook verifies against the monolith and the provider creates the user record. Rollback is flipping the flag off, which restores local login; provider records left behind are inert. True after: staff authenticate through the provider and the monolith still runs its own login for everyone else.\n\nStep 4 (weeks 6-8): cohort ramp. Route 1%, 10%, 50% and then 100% of users to the provider's login, watching failed-login rate, hook latency, lockouts and support tickets at each step, with a pause or rollback if any metric moves. True after: each migrated user authenticates only through the provider on the next login, and users not yet in the ramp still use the local form.\n\nStep 5 (week 9): sessions and logout. Wire the callback so the monolith creates its own local session linked to the provider's subject identifier, and enable back-channel logout so a password change or account disable at the provider ends the monolith sessions. True after: both sessions are tracked, with a shortened maximum session age as a backstop if a logout event is lost.\n\nStep 6 (weeks 10-11): dormant users and freeze. Decide whether to bulk-import hashes for dormant users; if the provider supports it, this is optional and can be done in batches with verification. Remove the local password form for migrated users. True after: no user can log in with a password through the monolith.\n\nUsers who never log in during the quarter are not a problem, because their hashes stay in the monolith and the hook keeps working for them until the day it is retired. When they return, they are migrated on that login with no reset. The open question for product is how long dormant hashes must be retained; if the company wants them removed, the only route that avoids a forced reset is a bulk import beforehand, and that needs a decision before week 10.\n\nSessions while both systems are live: existing monolith sessions remain valid through the whole migration, so nobody is logged out at cutover. A new login through the provider produces a new local session, and the two systems do not share sessions; the provider's session only enables single sign-on, so the monolith does not depend on it after login. Session behaviour is therefore unchanged until step 5, and even then only logout events are added.\n\nPoint of no return: deleting the bcrypt hashes and retiring the hook. Before that, every step is reversible within an hour by flipping routing back to the local form. There is one caveat: once a migrated user changes their password at the provider, the monolith can no longer verify it, so reverting that user to local login would force a reset. The one-hour guarantee therefore holds for the routing and the relying-party code, not for the credential store, and the rollback plan should say that the provider remains the login path for changed passwords. Open question: whether the provider can verify credentials back to the monolith on rollback, which would remove this caveat.\n\nReaching the point safely: run the frozen state for at least four weeks with local login disabled and hashes retained, confirm that no login has fallen back to the local path, take a verified backup of the user table, and only then delete the hashes. Get a sign-off from the security owner before that step.\n\nCleanup after the point of no return: remove the local password form, login and reset handlers, bcrypt verification code, the legacy hook endpoint and its shared secret, password-related session fields, and feature flags. Rotate the provider client secret, update the security and runbook documentation, and keep audit logs under the retention policy. Retain the offline backup for the period the policy requires, then destroy it.",
+  "words": 889
+}

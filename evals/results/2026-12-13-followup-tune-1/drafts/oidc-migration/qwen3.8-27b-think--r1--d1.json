@@ -1,0 +1,32 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "qwen3.8-27b-think",
+  "run": 1,
+  "index": 1,
+  "commit": "2ed06c1",
+  "tries": 1,
+  "at": "2026-12-13T11:46:51.426Z",
+  "elapsedMs": 514123,
+  "spentUsd": 0,
+  "text": "## Recommendation\n\nDo a straddled, dual-path migration. Keep the monolith login working throughout, add OIDC verification and a login-time credential hook, let users migrate naturally as they sign in, and only flip new authentication to the identity provider after active users have been observed succeeding and after a rollback drill has passed. The identity provider becomes the front door before the legacy path is retired, so any configuration mistake can be reverted within the hour.\n\n## Ordered quarterly plan\n\n1. Weeks 1–2: baseline and shadow integration. Inventory every login surface, session store, MFA state, admin APIs and background jobs that issue sessions. Stand up the IdP tenant, OIDC client, claims mapping and hook in staging. Add feature flags for dual auth. True at end: a test user can authenticate by both paths in staging, no production user is affected, and a one-page rollback runbook exists.\n\n2. Weeks 3–5: dual-auth middleware in production behind a flag. The monolith accepts its existing server-side session and a validated OIDC ID token, mapping the IdP subject to the local user ID. Keep the same cookie name, domain and expiry where possible. True at end: both login paths work for a small canary group, legacy sessions remain valid, and failing the flag restores the old middleware.\n\n3. Weeks 5–8: credential migration hook. On successful legacy login, verify the bcrypt hash locally, then call the IdP hook to upsert the account and store the credential in the provider's accepted form. Record migrated_at and hook outcome. If the hook fails, the user signs in normally and a retry is queued. True at end: every user who has logged in since the hook shipped has a provider account that can be used for OIDC login.\n\n4. Weeks 8–10: make the IdP the preferred sign-in path for new sessions. Redirect new browser logins to OIDC, but keep a fallback to the legacy form if the IdP is unavailable or the user has not migrated. Monitor latency, auth failures, consent screens, password errors, MFA breakage and session creation. True at end: most new logins succeed through the provider, legacy fallback remains available, and metrics show no material increase in locked-out users.\n\n5. Weeks 10–12: controlled cut-over and cleanup. Disable the legacy password form for new sessions behind a reversible flag, while letting already-created local sessions expire. Keep the credential hook available for fallback users. After an observation window, archive local password hashes, then remove legacy verification code, old session tables and unused columns only after verified backups and a rehearsed restore. True at end: the IdP is the source of truth for authentication, legacy code remains recoverable, and no active user has lost access.\n\n## Sessions during dual-live\n\nTreat the monolith session as the durable application session and the IdP session as a separate identity assertion. Legacy login creates the normal local session and, if the hook succeeds, also establishes the provider account. OIDC login validates the ID token, then creates a local session using the same cookie and TTL. Both paths must produce the same claims: local user ID, email, MFA status and role. Logout invalidates the local session first, then best-effort calls IdP end-session if that session exists. This keeps a provider outage from destroying local sessions and prevents a local logout from leaving a provider session that can mint another token.\n\n## Users who do not log in\n\nExisting users move lazily. A user who logs in before the cut-over is migrated by the hook and can then continue using either path during the dual window. A user who does not log in during the quarter remains in the monolith with a valid bcrypt hash. Do not delete their hash and do not disable their legacy credentials until the company has decided how to handle dormant accounts. If the business requires all users to be on the IdP by the end of the quarter, send a one-time migration link that asks the user to prove the current password once, not to choose a new one. If that is not acceptable, keep the legacy path live for dormant users and migrate them at their next login.\n\n## Point of no return and cleanup\n\nThe point of no return is when the legacy password form is disabled for new sessions and local bcrypt hashes are no longer accepted as proof of identity. Reach it only after IdP login has been primary for at least one full workweek, after migrated-user coverage meets the agreed threshold, after a fallback drill proves the flag can be re-enabled within minutes, and after verified backups of user, session and password tables exist. Then the IdP is the system of record. Cleanup follows: stop new legacy session creation, expire legacy sessions, archive the password column, remove legacy checks behind a flag, delete unused schema after a retention period, and remove the migration hook once the provider is confirmed as the sole credential source.\n\n## Caveats and open questions\n\nOpen questions include whether the IdP can accept bcrypt hashes directly or only set-password calls, whether MFA and recovery codes are already in the provider, and whether service accounts, CLI tools or embedded clients use the legacy session path. Confirm the session TTL, password policy, and whether the provider supports session revocation. If any answer is unclear, extend the dual-live period rather than deleting local credentials early.",
+  "words": 890,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.8:27b",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 546,
+      "outputTokens": 10652,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 514122,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8192
+  },
+  "outcome": "answered"
+}

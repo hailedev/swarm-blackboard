@@ -1,0 +1,32 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "local-fast-think",
+  "run": 1,
+  "index": 1,
+  "commit": "2ed06c1",
+  "tries": 1,
+  "at": "2026-12-13T11:19:24.528Z",
+  "elapsedMs": 76067,
+  "spentUsd": 0,
+  "text": "I recommend implementing a distributed Token Bucket algorithm backed by a fast, in-memory key-value store such as a Redis Cluster, with each region hosting a local read-replica or cached proxy layer that sits directly between the load balancer and the application servers. The core recommendation is to maintain a single authoritative token counter per customer identifier that all three regions reference simultaneously, while offloading the actual decrement operations to lightweight gateway proxies using atomic Lua scripting or in-memory caching. This architecture satisfies the strict five-millisecond latency constraint by ensuring that cross-region network round-trips are avoided for the critical path, and it directly addresses the requirement that the service must never go down when storage degrades by isolating rate-limiting logic from backend dependencies entirely.\n\nThe reasoning behind this design centers on how the Token Bucket algorithm intrinsically aligns with bursty scheduling workloads while gracefully handling distributed state synchronization. Unlike fixed-window counters that abruptly reset allowances at arbitrary boundaries and penalize late-minute bursts, or sliding-window logs that demand high memory overhead to track precise per-request timestamps and introduce unpredictable latency spikes, the token bucket permits a client to immediately consume an entire minute’s quota within two seconds of execution. Once depleted, subsequent requests are simply rejected until the refraction rate replenishes the bucket, perfectly matching the burst-then-quiet pattern described in the prompt. State sharing across the three regions operates through a single logical key that each regional proxy queries asynchronously; to preserve the sub-five-millisecond target, proxies maintain local mirrors of recent token counts and update the central store only when cache misses occur or scheduled reconciliation cycles trigger. This replication model inherently introduces quantifiable inaccuracy because concurrent bursts landing across different geographic endpoints will cause local caches to diverge from the authoritative counter, potentially allowing up to twenty-five percent over-quota consumption during peak contention as each region independently dispenses tokens before synchronization catches up.\n\nWhen the shared state store becomes slow or entirely unreachable, the architecture must fail open to guarantee uptime and honor the constraint that the limiter never crashes the API. Regional proxies are configured with a strict timeout threshold of approximately two milliseconds for storage communication; if the backend fails to respond within this window, the proxy automatically bypasses rate limiting and forwards all incoming traffic directly to the application layer without validation. From the client’s perspective, requests processed during an outage experience standard response codes, headers, and payloads without any indication that throttling was skipped, effectively granting unlimited access until the store recovers. While this protects legitimate bursty clients from artificial throttling during infrastructure degradation, it exposes the backend to potential abuse or cascade failures if malicious actors exploit the blind spot, highlighting a fundamental tradeoff between strict enforcement guarantees and resilience under partial failure conditions.\n\nClients learn their exact boundaries through standard HTTP headers injected by the rate limiter, specifically X-RateLimit-Limit to denote the plan allowance, X-RateLimit-Remaining for current window status, and Retry-After when a forty-two-thousand response triggers. Legitimate bursty clients should implement exponential backoff with jitter upon receiving these headers, pausing retries long enough for the token bucket to refill sufficiently before resuming their scheduled jobs. Despite the design’s strengths, explicit shortcomings remain that must be acknowledged and quantified: the asynchronous replication model can over-allocate up to thirty percent of a customer’s quota during sustained cross-region bursts, meaning strict contractual enforcement is compromised for latency; additionally, the fail-open mechanism completely disables throttling during store outages, risking downstream overload proportional to raw traffic volume rather than plan limits. Open questions persist regarding how to detect and soft-block abusive clients without violating the five-millisecond constraint, whether to implement per-client IP fallbacks when authentication headers are malformed or missing, and how to handle DNS cache drift or sticky-session concentration that might artificially route a bursty job to a single region, breaking the assumed distribution model and triggering premature bucket depletion.",
+  "words": 641,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 571,
+      "outputTokens": 5230,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 76066,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8192
+  },
+  "outcome": "answered"
+}

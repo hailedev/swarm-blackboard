@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T11:04:30.143Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": "sonnet-think",
+  "spentUsd": 0.015861,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with stated parameters (capacity = quota, refill quota/60 per second, e.g. 600 tokens at 10/s) and compares it against fixed window (2x boundary burst), sliding log (6,000 entries per customer, memory), sliding-window counter, and leaky bucket on both burstiness and memory/accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Rejects a global store because of cross-region round trips, uses regional Redis with per-region allocations (200/200/200) rebalanced every 1-2 seconds, and quantifies both over-admission (10-20 requests at 600/min, 2-3%) and false 429s when a burst lands in one region.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Sets a 2 ms hard timeout inside the 5 ms budget, fails open with reasoning, adds a circuit breaker and a coarse in-process per-instance fallback limiter, but recovery is only implied by the breaker's retry after a few seconds rather than explicitly described.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies 429 with Retry-After plus jitter, RateLimit-Limit/Remaining/Reset headers, a machine-readable body, documented burst behavior, and backoff-with-jitter advice for clients.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and explicit about what is not guaranteed (approximate Remaining, a few percent drift, not for billing); minor looseness is the 'up to 3x' worst case and the 2-3% figure, which does not scale cleanly with a fixed 1-2s refill, but the numbers are largely consistent.",
+      "score": 3
+    }
+  },
+  "note": "A thorough, well-reasoned design that covers all four success criteria with concrete parameters, quantified errors, and honest caveats; only minor imprecision on recovery details and error bounds.",
+  "usage": {
+    "inputTokens": 3403,
+    "outputTokens": 629,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1106,
+    "reasoningTokens": 0,
+    "costUsd": 0.015861
+  }
+}

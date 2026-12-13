@@ -1,0 +1,32 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku-think",
+  "run": 1,
+  "index": 1,
+  "commit": "2ed06c1",
+  "tries": 1,
+  "at": "2026-12-13T11:05:28.026Z",
+  "elapsedMs": 29148,
+  "spentUsd": 0.002778,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1055,
+      "outputTokens": 5345,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 3594,
+      "costUsd": 0.002778
+    },
+    "latencyMs": 29136,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "outcome": "answered",
+  "text": "Recommendation: enforce a token bucket per customer key, with capacity equal to the plan's per-minute allowance (600 for a paying tier, 60 for free) and refill at the limit divided by 60 tokens per second. Each region admits requests from local memory against leased tokens, and the request path never waits on a cross-region call. This keeps the added latency well under 5 ms and lets the API keep serving when the limiter's storage fails. The design accepts some under-admission and a bounded overshoot during storage outages, both quantified below.\n\nWhy a token bucket: a scheduled job with a 600-per-minute allowance that sends its whole minute in two seconds finds a full bucket, so all 600 requests are admitted, and then the bucket refills at 10 tokens per second for the next minute. A fixed window also admits the burst, but it allows up to twice the limit across a window boundary and resets abruptly. A sliding log is exact but stores a timestamp per request, which is costly at 6,000 requests per minute in every region. A sliding counter approximates this with less storage but still needs shared counting per window. A leaky bucket smooths output to a constant rate, so a legitimate burst would be queued or rejected, which is the wrong behaviour for this client profile and would add latency. The generic cell rate algorithm is mathematically equivalent to a token bucket and needs only one stored timestamp per key, so it is a reasonable implementation choice.\n\nWhere state lives: each region keeps in-process bucket state for active customers. A single global counter is ruled out because cross-region round trips of 60 to 150 ms exceed the 5 ms budget. Instead the global budget is divided into leases. A lease is a block of tokens moved from a customer's global pool to a region, for example up to 10 percent of the minute's allowance, and it expires after about one second if unused. Regions request leases asynchronously, from a small regional store or a consensus store used only at lease time, so the store is touched roughly once per second per region per active customer rather than once per request.\n\nWhat this implies for accuracy: because leased tokens leave the global pool when granted, total admissions cannot exceed the plan limit by more than clock-skew error, so the design does not systematically over-admit. The error is under-admission. Tokens leased to an idle region sit unused until the lease expires, so a burst that lands in one region can be throttled early while other regions hold unspent tokens. The stranded amount is bounded by lease size, roughly 50 requests or under 10 percent of a paying minute, and it returns within about one second. For the free tier, where a lease of the same proportion is only a handful of requests, the relative error is larger, so free-tier leases should be sized more finely. These numbers are estimates to be validated with load tests, not measured results.\n\nWhen storage is slow or down: the request path uses a strict timeout of about 2 ms on any store call and a circuit breaker per region. Admission decisions continue against the local balance and any unexpired lease. When leases can no longer be renewed, the region enters degraded mode and grants itself a fair share of the limit, for example one third per region, for a bounded period. After that it fails open, admitting traffic except for crude per-address abuse protection. The worst-case overshoot during an outage is roughly the fair share times the number of regions times the outage duration. For a paying customer at 600 per minute, a full minute of outage could admit up to about 600 additional requests, meaning the customer could effectively double its quota. The team has judged that preferable to returning errors from the API.\n\nWhat the client sees: during a storage outage, clients receive normal responses and no errors caused by the limiter. Their remaining-quota headers reflect the local estimate, which may be imprecise. A 429 is returned only when a region makes an enforced local decision. The limiter should never return 503 for its own failures, because that would turn a storage outage into an API outage.\n\nHow clients learn their limits: every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, following the IETF rate-limit header draft, so clients can see their allowance before they hit it. These values are advisory: Remaining can be lower than the true global figure while tokens are stranded in another region. A rejected request receives HTTP 429 with a Retry-After header in whole seconds. For a paying client the next token arrives within 0.1 seconds, so the header will round to 1 second, which is a safe minimum. Clients should honour Retry-After, add random jitter, use capped exponential backoff, and limit total retries. A client that has drained its bucket needs up to a minute to regain its full allowance, so burst-oriented jobs should expect to wait between bursts rather than retry in a tight loop.\n\nOpen questions and caveats: the customer key must be defined, either per API key or per account, and per-address limits for unauthenticated traffic need separate handling. Lease size and lease lifetime are tuning parameters that trade stranded capacity against store load and must be set by measurement. Clock skew between regions affects refill arithmetic and should be bounded with monotonic local clocks. The fail-open period and fair-share percentage are policy decisions that need sign-off from the product and security owners. Finally, the team should measure in production the rate of 429s caused by stranded tokens and the actual overshoot during any storage incident, since these figures determine whether the design's error bounds are acceptable.",
+  "words": 954
+}

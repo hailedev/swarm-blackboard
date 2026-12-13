@@ -1,0 +1,32 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "local-fast-think",
+  "run": 1,
+  "index": 1,
+  "commit": "2ed06c1",
+  "tries": 1,
+  "at": "2026-12-13T11:21:00.480Z",
+  "elapsedMs": 95951,
+  "spentUsd": 0,
+  "text": "Recommendation: Execute a phased, feature-flagged dual-authentication rollout using lazy credential migration via your provider’s login hook. This strategy eliminates downtime, bypasses forced password resets, and keeps every architectural change strictly reversible within an hour through traffic shifting, database mirroring, and immediate rollback scripts. The quarter should be divided into four tightly scoped phases: infrastructure preparation, dual-auth mirroring, controlled traffic migration, and monitored decommissioning. This approach aligns with the constraint of three part-time engineers by focusing effort on authentication routing logic, hook integration, and observability rather than large-scale data transformations or client SDK rewrites.\n\nReasoning: During the first phase, engineers instrument the monolith to recognize a routing flag controlling the authentication backend while developing the provider login hook. This hook accepts existing bcrypt hashes, maps them to OIDC-compliant fields, and securely stores migrated credentials under linked provider accounts. At the end of this stage, both systems coexist with logging enabled and rollback scripts stress-tested against staging replicas. The second phase activates dual-authentication behind a feature flag that routes initial traffic toward the monolith while silently triggering hook migrations for every successful login. This creates a mirrored store where verified passwords flow to the provider without interrupting logins. By this milestone, dashboards confirm zero failed hook calls and show all successful logins generated provider records. How existing users move is explicitly managed through lazy migration: credentials transfer only upon valid login events, meaning inactive users remain authenticated via original bcrypt hashes throughout the quarter and only migrate when they naturally return to the application. Session behavior during this transition requires a unified validator that checks request context; if an OIDC access token exists, it validates against the provider’s JWKS endpoint and maps the subject to the local user, otherwise falling back to bcrypt validation. Existing server-side sessions remain valid until expiration, but you can enforce clean boundaries by atomically incrementing a password version counter upon successful migration, causing legacy cookies to fail on next request without forcing a reset.\n\nThe third phase introduces a percentage-based traffic shift over three weeks, incrementing OIDC routing from ten percent to one hundred while monitoring error rates and latency. At each milestone, the system remains fully functional on either backend, allowing instant flag reversal if metrics degrade. After this phase completes, all authentication flows through OIDC, legacy storage remains readable but unused, and session validation accepts both monolith-signed tokens and OIDC claims. The point of no return occurs when you rotate the flag to route one hundred percent of requests through OIDC and disable the legacy password verification path. This step is reached safely only after three consecutive weeks of stable traffic, zero hook failures for active users, and documented fallback procedures. Reversibility is guaranteed by a hotfix script that instantly re-enables local bcrypt validation, reverts the flag, and restores legacy session cookies from a read-only replica, ensuring full operational recovery within an hour. No data migration is undone because the monolith database retains all password hashes and never deletes them during transition. Post-cutover cleanup involves removing legacy session validation code, archiving bcrypt-specific middleware, and deleting temporary routing logic from the feature flag configuration, leaving the hosted provider as the single source of truth.\n\nCaveats and Open Questions: This plan assumes your OIDC provider supports direct password import via webhook without strict rate limits or synchronous hashing penalties that would degrade login latency. You must verify whether the provider enforces password complexity rules upon import that might reject legacy hashes, which could cause silent failures for a subset of users. Server-side session expiration policies should be reviewed to prevent mass lockouts if legacy cookies outlive their expected lifecycle during the transition window. Open questions include determining exact rate limit thresholds for the login hook, establishing automated alerting for hook migration failures, and deciding whether multi-factor authentication will be enforced immediately post-migration or deferred, as sudden MFA enforcement could require careful user communication planning for the forty-thousand-user base.",
+  "words": 651,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 546,
+      "outputTokens": 7297,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 95949,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8192
+  },
+  "outcome": "answered"
+}

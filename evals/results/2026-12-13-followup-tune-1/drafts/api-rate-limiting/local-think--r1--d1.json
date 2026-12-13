@@ -1,0 +1,32 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "local-think",
+  "run": 1,
+  "index": 1,
+  "commit": "2ed06c1",
+  "tries": 1,
+  "at": "2026-12-13T11:13:56.136Z",
+  "elapsedMs": 117583,
+  "spentUsd": 0,
+  "text": "Implement a distributed token bucket algorithm backed by local in-memory state per region, with asynchronous background replication to a central Redis Cluster for cross-region quota reconciliation. Each HTTP request evaluates the bucket locally, consuming one token per request and refilling it continuously at the plan-defined rate. This architecture meets the five-millisecond latency budget because every request performs only integer arithmetic and memory access without waiting for network round trips or distributed consensus. The global hostname routes traffic via weighted DNS or a low-latency proxy, but rate limiting itself is evaluated entirely within the edge region before any upstream call occurs.\n\nThe token bucket is strictly superior to fixed-window counters or sliding-window logs for bursty workloads because it explicitly models the physical constraint of sending an entire minute’s allowance in two seconds then going quiet. Fixed windows waste unused quota at period boundaries and allow dangerous double-spending near cutovers, while sliding-window logs require storing every request timestamp, which bloats memory and slows reads across three regions. The token bucket natively permits instantaneous consumption of the full capacity followed by smooth regeneration, matching scheduled-job patterns exactly. It also avoids boundary-edge overshoot entirely, since refilling occurs continuously rather than in discrete jumps, and its mathematical model maps directly to standard rate-control equations used in networking hardware.\n\nState lives primarily in-region as a lightweight hash map keyed by customer identifier, with each entry tracking the current token count and last-refill timestamp calculated against monotonic system clocks. Cross-region quota sharing happens via an async reconciliation pipeline that batches local state changes and pushes deltas to Redis every one hundred milliseconds or immediately when the bucket empties. Because propagation is asynchronous rather than synchronous, the three regions never block on a remote lock; they simply proceed with their cached view until the central store confirms or overrides the count. This implies a bounded inaccuracy where two concurrent requests from the same client hitting different regions may both consume tokens that, under strict global atomicity, should have triggered rejection during the replication window.\n\nWhen the Redis layer becomes slow or unreachable, the limiter degrades to a fully local fail-open mode. Requests continue processing with zero additional latency beyond the in-memory check, guaranteeing the API never hangs or returns five-hundred errors due to rate-limiter infrastructure failures. Clients experience no visible difference during degradation except that temporary quota overages accumulate silently without immediate feedback. The system reconciles discrepancies once connectivity restores by treating subsequent sync batches as authoritative, adjusting client buckets downward if necessary and optionally emitting audit logs for billing enforcement. This behavior satisfies the constraint that the API must never take itself down when storage degrades.\n\nClients learn their limits through standard HTTP rate-limiting headers appended to every successful response: X-RateLimit-Limit declares the plan capacity, X-RateLimit-Remaining reflects local bucket state, and X-RateLimit-Reset provides a Unix timestamp indicating when tokens refill. Upon hitting zero remaining tokens, the API returns 429 Too Many Requests with a Retry-After header suggesting seconds to wait before resuming. Clients should implement strict backoff logic that respects Retry-After, applies exponential growth with randomized jitter to prevent thundering herds, and immediately retries on 200 OK without resetting their internal counters. The header values remain consistent within a single region but may temporarily diverge across regions until synchronization completes.\n\nThe design’s primary weakness is eventual consistency, which allows a bursty client to exceed their global limit by up to roughly fifty percent before cross-region reconciliation catches the overage. With a one-hundred-millisecond sync cadence and three regions, concurrent bursts can double-consume tokens for that window, effectively granting short-lived headroom equal to limit multiplied by propagation delay divided by sixty seconds. Clock skew between nodes also introduces minor drift, typically causing under-counting by less than two percent over a full minute. Additionally, the async pipeline does not guarantee order preservation during partition recovery, which may temporarily inflate token counts until a full state snapshot replaces stale deltas. These inaccuracies are acceptable for user-experience tolerances but would require synchronous locking if hard billing compliance were mandatory.\n\nSeveral operational uncertainties remain unaddressed by this baseline design. First, the optimal sync interval trades off inaccuracy against Redis write amplification; a fixed one-hundred-millisecond batch may become a hotspot during traffic spikes and should be adaptive based on active client count. Second, client-side backoff policies are left unspecified, meaning production deployments could still generate retry storms if applications ignore jitter or exponential curves. Third, the system assumes customer IDs are stable and verifiable on every request, but key rotation or authentication failures could leak quota across identities until reconciliation occurs. Finally, monitoring must track cross-region delta latency to trigger alerting before overages breach contractual thresholds, and the team must decide whether to bill customers for transiently exceeded limits or absorb them as operational overhead.",
+  "words": 791,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-a3b-q8_0",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 571,
+      "outputTokens": 5638,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 117582,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8192
+  },
+  "outcome": "answered"
+}
