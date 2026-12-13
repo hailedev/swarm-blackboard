@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:10:05.365Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013833,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket and argues it beats sliding window logs and fixed windows for bursts (accumulate to plan limit, drain linearly) and dismisses logs on memory; however refill rate is never stated and bucket size is only implicit (600/6,000/60), so parameters are thin.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes per-node in-memory buckets with async debits to a central Redis keyed by customer, and quantifies over-admission (60 in A plus 60 in B = 120, ~50% over); but it ignores cross-region Redis latency, and the 'region A and B each 60' example understates the per-node multiplication problem.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail open with reasoning and a 5ms timeout on async debit, and has a local in-memory fallback with conservative restart allowance; but recovery/reconciliation with Redis is vague, and the per-node fallback implies limits multiply by node count, which is not quantified.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives X-RateLimit-Limit, Remaining, Retry-After on a 429, plus advice for clients to use backoff with jitter and self-track; omits a reset header and gives no real burst-specific guidance, and Retry-After 'until minute window resets' conflicts with token bucket semantics.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: local counter 'source of truth' yet Redis 'ensures all nodes contribute to the same total' with debit-only flow and no pull-back of global state; 'asynchronous replication under 100ms' ignores cross-region RTT; the 50% overage figure is wrong when a client hits three regions or many nodes; the closing 'over-limiting of up to 50-100%' mislabels over-admission; the clock skew discussion is largely irrelevant to a local monotonic bucket.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable local-first token bucket design that names its inaccuracy and failure mode, but the cross-region sharing mechanism is underspecified and the error bounds and several technical claims are loose or inconsistent.",
+  "usage": {
+    "inputTokens": 3271,
+    "outputTokens": 707,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013833
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:09:58.641Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013289,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.888888888888886,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and argues it against sliding window logs/counters and fixed windows for bursts, but never states bucket size or refill rate and the memory/accuracy comparison is thin and partly muddled (calls sliding window log 'artificial smoothing').",
+      "score": 2
+    },
+    "state": {
+      "reason": "Gives a regional design (per-node in-memory buckets with async publish to Redis Cluster) and names the N-times over-admission across regions, but the sync interval is only 'every few seconds', the bound is vague ('bounded by replication lag'), and per-node vs per-region buckets are conflated.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with reasoning (local decisions need no network I/O so latency stays under 5ms) and an in-memory local fallback, but gives no explicit store timeout, and recovery after the store returns is not described.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies X-RateLimit-Limit/Remaining/Reset, 429 with Retry-After derived from refill rate, and backoff with jitter; burst-client advice is mostly generic and the claim that Retry-After 'typically aligns with the minute-long window' is loose, though it does mention reflecting regenerated tokens.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Contains inconsistencies: it says the bucket is 'capped by synced global count' yet also 'local-only' and calls the cap a 'soft hard-limit'; claims the 'sum of quotas' bound is N times quota, yet also says clients get 429 locally while retrying other nodes, and says malicious clients 'exhaust the global quota more quickly', which is muddled; restart-resets-bucket is acknowledged but the mitigation is vague.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable, readable design that hits every required topic (token bucket, async multi-region sync, fail-open with local buckets, standard headers) and honestly names the N-times over-admission, but it lacks concrete parameters, timeouts and a recovery procedure, and parts of the state/consistency story contradict each other.",
+  "usage": {
+    "inputTokens": 3054,
+    "outputTokens": 696,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013289
+  }
+}

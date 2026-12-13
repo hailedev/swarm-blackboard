@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:12:56.105Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.019979,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "targets": {
+      "reason": "Gives numeric targets (flaky-failure rate 8% to at most 2%, p90 pipeline about 25 min, re-runs without investigation under 10%) and a week-one baseline method (60-90 days of CI history, p90 duration, per-stage time, per-test failure counts), but never says plainly what two engineer-weeks can and cannot reach, and the 25-minute target is not justified against the budget.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "Describes ranking tests by flake count, looping the top ~40 for 50-100 runs under isolated and parallel load, and tagging each with a cause category (shared state, timing, async races, external dependencies, resource contention); data collection is partly automated via CI history export or a job-API script, but there is no continuous automatic retry-and-record mechanism.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Orders five interventions (quarantine, shared-state isolation, replace sleeps, stub externals, rebalance sharding) with per-item cost (0.1, 0.4, 0.3, 0.2, 0.1 weeks) and says to track flake reduction per cost; it does not explicitly rank by payoff per effort beyond 'biggest trust gain' and lists no deliberately omitted work.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "Names several specific levers (fast unit gate then parallel integration and browser stages, duration-based browser sharding, lockfile-keyed dependency caching, affected-test selection with full runs on main and nightly), but gives only a single 25-minute target with no per-lever expected savings, and the risk of each lever (e.g. test selection missing regressions) is mostly not discussed. The retry-scoping the problem hints at (re-running only the failed job instead of the whole pipeline) is not addressed.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "Provides a concrete mechanism: quarantine within one day, fix or remove within one week, dashboard alert above 2% on a rolling two-week window, a 20-run check for new tests, a rotating owner who triages flakes, and 10% sprint capacity. Enforcement is via a rotating owner and review checklist, but consequences of a breach are thin.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Claims about flakiness causes, sharding, caching, quarantine and selective test runs are sound, and the effort split (0.5+1.0+0.25+0.25 = 2.0 weeks) matches the budget; it also flags caveats such as real product races and the risk of quarantining a test that covers a regression. However, the intervention costs (0.1+0.4+0.3+0.2+0.1 = 1.1 weeks) fit the stated 1.0-week fix allocation only loosely, and the sums are never reconciled.",
+      "score": 2
+    }
+  },
+  "note": "A competent, well-organised plan that satisfies most criteria at the middle level, with sound technical content and consistent budget, but it lacks an explicit statement of what two engineer-weeks cannot achieve, per-lever CI savings and risks, automated flake data collection, and deliberate omissions.",
+  "usage": {
+    "inputTokens": 3282,
+    "outputTokens": 1028,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1254,
+    "reasoningTokens": 0,
+    "costUsd": 0.019979
+  }
+}

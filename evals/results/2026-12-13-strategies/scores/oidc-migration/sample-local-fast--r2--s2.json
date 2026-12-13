@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:12:03.870Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014716799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "sequencing": {
+      "reason": "It gives four phases with week ranges and a short reversal note for each (disable the async task, disable the hook logic, halt the batch job, re-enable the local check), but the state after each phase is vague and the order is muddled, e.g. Phase 2 repeats Phase 1's migrate-on-login and Phase 3 is the same lazy migration again.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It says there is no forced reset and that users migrate at login using the plaintext password, which is the right lazy-migration idea, but it also suggests the IdP might accept bcrypt hashes directly, claims dormant users migrate on first login post-cutover while local fallback is being removed, and never says what happens to users who never log in or how the old hashes are retired.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "It states that existing local cookies stay valid until TTL and new logins get OIDC tokens, which is a rough rule, but logout, token validation, API clients, admin accounts and session expiry mid-switch are not covered, and the claim of 'valid sessions even if the IdP is unreachable' is hand-waved.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "It uses a 15-week timeline within the quarter and mentions the one-hour rollback, but gives no effort estimates per step, does not address three part-time engineers, and does not name the step most likely to slip or any buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return as disabling bcrypt verification after two weeks of stability, plus a cleanup of archiving password tables and removing legacy code; the criterion is weak, post-cutover monitoring is brief and vague, and the claim that rollback is possible after removing the fallback logic contradicts calling it a point of no return.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are wrong or confused: it describes 'dual-read' as pushing a plaintext password or re-hash asynchronously, 'validates against the IdP' in parallel without a coherent design, a batch job scanning inactive users that cannot migrate them, archiving password hashes to cold storage as cleanup (retaining hashes is a security liability), and says no rollback is needed since the flag toggles instantly while also calling it irreversible.",
+      "score": 1
+    }
+  },
+  "note": "The answer captures the lazy-migration-at-login idea and a phased shape, but it is repetitive, internally inconsistent about the dormant-user and rollback story, thin on sessions and effort estimates, and contains questionable technical claims.",
+  "usage": {
+    "inputTokens": 3073,
+    "outputTokens": 832,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014716799999999999
+  }
+}

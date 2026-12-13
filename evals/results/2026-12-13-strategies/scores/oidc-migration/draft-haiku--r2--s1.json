@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:52:24.510Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0135488,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 71.42857142857143,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven ordered, dated steps each state what is true afterward and most give a rollback (delete client, disable hook, flip flag), but Steps 4-6 have thin or implicit reversal and the order is only lightly justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes a login-time hook verifying against the bcrypt hash with the provider then storing its own hash, and a dormant-user case where the hook remains the verifier; however the dormant bulk-create step is muddled, and hash retirement is only 'dropped or archived' with little discussion of the security implications of keeping hashes through the window.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States the monolith session stays authoritative while a provider SSO session exists in parallel, with two-way logout propagation and introspection, which is a clear rule; but expiry mid-switch, admin accounts are not addressed and mobile/API clients are only flagged as uncovered in caveats.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Gives week ranges per step and says Steps 1-4 likely fit with 5-7 possibly spilling, but there is no per-step engineer-effort estimate and the slip risk is attributed vaguely to the dormant policy without buffer; the plan also needs a two-week dark period and four-week criteria that strain a 12-week quarter.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Defines the point of no return explicitly with three criteria (100% logged in over four weeks, dormant handled, two weeks dark), a verified backup, a cleanup list, and two weeks of post-cleanup monitoring.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Core mechanics are sound (hook with bcrypt, provider stores own hash, logout and introspection), and it honestly flags unverified assumptions; but the dormant-user bulk pass with a placeholder is confused, 'drop the hash table' conflicts with the stated backup, and the timeline of criteria exceeds the quarter.",
+      "score": 2
+    }
+  },
+  "note": "A solid, realistic plan with a well-defined cutover and honest caveats, but dormant-user handling is muddled and effort estimates, edge cases and slip buffering are thin.",
+  "usage": {
+    "inputTokens": 3004,
+    "outputTokens": 729,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0135488
+  }
+}

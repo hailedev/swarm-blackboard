@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:18:13.366Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014419,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 69.6969696969697,
+  "scores": {
+    "schedule": {
+      "reason": "Gives 30 days for application logs, six months for infrastructure logs, one year for audit logs and 90 days for backups, each tied to a purpose (contract alignment, forensics, security requirement, disaster recovery), but minimisation within each class is thin (no scrubbing of free text, no IP truncation, no pseudonymised user IDs) and the application-log reasoning is somewhat circular.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "Proposes hard delete within 24 hours plus per-tenant key destruction for backups and admits it is 'functional erasure' rather than physical deletion, but never reconciles the contract wording with practice (no suggestion to amend the clause), and the claim that every backup chunk is encrypted per tenant is shaky for a shared-database backup, which it only caveats late.",
+      "score": 2
+    },
+    "enforcement": {
+      "reason": "Names ILM index policies for logs, a snapshot rotation scheduler, KMS-triggered key destruction from billing events, KMS immutable destruction logs, rotation reports, backup manifests in a read-only account and a monthly verification script, which is concrete and includes evidence, though the infrastructure-log 'six months' mechanism and the audit-log store itself have no enforcement named.",
+      "score": 3
+    },
+    "gdpr": {
+      "reason": "Correctly cites storage limitation, integrity and confidentiality, accountability and Art. 6(1)(f) with a balancing test, and flags crypto-shredding as a technical measure not physical deletion, but never discusses controller/processor roles (central for B2B SaaS), data subject requests, or that it is not legal advice, and the Art. 6(1)(c) remark is loosely worded.",
+      "score": 2
+    },
+    "fit": {
+      "reason": "Relies mostly on managed tooling (ILM, KMS, schedulers) and a monthly script, which is plausible for six engineers, but it assumes per-tenant backup encryption that may require a backup-strategy upgrade, names no owner for any mechanism, and offers no minimal first version.",
+      "score": 1
+    }
+  },
+  "note": "A technically coherent policy with concrete enforcement and a candid crypto-shredding caveat, but it omits controller/processor roles, owners and a phased minimal version, and hinges on per-tenant backup encryption that may not exist in the current stack.",
+  "usage": {
+    "inputTokens": 3253,
+    "outputTokens": 769,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014419
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:59:01.047Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014589,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 57.57575757575758,
+  "scores": {
+    "schedule": {
+      "reason": "It gives 7 days for application logs, 30 days for infrastructure logs, 12 months for audit logs and 90 days for backups, each with a purpose-based reason (troubleshooting, forensics, legal defence, recovery), and it mentions hashing/masking PII on termination, but it does not minimise within each class (e.g. no pseudonymising audit logs, no stripping free text), and the backup period is just 'consistent with current capabilities'.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "It spots the conflict and proposes a workable suppression registry with anonymisation on restore, and it admits it is not claiming full physical erasure, but it misreads the problem by calling 30-day-old backups the issue when the 90-day backups outlive the promise. It also never considers shortening backups or using per-tenant keys, and it does not align the contract wording with the practice.",
+      "score": 2
+    },
+    "enforcement": {
+      "reason": "It names IaC-defined log rotation, native backup retention or a cron job, and WORM bucket lifecycle rules, and proposes metadata logs of expiry events, quarterly drift checks and provider reports as proof, but the proof is vague ('Audit Trail of Audits') and the mechanisms are not specific per store.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "Storage limitation (Art 5(1)(e)) and integrity/confidentiality are used correctly, but the 'restriction of processing' argument cites Art 6(1)(c) and 17(3), which are lawful-basis and erasure-exception provisions, not restriction (that is Art 18). It also never covers controller/processor roles, lawful basis for log processing or data subject requests, and it overstates that suppression satisfies 'the spirit' of the promise. Its note on what it does not claim is useful but misses legal-advice and national-law caveats.",
+      "score": 1
+    },
+    "fit": {
+      "reason": "IaC, native provider settings, a cron job and quarterly checks are plausible for six engineers, but no owners are named for any mechanism, and the suppression registry with a restore-time anonymisation script is somewhat heavy and is not framed as a smallest defensible first version.",
+      "score": 1
+    }
+  },
+  "note": "It is a reasonable, honest-in-places design with sensible per-class periods and a workable suppression idea, but it has a material GDPR citation error, leaves out controller/processor and DSR concepts, does not simply shorten backups, and names no owners or minimal first version.",
+  "usage": {
+    "inputTokens": 3113,
+    "outputTokens": 814,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014589
+  }
+}

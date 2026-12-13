@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:09:42.081Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012697,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 91.66666666666666,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with explicit parameters (capacity 600, refill 10/s; 60 and 1/s for free) and compares against fixed window (seam doubling), sliding-window log (per-request timestamp memory cost) and leaky bucket (delays bursts), covering burstiness, memory and accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region buckets sized to a one-third share with rebalancing every few hundred ms from exchanged counts, explains why cross-region sync per request is ruled out, and quantifies overshoot (~10 requests at 500ms, up to ~double) and under-use (~a third for single-region clients).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Fail-open with a 2-3 ms hard timeout inside the 5 ms budget, circuit breaker, fallback to last-known local bucket, and reasoning about why fail-closed is worse; recovery is only implied by the breaker and billing reconciliation is mentioned, while the fallback to admit-all when local state is missing is a weaker local fallback than a fresh in-memory bucket.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies 429 with Retry-After computed from deficit and refill rate, RateLimit-Limit/Remaining/Reset headers, notes Remaining is advisory, and advises jittered backoff and that burst clients usually wait under a second.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Numbers are consistent (10 tokens/s, 600-token bucket, ~10 requests per 500ms sync interval) and the answer is explicit about guarantees it does not make, including overshoot bounds, outage non-enforcement, clock skew, burst capacity planning and p50-vs-tail latency caveat.",
+      "score": 3
+    }
+  },
+  "note": "A strong, quantified and candid design; its main gap is a thin local-fallback and recovery story during store outages, where it admits unconditionally rather than running a local in-memory bucket.",
+  "usage": {
+    "inputTokens": 2948,
+    "outputTokens": 658,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012697
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:10:57.265Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0140588,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 71.42857142857143,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven ordered steps with weeks and an end state for the early ones (e.g. Step 1 'nothing user-visible has changed', Step 2 'provider can verify any user... no traffic routed'), and rollback is stated for Steps 1-3, but Steps 4-5 lack explicit rollback and the order is only loosely justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration through the login hook verifying the bcrypt hash and the provider then storing its own hash, plus a dormant-user case; Step 5's bulk-creating placeholder users relying on the hook is muddled, and old-hash retirement is only a backup/archive mention with little on the security implications of the window.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Gives a clear rule that the monolith session is authoritative while the provider session is advisory, and covers logout propagation both ways; edge cases are thin, with session expiry mid-switch, API clients and admin accounts only named as uncovered caveats (mobile long-lived tokens).",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Provides a week-by-week schedule and honestly says Steps 1-4 fit while Steps 5-7 may spill into the next quarter, which names the slip risk (the dormant population); there is no per-step effort estimate for three part-time engineers and no explicit buffer.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Defines the point of no return concretely (removing monolith login code and dropping the hash table) with criteria (100% logged in via the provider, dormant handled, two dark weeks), a verified restorable backup, a cleanup list, and two weeks of monitoring after cleanup.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound (lazy migration, logout endpoint, introspection), and it honestly flags the unresolved question of whether the provider stores its own hash; however, the Step 5 placeholder-user idea is shaky, the 'every user logged in within four weeks' criterion conflicts with the dormant handling, and Step 4 leaves the dual-session logic a little loose.",
+      "score": 2
+    }
+  },
+  "note": "A competent, well-structured plan with a strong cutover section and honest caveats, weakened by missing rollback detail in the middle steps, a confused dormant-user mechanism, and thin edge-case and effort treatment.",
+  "usage": {
+    "inputTokens": 3004,
+    "outputTokens": 780,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0140588
+  }
+}

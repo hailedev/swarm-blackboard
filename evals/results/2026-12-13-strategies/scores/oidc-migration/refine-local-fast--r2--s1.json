@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:53:44.088Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0144348,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 40.476190476190474,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives week-ranged phases each with a rollback via feature flag or removing code, but the phases blur together (IdP-first fallback is described in both weeks 3-6 and 7-10), no state is crisply stated after most steps, and the order is not justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login (verify against monolith bcrypt, push to IdP) and acknowledges dormant users cannot be migrated, but proposes sending plaintext passwords through an async background task (a security risk and not how a login-time migration hook works), never retires old hashes ('indefinitely'), and has no plan for the dormant tail.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "States a rule that migrated users get OIDC tokens while others keep legacy cookies and pre-existing sessions stay valid until expiry, but says nothing on logout, token validation in the monolith, API clients, admin accounts, or session expiry mid-switch.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Lays out a 14-16 week timeline with phases, but gives no effort estimates per step, does not name the riskiest step or any buffer, and says little about three part-time engineers beyond avoiding distributed locks.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Names disabling local bcrypt check as the point of no return, but contradicts itself by saying it is instantly revertible, has no quantitative criterion beyond 'all active users have had an opportunity to log in', no post-cutover monitoring period, and cleanup consists only of removing hook code while keeping the hashes indefinitely.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Contains material errors: sending plaintext passwords to a hook asynchronously after login, 'validates against the IdP's stored hash' as if the app does that rather than the IdP authenticating via OIDC, calling it 'dual-read' with verification against both stores, and a self-contradictory point of no return; the claim '40-60% migrated' is unsupported.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable-looking phased outline with feature-flag rollbacks, but it is vague on the OIDC flow, mishandles credential migration and the point of no return, and omits logout, API clients, effort estimates and post-cutover cleanup of the old hashes.",
+  "usage": {
+    "inputTokens": 3277,
+    "outputTokens": 763,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0144348
+  }
+}

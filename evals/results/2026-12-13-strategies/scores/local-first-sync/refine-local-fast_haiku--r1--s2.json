@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:08:51.503Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014581799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 47.22222222222222,
+  "scores": {
+    "storage": {
+      "reason": "It recommends Yjs with IndexedDB on desktop and SQLite on mobile, and rejects Logoot and LevelDB, but the rejection reasons are weak or confused (LevelDB 'lacks transactional support', Logoot is an odd strawman) and barely tie to offline, attachments or a two-person team beyond a hash-indexed assets folder.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "It describes a mechanism (Yjs merge, then flagging blocks with multiple client IDs, side-by-side resolution view), but it never says where this fails (deletes, attachments, weeks offline), and the idea that a CRDT merge yields two 'competing versions' of a block is conceptually muddled.",
+      "score": 1
+    },
+    "migration": {
+      "reason": "It proposes switching the Yjs provider to a cloud endpoint with a queued 'sync gap' and convergence on first connect, which is a concrete path users wouldn't notice, but it omits identity, account linking and document IDs, and names no decisions to make now (data format versioning, stable IDs) to keep the path open.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "There are material errors: Yjs does not use vector clocks and timestamps the way described (it uses client IDs and state vectors), 'Y-SQLite for React Native' is dubious, WebRTC needs a signaling service and doesn't run over Bluetooth or Wi-Fi Direct as implied, and 'no server' contradicts the signaling service and 'HTTP POSTs' for attachments. The user-resolved CRDT 'conflict' UI is also unsound.",
+      "score": 0
+    },
+    "risks": {
+      "reason": "It names the burden of maintaining two sync protocols and migration inconsistency, with concrete early tests (three-device migration simulation, offline conflict generation, slow-network attachment transfer), but it gives no fallback if a signal fires and misses key risks such as CRDT document growth, attachment sync and platform P2P limits.",
+      "score": 2
+    }
+  },
+  "note": "The answer is organized and covers all four success criteria with some concrete tests, but its technical foundation is shaky: it misdescribes Yjs internals, leans on a P2P/WebRTC plan that conflicts with the no-server constraint, and invents a conflict-flagging UI that doesn't fit how CRDT merges work.",
+  "usage": {
+    "inputTokens": 3290,
+    "outputTokens": 778,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014581799999999999
+  }
+}

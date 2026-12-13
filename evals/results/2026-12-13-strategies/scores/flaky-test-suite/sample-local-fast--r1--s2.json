@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:14:00.121Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014300799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 50,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (<1% flake rate in the PR pipeline, <30 min CI) and a baseline method (nightly 4x re-runs plus per-stage time breakdown), and closes by admitting that 100% flake-free is impossible, but the <1% is largely achieved by quarantining and it gives no number for the 8% baseline's expected reduction or what two weeks cannot reach in detail.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It proposes four nightly re-runs on the same commit, logging pass/fail, duration and error type, then categorising causes (race, external dependency, state leakage, brittle selectors), but it omits order dependence and relies on a thin 4-run sample with no automated aggregation described.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It gives a rough order (diagnose, fix top 5, quarantine the rest, fail-fast, parallelise) with hour estimates, but the numbers do not add up (1 week diagnosis plus 1 week fixes plus half a week infra plus ongoing effort is about 2.5+ weeks against a 2-week cap) and it does not state what is deliberately left out.",
+      "score": 1
+    },
+    "ci-time": {
+      "reason": "It names fail-fast and parallelisation with a half-week cost, but gives no expected effect per lever, no risks, ignores caching, test selection and job-scoped retries, and fail-fast does nothing for the green-build duration it targets.",
+      "score": 1
+    },
+    "prevention": {
+      "reason": "The 'No New Flakes' rule has a mechanism (3 local runs before merge, auto-flag, quarantine after 24 hours), but no named owner, no enforcement role and no consequence for breach beyond quarantine, and it lets quarantine become a permanent dumping ground.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: the Pareto 20/80 assertion is unsupported, fail-fast is presented as cutting CI time when it only helps failing runs, the whole-pipeline re-run habit is never addressed, quarantined tests lose all PR coverage while being claimed to preserve it, and the effort arithmetic exceeds the budget.",
+      "score": 1
+    }
+  },
+  "note": "A readable plan with sensible core moves (measure, quarantine, parallelise, gate new tests), but its effort figures exceed the two-week budget and its CI-time levers are thin and partly misapplied.",
+  "usage": {
+    "inputTokens": 3020,
+    "outputTokens": 801,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014300799999999999
+  }
+}

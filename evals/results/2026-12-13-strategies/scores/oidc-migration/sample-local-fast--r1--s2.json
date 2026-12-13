@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:11:55.957Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0155088,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 50,
+  "scores": {
+    "sequencing": {
+      "reason": "Four phases with weeks and a feature-flag rollback for each, ending in OIDC control, but the order is muddled (Phase 3 'validates the IdP hash matches the monolith hash', Phase 4 is both 'point of no return' and 'reversible within an hour') and there is no real justification of the order.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes a login-time dual-write plus a nightly batch job that 'extracts bcrypt hashes from the monolith and pushes them to the IdP' for sleeping users, which sidesteps the lazy-migration model the problem specifies and doesn't say whether the IdP can accept such a bulk import; retirement of old hashes is only 'archive the local user table' with no discussion of security implications of the window.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "Gives a clear rule (monolith sessions honored until expiry, new logins get IdP tokens, no session ID migration) but says nothing about logout across both systems, API clients, admin accounts, or token validation details.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Equal three-week phases and a claim of fitting the quarter, but no per-step effort estimates for three part-time engineers and no step named as likely to slip or buffered; Phase 4 ends at week 12 with no slack.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines PoR with a criterion (95% traffic via IdP, sessions refreshed) and a 24-48 hour monitoring period plus a cleanup list, but the PoR is contradictory (declared irreversible yet reversible by flag), monitoring is only 1-2 days rather than a week, and 95% leaves 5% of users unaccounted for.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky or wrong: an IdP 'ingestion hook that accepts bcrypt hashes' and a nightly push of hashes is not how login-time migration hooks work, 'validate user's password hash in the IdP matches the monolith's hash' is not feasible, reversibility after disabling bcrypt validation is asserted with no data-drift handling (password changes at IdP), and the Phase 1 'IdP-first then silent fallback' flow is confused.",
+      "score": 1
+    }
+  },
+  "note": "A structured, phased plan that covers all asked topics at a surface level, but it misunderstands the lazy-migration hook mechanism, is internally inconsistent about the point of no return, and gives no effort estimates or slip risk.",
+  "usage": {
+    "inputTokens": 3504,
+    "outputTokens": 825,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0155088
+  }
+}

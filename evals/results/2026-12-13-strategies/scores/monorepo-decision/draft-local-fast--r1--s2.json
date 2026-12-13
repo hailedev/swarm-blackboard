@@ -1,0 +1,50 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:22:27.617Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0162708,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 57.14285714285714,
+  "scores": {
+    "recommendation": {
+      "reason": "It clearly recommends staying multi-repo with fixes and ties the decision to the one-sprint limit and deploy autonomy, but it never names the condition under which a monorepo would win ('not feasible now' is only a hint) and the monorepo-centralizes-deploys claim is asserted rather than argued.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "It gives a real mechanism (pre-merge job that builds consumers against the patched library via go mod replace/npm install plus SemVer deprecation), but it does not address the 'days to reach every consumer' half, no automated bump PRs or canary consumers, and claims it 'eliminates' late-breaking incidents while ignoring what still breaks (untested consumers, runtime/integration issues, consumers lagging on old versions).",
+      "score": 2
+    },
+    "migration": {
+      "reason": "It plans a half-sprint of CI script work with a pilot on one volunteer team and one library first, and states deploy ownership is untouched, but it gives no ordering across the 12 repos or which consumer proves the approach, and the schedule ('1-2 days' build, '<0.5 sprint') is thin for what it describes.",
+      "score": 2
+    },
+    "ci-cost": {
+      "reason": "It names dependency caching, parallel runs and limiting to affected consumers and gives a hand-waved '~20% overhead' figure, but the estimate is unsupported, it contradicts itself on affected-only selection versus cloning all consumers, and it does not discuss the tooling investment or its risks.",
+      "score": 1
+    },
+    "honesty": {
+      "reason": "It lists real risks (cultural friction, cache staleness, SemVer discipline) with mitigations, but it does not say which worries the author most and omits the largest weakness: the check only catches breaks detectable by consumer tests, and the bespoke script becomes a maintained, drift-prone artifact.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: that the pre-merge check uses a 'mocked/stubbed consumer workspace' yet also clones real consumer repos, that a monorepo needs 3-4 sprints and necessarily centralizes deploys (monorepos can keep per-service deploy pipelines), that pre-merge checks prevent 'publishing', and that this achieves '90% of the benefit with 10% of the cost' with no basis.",
+      "score": 1
+    }
+  },
+  "note": "A coherent, constraint-respecting multi-repo answer with a workable core mechanism, but it overstates guarantees, strawmans the monorepo option, and gives a weak, internally inconsistent CI-cost treatment.",
+  "usage": {
+    "inputTokens": 3720,
+    "outputTokens": 858,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0162708
+  }
+}

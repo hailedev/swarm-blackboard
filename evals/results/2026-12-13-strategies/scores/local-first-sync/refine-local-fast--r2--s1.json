@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:50:04.417Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0147738,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite plus a filesystem directory for attachments and rejects JSON files (no transactional integrity) and Realm (querying), and ties the attachment choice to 10 MB files, but never connects the choice to the two-developer constraint and the stated reasons are somewhat generic or weak (e.g. Realm rejection).",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Names Automerge, explains that merges converge deterministically, and describes a 'Conflict Detected' banner with diff view and a 'binary conflict' prompt for attachments, but it says text may appear 'interleaved with markers' (not how Automerge works) and says nothing about delete-vs-edit conflicts, weeks-offline divergence, or history growth as failure modes.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path: local DB as source of truth, a sync token initialised null, server-issued account ID, and full CRDT state upload on first sync, with idempotent resumable initial sync; however it does not identify what to decide now (stable note IDs, storing Automerge docs from day one, device identity) and the account/token explanation is muddled.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are questionable: Automerge is called a 'character-level CRDT' with 'vector clocks' conflated, the 'version counter and timestamps to establish causal ordering' contradicts relying on CRDT, a 'sync token/last-synced timestamp' is inconsistent with Automerge's sync protocol, and Automerge's mobile/native support and doc size/history limits are not addressed; the parts roughly fit together but the limits are not stated.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names CRDT complexity for two developers with a week-one two-device proof-of-concept, attachment sync over slow networks with a simulated-network test, and operation-log growth monitored in testing, which gives early signals, but offers no fallback if a signal fires (e.g. dropping to a simpler merge strategy).",
+      "score": 2
+    }
+  },
+  "note": "A coherent, mostly sensible recommendation (SQLite + files, Automerge, passive-relay server) that covers all four success criteria, but it has technical imprecision about Automerge and sync mechanics, omits failure modes like deletes and long offline periods, and lacks fallbacks for its risks.",
+  "usage": {
+    "inputTokens": 3381,
+    "outputTokens": 779,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0147738
+  }
+}

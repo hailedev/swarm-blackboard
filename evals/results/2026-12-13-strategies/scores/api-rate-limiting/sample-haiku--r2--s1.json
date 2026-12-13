@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:51:12.184Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012817,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with stated parameters (capacity = plan allowance, refill = allowance/60, e.g. 600 tokens at 10/s and 60 at 1/s) and contrasts it with fixed-window (seam doubling), sliding-window log (per-request timestamp memory) and leaky bucket (delays bursts, breaks latency budget), covering burstiness, memory and accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region in-memory buckets with a one-third share rebalanced every ~500 ms, explains why a single global counter is ruled out by inter-region latency, and quantifies overshoot (~10 requests, a few percent, up to near double in a simultaneous burst) and under-use (~1/3 for a single-region client).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Gives a 2-3 ms hard timeout plus circuit breaker, falls back to the last-known local bucket and fails open when state is missing, with reasoning for rejecting fail-closed; however the local fallback's recovery or re-sync after the store returns is not described.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit/Remaining/Reset headers, 429 with Retry-After computed from the token deficit, notes Remaining is advisory, and advises jittered backoff and that bursty clients usually wait under a second.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and the answer is explicit about guarantees (overshoot, under-use, fail-open metering loss, clock skew, 5 ms as a median target), though 'authoritative state in a per-region in-memory store' is slightly muddled against 'local view reconciled', and the cross-region sync mechanism's own latency is not detailed.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-reasoned design with quantified inaccuracy and honest limitations; the main gaps are the unspecified recovery path after a store outage and some vagueness in how the regional sync is implemented.",
+  "usage": {
+    "inputTokens": 2948,
+    "outputTokens": 670,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012817
+  }
+}

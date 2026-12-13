@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:54:51.707Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0156928,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "targets": {
+      "reason": "Gives numeric week-six targets (flaky-failure rate <2%, median pipeline <20 min, p90 <25 min, <=5 quarantined tests, near-zero full re-runs) and a baseline method from six weeks of CI history with a defined flaky-event, and the caveats section honestly flags that the 8% may include infra failures and that runner count limits the CI-time target, though it never states plainly what two engineer-weeks cannot reach.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "Ranks tests by a flake score from fail-then-pass history, re-runs the top 30-40 fifty times in isolation and under parallel load, runs random-order with recorded seeds, and tags each with a cause category (order, timing, environment) with traces and screenshots for browser tests; collection is mostly from CI history parsing but is not described as a fully automated ongoing pipeline.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Six interventions are ordered with hour costs (3, 22, 12, 10, 16, 5) that sum with measurement and diagnosis to roughly the 80-hour budget, but they are justified by a Pareto assumption rather than explicit payoff-per-effort comparison and nothing is said to be deliberately left out.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "Names several concrete levers (unit-first fail-fast, timing-based browser sharding, lockfile-keyed caching, prepared DB image) with an expected 45-to-20 minute result and a dependency on runner count, but does not spell out the risks each lever introduces, such as shard imbalance, stale caches or fail-fast hiding later failures.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "Gives a four-part rule: fix or quarantine within one day, owner plus two-week deadline after which the test is deleted or rewritten with the coverage check, no whole-pipeline re-runs with logged job re-runs, 20 consecutive green runs before a new test can block, plus a weekly dashboard review; enforcement is only 'review in the team meeting' and the owner of the quarantine queue is left as an open question.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Claims about flaky causes, quarantine, sharding and caching are sound, the hours add up to the budget, and the deletion constraint is respected, with caveats about infra failures and the Pareto assumption; minor looseness is that 20 consecutive runs and the 20-minute target are asserted rather than justified, and the plan does not say what the 20-run gate does not guarantee.",
+      "score": 2
+    }
+  },
+  "note": "A well-organised, constraint-respecting plan that covers all six areas competently with consistent numbers, but it stops short of top-tier on stating what is out of reach, ranking by payoff, naming lever risks, and assigning enforcement.",
+  "usage": {
+    "inputTokens": 3061,
+    "outputTokens": 932,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0156928
+  }
+}

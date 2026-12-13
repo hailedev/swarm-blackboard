@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:09:36.026Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012921,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "The answer names a token bucket with capacity equal to the per-minute allowance and a refill of allowance/60 (10 tokens/s at 600/min), and compares it against fixed-window (boundary doubling), sliding-window log (per-request timestamp memory) and leaky bucket (rejects the two-second burst).",
+      "score": 3
+    },
+    "state": {
+      "reason": "It gives per-region local buckets holding a third share, async rebalancing from a regional store every 1-2 seconds, rejects a global counter due to 60-150 ms cross-region RTT, and quantifies overshoot (~20 requests at 600/min, ~200 at 6,000/min) plus early rejection under regional skew.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "It specifies a 20 ms store timeout off the hot path, keeping last-known shares when slow, a conservative static fallback after a ~30 s grace period with an admission cap, fail-open on internal errors with alerting, and fail-closed for free tier; the recovery path when the store returns is only implied.",
+      "score": 3
+    },
+    "client": {
+      "reason": "It lists RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, 429 with Retry-After rounded up, jittered exponential backoff bounded by Retry-After, and advice that burst jobs can pace themselves from the headers.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and consistent with the constraints, and it explicitly lists what the design does not guarantee (approximate global enforcement, bounded-not-eliminated fail-open exposure, plan propagation lag, clock skew, unvalidated latency budget), though the 'bounded overshoot' framing is slightly loose given the fail-open path.",
+      "score": 3
+    }
+  },
+  "note": "A thorough, well-argued design that meets every rubric criterion at the top level, with honest quantification of its inaccuracies and limitations.",
+  "usage": {
+    "inputTokens": 3150,
+    "outputTokens": 640,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012921
+  }
+}

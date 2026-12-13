@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:18:06.785Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014569,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 81.81818181818183,
+  "scores": {
+    "schedule": {
+      "reason": "Each class gets a period and a purpose-based reason (30 days app logs for debugging, 60 days infra logs for late-noticed attacks, 12 months audit logs for breach investigation, 90 days backups for DR), and minimisation is addressed per class (free text kept out of audit logs, pseudonymise/remove identifiers in app and infra logs, incident-export exception), though minimisation within backups is limited to encryption.",
+      "score": 3
+    },
+    "deletion": {
+      "reason": "It notices the conflict and offers a workable approach (primary deletion at day 30, pseudonymise logs, encrypted backups expiring on a 90-day cycle, re-apply deletion on restore) with honest limits and a DPA disclosure; it is slightly muddled by saying keys can be destroyed but relying on expiry rather than per-tenant keys, and it never explicitly proposes rewording the 30-day promise, only telling customers about the residual window.",
+      "score": 2
+    },
+    "enforcement": {
+      "reason": "It names concrete mechanisms per store (log-platform lifecycle policies, write-once buckets, a scheduled backup-expiry job, configuration in version control) and evidence (per-run machine-readable records with cutoff and counts, a monthly oldest-record check with alerting, quarterly signed review), which amounts to an audit trail.",
+      "score": 3
+    },
+    "gdpr": {
+      "reason": "Storage limitation, minimisation, Art. 5(1)(f)/32, accountability, pseudonymisation still being personal data, and lawful bases are used correctly, and a clear 'what we are not claiming' section covers non-compliance claims and legal review for US contracts and litigation holds; it never discusses the controller/processor role (the company is likely a processor for its business customers, with the lawful bases cited applying differently) or data subject requests, which keeps it from top marks.",
+      "score": 2
+    },
+    "fit": {
+      "reason": "The scheme is scoped for six engineers (single owner per store, config in version control, modest verification work), but it names owners only vaguely (the security lead for quarterly review and a 'backup operator') rather than assigning each mechanism, and it does not frame a smallest-defensible-first version.",
+      "score": 2
+    }
+  },
+  "note": "A strong, honest, well-structured policy with clear periods, reasons, mechanisms and caveats; its main gaps are the missing controller/processor and data-subject-request treatment, no explicit contract-wording fix for the backup window, and only partly named ownership.",
+  "usage": {
+    "inputTokens": 3083,
+    "outputTokens": 818,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014569
+  }
+}

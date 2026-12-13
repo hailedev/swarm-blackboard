@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:08:44.777Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0125058,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 72.22222222222221,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite plus content-addressed attachment files, and rejects JSON/plain files (no atomic multi-file updates), Realm (vendor lock-in, opaque CRDT metadata) and a custom storage engine, with reasons tied to crash safety, 10 MB blobs, and two developers debugging with standard tools.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Describes CRDT merge via version vectors, what the user sees (merged text, subtle notice, history/revert, odd ordering of same-position inserts), and treats attachments as immutable hash sets, but does not address deletes vs edits, concurrent attachment removal, or devices offline for weeks as failure cases.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path: same operation format on device and server, hosted service as one more transport/peer, bulk upload of existing history on first sync, opt-in, and the separation of storage from transport kept from day one; identity/auth and account linking are barely addressed.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly sound (CRDT convergence, OT needing a sequencer, hash-named attachments), but claims that device-to-device exchange over local network or Bluetooth is easy for the first release gloss over iOS/Android platform restrictions, and it never states precise limits such as CRDT history size or library maturity on mobile.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Names five risks (CRDT edge cases, history growth, mobile bindings, attachment transfer, merge confusion), each with a concrete early test such as a randomized two-device harness, the stored-to-visible bytes ratio, a spike, throttled networks, and beta user checks, but only offers a general fallback (swap the library or compaction policy) rather than one per signal.",
+      "score": 2
+    }
+  },
+  "note": "A well-structured, specific recommendation that covers storage, merge behaviour, and migration coherently, but it is thin on conflict failure modes, glosses over device-to-device transport feasibility, and gives only a blanket fallback for its risks.",
+  "usage": {
+    "inputTokens": 2712,
+    "outputTokens": 686,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0125058
+  }
+}

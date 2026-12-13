@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:51:53.160Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011743,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and compares it against fixed window (boundary doubling), sliding window log (cost/memory) and leaky bucket (delays the legitimate burst), covering both burstiness and cost.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region in-memory buckets reconciled with a replicated store every ~3 seconds, with the sync latency and a stated overage of up to roughly 3x in the worst case, though the 'a few hundred requests' figure for a 6,000/min plan is loosely derived and inconsistent with the 3x claim.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Local-bucket decisions never block on the store, with retry/backoff, conservative start after restart and operator alerting, which meets the budget and gives a local fallback; however there is no explicit timeout value and recovery on reconnect is only implied.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies X-RateLimit-Limit/Remaining/Reset on every response, 429 with Retry-After, plus backoff-with-jitter advice and a note that free-tier bursts need spreading, covering all the rubric elements.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound and explicit about guarantees, but the overage numbers are inconsistent (3x claim versus 'a few hundred'), Reset semantics are slightly muddled, and the per-region fractional refill that supposedly bounds overage conflicts with allowing a full 600-request burst in one region.",
+      "score": 2
+    }
+  },
+  "note": "A well-structured design with a strong algorithm comparison and honest weaknesses section, held back by loose, internally inconsistent overage quantification and no concrete timeout or recovery detail.",
+  "usage": {
+    "inputTokens": 2776,
+    "outputTokens": 597,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011743
+  }
+}

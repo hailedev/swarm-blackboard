@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:10:35.244Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013131,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket and contrasts it with leaky bucket and sliding window log on burstiness and latency/timestamp cost, but never states bucket size or refill rate for any plan and the 'Local-First' label muddies what the actual bucket parameters are.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes per-region local buckets with async updates to a central store and quantifies worst-case over-admission as N times quota (1,800 for a 600 plan), but gives no sync interval or latency and contradicts itself by saying the full quota is allocated to each local bucket while also describing sync reconciliation.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with a per-region cap of quota/3 (200 and 20) as a local fallback, but gives no timeout meeting the 5 ms budget, no recovery description, and the claim that fallback total is exactly 1.0x conflicts with the stated N-times over-admission and ignores that a client pinned to one region gets only a third of its quota.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies X-RateLimit-Limit, X-RateLimit-Remaining, 429 with Retry-After, and exponential backoff advice, but omits a reset header and gives no concrete guidance for bursty scheduled-job clients such as spreading or honoring bucket refill.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material inconsistencies: it claims in the outage that region hopping cannot bypass the limit and 'avoids over-admission' yet also says healthy-path hopping triples quota; the 1/3 cap also contradicts allowing a 600-request burst in one region; it references a nonexistent 'prior assessments' 1.5x figure; and 'async consensus' is a misnomer for fire-and-forget updates.",
+      "score": 1
+    }
+  },
+  "note": "A readable, honest design that names a token bucket and admits N-times over-admission, but it is internally inconsistent about the quota-per-region and region-hopping behaviour, and it lacks parameters, a latency-bound timeout, and a recovery story.",
+  "usage": {
+    "inputTokens": 2990,
+    "outputTokens": 693,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013131
+  }
+}

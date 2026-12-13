@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:10:50.820Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.017835,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "sequencing": {
+      "reason": "The answer gives a week-by-week ordered sequence (weeks 1-2 inventory, 3-4 OIDC behind a flag, 5-6 hook, 7-9 ramp, 10-11 source-of-truth move, 12-13 cutover) with end states for most steps and flag/percentage rollback for early ones, but later steps (10-11) have thin reversal detail and the ordering is only lightly justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes lazy migration at login via a hook that verifies the bcrypt hash and creates the IdP account, handles never-logging-in users explicitly (email, keep hook live, open question on reset), and covers hash retirement via read-only retention then deletion; the security implications of the window are only partly covered and it oddly floats a possible reset for stragglers.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "It gives a clear rule (monolith session stays authoritative, IdP callback creates it) and covers logout of both, password change via back-channel logout or session-version check, and admin revocation, but omits API clients/service tokens as a dual-run case and mid-switch expiry detail.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "A 13-week plan with canary, percentage ramp and flag-based rollback plausibly fits three part-time engineers, but it gives no per-step effort estimates and does not name or buffer the step most likely to slip.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return, a criterion (high migrated share, two weeks of baseline hook errors, tested table restore), a sign-off boundary, a cleanup list, and monitoring for a billing cycle, but is fuzzy on exactly when the irreversible moment is (read-only hashes keep it reversible until dropped) and the 'most users migrated' threshold is unquantified.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "OIDC and bcrypt claims are sound (verify-at-login hook, no plaintext storage), but it describes the provider as holding 'a copy of the verified credential', skips the rehash/storing detail, and says the hook is invoked on IdP login with the monolith verification endpoint without noting that the monolith must remain reachable and bcrypt-to-IdP hash compatibility limits; it also has a tension in treating the monolith as OIDC relying party while the IdP is also in front of it.",
+      "score": 2
+    }
+  },
+  "note": "A solid, well-structured strangler plan with good lazy-migration and cutover treatment, weakened by missing effort estimates or a named slip risk, thin API-client/edge-case coverage in dual-run, and an unresolved reset fallback for dormant users.",
+  "usage": {
+    "inputTokens": 2915,
+    "outputTokens": 887,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1254,
+    "reasoningTokens": 0,
+    "costUsd": 0.017835
+  }
+}

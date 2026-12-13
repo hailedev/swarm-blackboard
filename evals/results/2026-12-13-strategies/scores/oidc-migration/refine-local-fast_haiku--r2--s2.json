@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:12:47.749Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0160268,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "sequencing": {
+      "reason": "The answer gives a week-banded sequence (1-2 prep, 3-6 login-time write, 7-10 batch, 11-14 sessions, final two weeks cutover) ending with the IdP in control, but only some steps carry a reversal path (disable write hook, re-enable bcrypt check) and the batch/session steps do not; the order is lightly justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes login-time migration plus a bulk batch for dormant users and a vendor-confirmation gate, but it asserts the IdP accepts raw bcrypt hashes via bulk import and blurs the hook with bulk import; retirement of old hashes is weak ('kept in a read-only audit store indefinitely') and the security implications of the window are barely discussed.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "It gives a rule (IdP-credentialed users get OIDC tokens, others keep monolith cookies) and a logout mechanism via an event bus, but the design is muddled (monolith-first verification with IdP as 'redundant check', 'back-channel logout' misused, fail-open on logout failure) and omits API clients, admin accounts, and expiry mid-switch.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "The plan fits a 14-week timeline with no downtime and an hour rollback claim, but gives no effort estimates per step, does not name which step is likeliest to slip, and has no buffer; vendor-gate failure is mentioned only as 'abandon the plan'.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return as disabling monolith bcrypt verification for new logins, with a 99.9% success over 48 hours criterion, a 72-hour post-cutover watch, and a cleanup list; however it contradicts itself by calling this irreversible while saying rollback is possible, and the one-week monitoring and cleanup list are thin.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky or wrong: 'dual-write/dual-read' framing, writing hashes 'via its import hook' while saying it never computes anything, asserting 40-60% of active users logged in and 'no unmigrated active users remain', calling TLS a hash-protection measure, and treating IdP-side sessions and bcrypt interop as simple; the steps do mostly fit together but with internal inconsistencies.",
+      "score": 1
+    }
+  },
+  "note": "A structured, plausible-sounding phased plan with a sensible vendor gate and cutover criterion, but it is vague on reversibility per step, effort estimates, and dual-run edge cases, and it contains internal contradictions and questionable technical claims about the IdP hook and session handling.",
+  "usage": {
+    "inputTokens": 3418,
+    "outputTokens": 894,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0160268
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:49:51.384Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012553799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.77777777777778,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite plus a filesystem directory for attachments and rejects JSON files (crash corruption) and Realm/NoSQL, and ties the attachments-as-files choice to share sheets and overhead, though the tie to the two-developer and offline constraints is thin and the Realm rejection reasoning is shaky.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Names a mechanism (Yjs/Automerge CRDT with an event log) and user-visible behaviour (seamless merge, a 'Merge Conflict' badge for ambiguous interleaving), but the delete-vs-edit example is vague, the claim that ambiguous merges can be flagged misunderstands CRDTs, and failure modes for attachments or weeks offline are not covered.",
+      "score": 1
+    },
+    "migration": {
+      "reason": "Gives a concrete path: unchanged local schema, a null Sync Token column, authenticate, push local op log, and the server acts as another CRDT peer, so no export/import is needed; it does not say what identifiers or formats must be fixed now beyond the schema, and the account-ID/token handling is hand-wavy.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several questionable or wrong claims: recommending mDNS/WebRTC peer-to-peer on phones is impractical in a six-month two-person plan, the 'gossip' framing is odd, CRDTs do not produce 'ambiguous interleaving' flags or deletion 'priority rules' that way, 'prunes resolved operations' for compaction is incorrect, and attachment sync/size limits are ignored.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names CRDT metadata bloat, convergence bugs, low-end device performance and conflict-UI confusion, each with an early test (chaos simulation tests, 20% log-size threshold, 500ms sync latency, usability tests) and some mitigations such as compaction and batching, but fallbacks if a signal fires are only partial and the compaction fix is dubious.",
+      "score": 2
+    }
+  },
+  "note": "A readable, reasonably complete plan whose SQLite and 'server as another peer' migration ideas are sound, but it leans on shaky CRDT details, an over-scoped P2P layer, and does not address attachment conflicts or long offline periods.",
+  "usage": {
+    "inputTokens": 2356,
+    "outputTokens": 762,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012553799999999999
+  }
+}

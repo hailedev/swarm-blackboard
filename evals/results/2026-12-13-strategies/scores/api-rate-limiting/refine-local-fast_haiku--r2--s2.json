@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:10:41.747Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014641,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a distributed token bucket and contrasts it with fixed window (cliff effect) and sliding window log for bursts, but never states bucket size or refill rate (just 'releases 60 tokens'), and the memory/accuracy comparison is thin.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes a local per-node bucket plus a Redis source of truth keyed by customer ID with async debit events, and quantifies over-admission (3x, e.g. 180 vs 60), but the regional topology and cross-region latency are vague and the 'local bucket' is per-node rather than a clear per-region share.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Specifies bounded fail-open, a 2ms Redis timeout inside the 5ms budget, per-region fractional caps and a local-only mode, but the recovery path back to Redis is only gestured at ('retries the sync in the background') and the design is internally muddled about when fractional caps apply.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives X-RateLimit-Limit, X-RateLimit-Remaining, 429 and Retry-After plus client-side pacing advice, but omits a reset header and gives no concrete advice for burst clients beyond backoff and self-throttling.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contradicts itself on the overshoot bound (3x/180, then 'roughly double' described as '60 instead of 180', then 120), a per-region cap of 20 would not permit 180 so the 3x claim conflicts with the fraction design, 'tokens decaying' is wrong for a bucket that refills, and it calls the limiting error 'over-limiting' and 'false negative' inconsistently.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable hybrid local/Redis token-bucket design that touches every requested topic and is candid about inaccuracy, but it lacks concrete parameters and its overshoot numbers are inconsistent with its own per-region cap design.",
+  "usage": {
+    "inputTokens": 3935,
+    "outputTokens": 655,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014641
+  }
+}

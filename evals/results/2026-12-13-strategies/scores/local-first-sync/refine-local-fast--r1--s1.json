@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:49:58.125Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013989799999999998,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite plus Yjs/Automerge and rejects Realm (sync engine needing a server, too heavy for two people) and file/Git-style diff syncing (loses concurrent inline edits), tying the rejections to the two-developer and offline constraints.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Gives a concrete mechanism (Yjs CRDT merge with deterministic tie-breaking), a user-visible 'Conflict Log' with side-by-side diff, and a versioned approach for attachments with failure notes on garbled merges and clock-skew LWW, but says nothing about deletes of whole notes or devices offline for weeks, and the conflict UI is hand-wavy about how a 'looks incorrect' merge is detected.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Describes an Adapter Pattern with a HostedAdapter swapping in for cloud-folder transport and an identical CRDT-in-SQLite data format so users re-import nothing, but never addresses user identity, auth, first-sync handling of notes across multiple devices, or what to fix now (stable note IDs, device IDs, schema versioning).",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are wrong or shaky: Yjs does not use timestamps for ordering (it uses client IDs and logical clocks), SQLCipher does have a performance cost, shipping SQLite database files through Dropbox/iCloud is a classic corruption and conflicting-copy hazard rather than syncing CRDT updates, Bluetooth/Wi-Fi Direct peer discovery is unreliable on iOS, and 'user resolves once then LWW' contradicts the earlier warning against LWW.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names Yjs/SQLite performance, attachment storage limits, and partial-sync corruption, each with a signal (sync latency above 5 seconds, checksums, network-drop integration tests), but fallbacks are vague ('optimize compression') and it omits the biggest risks such as the cloud-folder transport and CRDT document growth.",
+      "score": 2
+    }
+  },
+  "note": "A readable, reasonably complete plan with a solid storage choice and adapter-based migration story, undermined by technical inaccuracies (Yjs timestamps, SQLite files over cloud-folder sync, P2P on iOS) and thin fallback planning.",
+  "usage": {
+    "inputTokens": 2894,
+    "outputTokens": 798,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013989799999999998
+  }
+}

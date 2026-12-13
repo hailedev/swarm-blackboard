@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:14:50.398Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0155728,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (flake rate <1% from 8%, CI under 20 minutes) and defines flakiness as the share of CI runs failing on tests that pass on re-run, but the baseline is a one-off 3x re-run scan on 5 commits rather than per-test pass rates over many runs, and it never says honestly what two engineer-weeks can or cannot reach.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It proposes a flakiness scan re-executing tests individually and categorising causes (timing, environmental, logic bugs) with a ranked list, but the categories are thin (no shared state/order dependence), 3 reruns on 5 commits is statistically weak, and the CI-history logging is only mentioned briefly.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It gives phased interventions with engineer-week costs and prioritises the top 10-15 flaky tests by frequency, but the effort numbers do not add up consistently (0.5+0.75+0.25+0.5 = 2.0 while phase text says one engineer-week for remediation), and it does not explicitly say what is left out.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It names sharding, splitting browser from unit tests, async non-blocking browser runs and pre-commit selective unit tests, which are specific levers, but the claimed drop to under 20 minutes has no estimate per lever, and the risks (e.g. async browser tests losing gating) are barely noted; it also wrongly credits 'reduction in test count' when none are removed.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It defines quarantine with an owner, a two-week maximum age and an exit condition, plus a flake-check on new tests and triage after two flags in 7 days, but it does not say who enforces this or what happens on breach beyond 'immediate triage'.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: 3 reruns x 400 tests x 5 commits is 6,000 executions but described as 1,200 per commit inconsistently, 'precise sleeps' as a timing fix is dubious versus explicit waits, quarantine excluding tests from pass/fail metrics could mask the 8% target, and the time-budget phases overlap (Weeks 4-5 and 5-6).",
+      "score": 1
+    }
+  },
+  "note": "A coherent, reasonably structured plan with numeric targets, a diagnosis step and a quarantine rule, but its budget arithmetic is inconsistent, its CI-time claims are unquantified per lever, and it is thin on risks and on what the budget cannot achieve.",
+  "usage": {
+    "inputTokens": 3361,
+    "outputTokens": 860,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0155728
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:16:56.331Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013771,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 48.484848484848484,
+  "scores": {
+    "schedule": {
+      "reason": "Gives 90 days / 12 months / 3 years / 90 days with purpose-based reasons (debugging, forensics, security lead's requirement, PITR), but offers almost no minimisation or pseudonymisation within classes beyond a vague mention of limiting free text and a passing 'anonymize' option.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "Notices the conflict and proposes 'suppression' at day 30, but flagging PII inside immutable backups and masking at query time is not erasure, and it dismisses the workable options (shortening backup retention, per-tenant keys, deletion on restore) as impossible; it also contradicts itself by calling data 'immutable' yet flaggable, and the contract-alignment fix is to bury disclosure in the Privacy Policy rather than amend the contract.",
+      "score": 1
+    },
+    "enforcement": {
+      "reason": "Names an ELK/Graylog lifecycle policy, a cron job for snapshots, and WORM storage with expiry, plus a meta-audit log of purges; however, the proof log of 'User ID X removed' would itself retain identifiers, it is not tamper-evident, and it gives no per-store detail for infrastructure logs or backups beyond the cron job.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "Cites Art 6(1)(b) and (f) and LIAs sensibly but makes material errors: says Art 6(1)(f) 'allows retention for legal claims or substantial public interest' (conflating other provisions), treats suppression as 'restriction of processing' under Art 18, claims 'EU regulators generally accept suppression', calls erasure 'impossible' with backups, ignores controller/processor roles (the company is a processor for its business customers), and never says it is not legal advice.",
+      "score": 1
+    },
+    "fit": {
+      "reason": "Acknowledges six engineers, favours automation, annual LIA review by the security lead and lightweight JSON evidence, but suggests an ELK/Splunk stack and WORM archive without scoping a minimal first version, and names few owners beyond the security lead.",
+      "score": 1
+    }
+  },
+  "note": "A readable schedule with reasons, but the core deletion answer (suppress rather than erase, assert regulator acceptance) is weak and partly misstated, and the GDPR framing misses the processor role and overclaims.",
+  "usage": {
+    "inputTokens": 2919,
+    "outputTokens": 771,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013771
+  }
+}

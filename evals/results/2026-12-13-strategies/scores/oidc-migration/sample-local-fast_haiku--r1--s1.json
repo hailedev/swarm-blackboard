@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:53:52.830Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014754799999999998,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives four phases with explicit end-of-phase state (e.g. Phase 1 ends with provider reachable and flag removable in one deploy) and a flag-based rollback for each, but the phase order is not justified in depth and Phase 4 (cutover) is folded into later prose rather than laid out as a numbered phase.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login with proof of possession, a migration_status column, and the dormant-user case (they stay legacy, authenticate locally, and must use provider recovery after hash deletion); it does not discuss security implications of the window such as plaintext forwarding risks beyond TLS, nor a staged retirement of hashes, and its mechanism is muddled in places (the hook verifying against the monolith vs the monolith forwarding plaintext).",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States that monolith sessions stay valid until expiry, new sessions come from the provider with the monolith creating a local session mapped by subject id, and logout clears both; it does not address API clients, admin accounts or session expiry mid-switch, and the validity of both session types is described loosely.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Allocates roles across three engineers and phases of 3-4 weeks and says the cutover should slip rather than be rushed, but gives no effort estimates per step and does not name a specific step most likely to slip beyond a general remark about hook and flag infrastructure.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the one-way step as deleting local password hashes, reached via staged flag flips and a stable period of several days, with a cleanup list (column, fallback branch, bcrypt dependency, revoke import credentials); however the cutover criterion for dormant users is vague and there is no week-long post-cutover monitoring plan, and it contradicts the one-hour reversibility constraint by accepting an irreversible deletion.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Generally sound on OIDC, bcrypt and lazy migration, but there are questionable points: the hook 'checking against the monolith's bcrypt hash' while also forwarding plaintext, relying on 'token introspection' for session revocation, and the claim that hash deletion is the point of no return while also saying a rollback is possible within the quarter, which is internally inconsistent.",
+      "score": 2
+    }
+  },
+  "note": "A competent, coherent lazy-migration plan with flag-based rollback and a sensible cutover and cleanup list, weakened by thin effort estimation, missing edge cases for API clients and admins, and some muddled mechanics around the hook and the irreversible step.",
+  "usage": {
+    "inputTokens": 2877,
+    "outputTokens": 875,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014754799999999998
+  }
+}

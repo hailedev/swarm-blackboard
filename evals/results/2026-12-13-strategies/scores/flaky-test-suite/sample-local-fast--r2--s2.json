@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:14:08.312Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.017116799999999998,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 50,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (flake rate 8% to <1%, CI 45 to <20 minutes) and a Week 1 baseline of failures across the last 20 runs, but it conflates the 8% of runs failing with 8% of tests ('32 tests that constitute the 8% failure pool'), and it never says whether two engineer-weeks can actually reach these targets.",
+      "score": 1
+    },
+    "diagnosis": {
+      "reason": "It describes tagging failures that pass on an immediate re-run as 'suspected_flaky', ranking offenders by frequency, and bucketing causes (environmental, test logic, framework limits) with examples such as implicit waits and dirty DB state, but the collection is a 'lightweight script' with no detail on automated CI-history capture and the cause taxonomy omits order dependence and shared state as named categories.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It orders the fixes (environment, then logic, then parallelization) and gives per-phase effort (0.5, 0.5, 1.0 weeks), but it never ranks by payoff per effort, says nothing about what was left out, and the effort numbers are inconsistent: Weeks 4-5 are said to consume 'the final engineering effort' while the closing budget places the 1.0 week across Weeks 4-6 and the CI work is described as taking half an engineer-week from that same pool.",
+      "score": 1
+    },
+    "ci-time": {
+      "reason": "It names specific levers (sharding across four agents with an estimated ~60% cut, change-impact test selection plus smoke tests, removing IO-bound operations in unit tests), but it does not address scoping retries to a failed job rather than the whole pipeline, caching, or the risks each lever introduces beyond a brief mention of isolating browser tests.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It proposes a quarantine to a nightly non-blocking suite, a '10 consecutive runs' gate for new tests, and mandatory review of tests using sleep or network calls, which are real mechanisms, but there is no owner or deadline for quarantined tests and no consequence for breaches.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: it equates an 8% run failure rate with 32 flaky tests, claims environment fixes 'typically fix 50%' with no basis, suggests change-impact selection as a default while only vaguely noting the risk of missed coverage, assigns 'one engineer' to each of two tracks when only two engineer-weeks exist in total, and says the phases cover Weeks 1-6 while describing parallelization as costing little and having the investment 'pay for itself' with no support.",
+      "score": 1
+    }
+  },
+  "note": "A structured, readable six-week plan with sensible phases and concrete targets, but it is weakened by a conflation of flaky-run rate with flaky-test count, internally inconsistent effort allocation, no honest assessment of what two engineer-weeks can reach, and a shallow treatment of CI-time risks and prevention enforcement.",
+  "usage": {
+    "inputTokens": 3468,
+    "outputTokens": 993,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.017116799999999998
+  }
+}

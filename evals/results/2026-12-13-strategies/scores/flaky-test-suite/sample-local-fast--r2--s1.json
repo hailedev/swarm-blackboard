@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:55:35.292Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0155068,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "targets": {
+      "reason": "Gives numeric targets (flake rate 8% to under 1%, CI 45 to under 20 minutes) and a week-one baseline method (failures across the last 20 runs, per-test timing), but conflates '8% of runs fail' with '32 of 400 tests are flaky' and never says what two engineer-weeks can realistically reach.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "Defines a week-one baseline, then a diagnosis phase with three cause buckets (environmental, test logic, framework limits), reproduction in isolation and a scripted 'suspected_flaky' tag on re-run pass, though it omits order dependence, shared-state detection tooling and any mechanism for collecting data automatically across CI runs.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Interventions are sequenced (environment, logic, then parallelization) with half-week/full-week effort slices that sum to two weeks, but there is no payoff-per-effort ranking, nothing deliberately left out, and the effort split is internally inconsistent (two engineers in weeks 4-5 plus governance work inside 1.0 week).",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "Names test sharding across four agents (claimed ~60% cut) and change-impact test selection, which are specific levers with an expected effect, but offers no risks (e.g. selection missing regressions, shard imbalance, shared-state collisions) and does not scope retries to a single job despite the re-run-whole-pipeline problem.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "Proposes a 10-consecutive-run stability gate for new tests, mandatory review of sleep/network usage, and nightly quarantine of residual flakes, but assigns no quarantine owner or deadline, no enforcer and no consequence when the rule is breached.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: 32 flaky tests equated with an 8% run failure rate, 'exponential backoff on network calls' as a test fix and its claimed 50% effect, running a 10x stability gate in staging for every new test is costly, and 'Flake-Free promise' and '100% of PRs trusted' overclaim; the 45 to under 20 minute estimate is plausible but unsupported.",
+      "score": 1
+    }
+  },
+  "note": "A competent, well-structured plan that covers every required element at a moderate level, but its numbers are loosely reasoned, it lacks risk and limit statements, and its prevention rule has no owner or breach consequence.",
+  "usage": {
+    "inputTokens": 3468,
+    "outputTokens": 832,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0155068
+  }
+}

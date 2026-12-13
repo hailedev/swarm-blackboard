@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:53:02.001Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0153528,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 73.80952380952381,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives week-ranged phases (instrument, staging and hook, flagged OIDC path, cohort rollout at 1/10/50/100 percent, staged soak then cutover, cleanup) with per-step reversal (flag revert, cohort flag disable, backup restore) and a stated true-state for early steps, but the later stages and the ordering rationale are thinner and the post-cutover timeline is not week-bounded.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration where the hook verifies the bcrypt hash at first login and the provider then stores its own hash, explicitly handles dormant users with pre-created pending accounts or optional hash import, and covers retiring hashes via a read-only archive with retention, though the security trade-offs of the long mixed window are only lightly discussed.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "States a clear rule that the monolith issues its own session after validating the ID token and stays authoritative, covers bidirectional logout via end-session and back-channel logout, cookie scoping and aligned lifetimes, and flags mobile/API clients with long-lived tokens, but session expiry mid-switch and admin accounts are not treated.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Says three part-time engineers can likely deliver and suggests extending rollout phases rather than weakening rollback, but gives no per-step effort estimate and never names the step most likely to slip with a buffer, although it flags weeks 2-4 provider unknowns.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return as the monolith ceasing password checks, with a criterion (two-week soak with zero hook failures, all active accounts verified in the provider, restorable backup, go/no-go with a rollback trigger), a staged cleanup list, and two weeks of monitoring afterwards.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "OIDC, bcrypt, hook behaviour and session handling claims are sound, and it explicitly flags uncertainties (cost factor support, whether the provider stores its own hash, hook timeout and SLO) and the hook-as-critical-infrastructure dependency; minor looseness in the cutover/rollback story (the always-on fallback lingering and rollback after point of no return being a restore) keeps it from being fully precise.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-reasoned plan on lazy credential migration, dual-run sessions and cutover criteria, weaker on effort estimates and on naming the step most likely to slip.",
+  "usage": {
+    "inputTokens": 3346,
+    "outputTokens": 841,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0153528
+  }
+}

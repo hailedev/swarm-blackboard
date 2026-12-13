@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:52:04.143Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012291,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket and contrasts it with leaky bucket and sliding window log on burst support and O(1) latency, but never states bucket size or refill rate (e.g. capacity 600, refill 10/s) and the 'full quota as local reservoir' framing is muddled.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes per-region local buckets with async updates to a central store and quantifies worst-case over-admission as N times quota (1,800 for a 600 plan), but gives no sync interval or latency figures and is internally confused about whether each region starts with the full quota or one-third.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with a per-region cap of quota/3 (200 and 20) as a local fallback, but gives no timeout value for the store call against the 5 ms budget and says nothing about how the system recovers when the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies X-RateLimit-Limit, X-RateLimit-Remaining, 429 with Retry-After, and exponential backoff advice, but omits a reset header and gives no specific guidance for scheduled burst clients (e.g. jitter, pacing); the Retry-After rule is vague.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims conflict: the quota/3 fallback would reject a legitimate 600-request burst landing in one region, the answer claims clients can't switch regions while also describing region hopping as a bypass, and it references an unexplained 'prior assessments' 1.5x figure; it is honest about N-times over-admission though.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable, honest design that names the algorithm, quantifies over-admission and provides a local fallback, but it lacks concrete parameters and timeouts and contradicts itself on fallback behaviour and region hopping.",
+  "usage": {
+    "inputTokens": 2990,
+    "outputTokens": 609,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012291
+  }
+}

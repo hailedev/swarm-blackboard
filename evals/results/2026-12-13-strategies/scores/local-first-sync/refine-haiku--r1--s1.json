@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:49:32.084Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0135558,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 88.88888888888889,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for metadata/text plus content-addressed filesystem blobs, and rejects key-value stores, server-first DBs and per-note JSON files, with reasons tied to 10 MB attachments, offline use, and having no server yet.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Specifies a sequence CRDT for text, per-field LWW for title/tags, immutable attachments, a keep-reference-plus-tombstone rule for attachment deletes, and a quiet 'merged' notice with 'View earlier version'; it covers deletes and unknown operation types but gives little on devices offline for weeks beyond the compaction rule that keeps operations while any device may lack them.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Concrete path: the same encrypted operation-log format ships in release one and the hosted relay just carries the same ciphertext ops, with protocol versioning and a decision to encrypt from first launch, which spells out what to fix now to keep the path open.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The parts fit together well and the answer is honest about limits (key loss means data loss, no server-side search, library support must be verified per platform). However, the claim that compaction can discard operations 'once a checkpoint ages out' while still keeping merge correctness, and the reliability of file-based sync via iCloud/Dropbox, are asserted rather than fully justified.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Lists five risks with early tests (log size measurement, dogfood group, throttled attachment sync, interrupted/duplicated file tests, fuzz test), and a gate with a named fallback for the CRDT library; but most other risks lack an explicit fallback if the signal fires, beyond vaguely 'adjust the CRDT or add compaction'.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-integrated answer that is specific on storage, merge behaviour and migration, and slightly weaker on explicit fallbacks per risk and on how compaction interacts with long-offline devices.",
+  "usage": {
+    "inputTokens": 3297,
+    "outputTokens": 674,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0135558
+  }
+}

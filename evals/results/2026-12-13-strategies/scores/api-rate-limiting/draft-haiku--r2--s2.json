@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:09:11.224Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011659,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 91.66666666666666,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and compares it against fixed window (boundary spend), sliding window log (memory and a write per request) and leaky bucket (delays bursts), covering burstiness, memory and accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes regional Redis-compatible stores with a one-third capacity split rebalanced by gossip or coordinator, and quantifies both under-admission (about 200 of 600 when hammering one region) and overshoot (about 10 requests, 1.7% at 1-second sync), noting a cross-region round trip would break the 5 ms budget.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies fail-open with a 2 ms hard timeout and circuit breaker, falls back to a local-only bucket sized to a conservative slice, and reasons about the cost, but never explains how the system recovers when the store returns (the breaker reset and bucket reconciliation are not described).",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, 429 with Retry-After computed to next token, and advice to back off with jitter and treat Remaining as advisory, though advice specific to burst clients is thin.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Numbers are consistent (600/60 refill, 600 cap, 10 overshoot at 1 s sync, 1.7%), and it explicitly states the guarantees it does not make (bounded error, advisory Remaining, tail latency unmeasured); minor wrinkle is the 'strict local fallback' in the summary versus a 'conservative slice' and fail-open reasoning being slightly loose.",
+      "score": 3
+    }
+  },
+  "note": "A strong, quantified design that argues the algorithm well and is candid about regional inaccuracy; its main gap is not describing how the local fallback recovers when the store comes back.",
+  "usage": {
+    "inputTokens": 2414,
+    "outputTokens": 661,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011659
+  }
+}

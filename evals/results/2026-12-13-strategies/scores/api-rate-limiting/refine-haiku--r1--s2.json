@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:09:47.282Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012619,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket and rejects fixed-window (1,200-request boundary burst), sliding-window log (a timestamp per request at 6,000/min) and leaky bucket (smooths away the entitled burst), with capacity and refill stated (200 tokens, 200/min per region for a 600 plan).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Local in-memory bucket per region with about-1-second reconciliation via a shared store, rejects a global counter at 60-150 ms cross-region, and quantifies overshoot (~300 extra requests for a 6,000/min plan, ~30 for 600/min) and the single-region burst shortfall.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Local bucket never waits on the network, reconciliation is skipped when the store is slow, there is a fallback equal share of plan/3 per region after a threshold, and the limiter fails open on its own error; recovery is only implied by resuming reconciliation and is not spelled out.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, 429 with Retry-After (with rounding reasoning) and jittered retries, but the burst-specific advice is thin and the fixed equal split makes remaining/reset reflect one region only.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Numbers are consistent and the answer explicitly states what it does not guarantee (full single-region burst, bounded not exact overshoot, clock handling); the overshoot formula is a loose bound and the 'refill in 0.01s' retry framing is slightly awkward but not wrong.",
+      "score": 3
+    }
+  },
+  "note": "A strong, honest design that picks a fitting algorithm, keeps the hot path local, quantifies its inaccuracy and failure behaviour, and openly admits the single-region burst shortfall rather than hiding it.",
+  "usage": {
+    "inputTokens": 3039,
+    "outputTokens": 632,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012619
+  }
+}

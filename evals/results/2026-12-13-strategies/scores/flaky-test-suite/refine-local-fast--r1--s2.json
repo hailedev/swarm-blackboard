@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:14:14.869Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0138868,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 57.14285714285714,
+  "scores": {
+    "targets": {
+      "reason": "CI time target (-15%, ~36 min) is numeric, but the flake-rate target is only 'near zero' for three tests and 'down significantly from 8%', with no number; the baseline method (3 runs per build, flakiness score) is thin and there is no honest note on what two weeks can reach.",
+      "score": 1
+    },
+    "diagnosis": {
+      "reason": "It filters tests with inconsistent pass/fail over the last 20 runs and sorts causes into categories (race conditions, shared DB state, time, brittle selectors, network), but collection is by a one-off script and manual log reading rather than automated tagging, and 'three consecutive runs of every build' is a weak signal.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Four 0.5-week blocks sum to two engineer-weeks and are loosely ordered, but ordering is not justified by payoff per effort, nothing is explicitly left out, and fixing only the top three tests is unlikely to move an 8% rate much.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It names sharding into four shards and stop-on-fail with an expected 15-20% cut, but ignores caching, test selection and scoped retries, and states no risks; four-way sharding of a 45-minute pipeline should give far more than 15%, so the estimate is inconsistent.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It proposes a PR gate that re-runs new or modified tests 10 times and rejects flaky ones, which is a real mechanism, but names no enforcer, quarantine owner or deadline, and no consequence for breaches beyond rejecting the PR.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Stop-on-fail is presented as reducing re-runs and fixing flakiness, which is wrong: halting at the first failure does nothing for flaky reds and hides further failures, and it does not address engineers re-running whole pipelines (job-scoped retry would). The quarantine point is sound, but the shard/time arithmetic is loose.",
+      "score": 1
+    }
+  },
+  "note": "The answer has a recognisable structure and a sensible new-test re-run gate, but its targets are vague, stop-on-fail is misapplied as a flakiness and CI-time fix, and it omits job-scoped retries, caching, selection and risk discussion.",
+  "usage": {
+    "inputTokens": 3038,
+    "outputTokens": 756,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0138868
+  }
+}

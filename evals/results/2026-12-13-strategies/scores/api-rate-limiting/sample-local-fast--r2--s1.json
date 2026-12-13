@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:51:35.454Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013493,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 72.22222222222221,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and argues it beats sliding window log and fixed window for bursts (accumulate to plan limit, drain linearly, memory of logs too heavy), but never states a concrete refill rate or bucket size per plan beyond 'plan limit'.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes local in-memory buckets plus async debits to a central Redis keyed by customer and quantifies over-admission (60 free requests in two regions = 120, ~50%+), but the regional design is vague: no per-region share or refill-from-Redis mechanism, and the 'under 100ms' lag claim is unsupported given cross-region RTTs.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with reasoning, a 5ms async timeout, a local in-memory fallback, and a conservative half-allowance on restart; recovery on reconnect is only loosely described and the claim that nodes' local state is the 'source of truth' hides that per-node limits multiply the effective quota.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Gives 429, X-RateLimit-Limit, X-RateLimit-Remaining, Retry-After, plus advice on exponential backoff with jitter and client-side counting, but omits a reset header and the Retry-After guidance ties to 'minute window resets', inconsistent with a token bucket.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: the debit is fire-and-forget yet the design says all nodes 'contribute to the same total', local per-node buckets would allow N-nodes times the quota even without outages, the failure example says 'over-limiting' when it means over-admission, and the clock-skew discussion is mostly irrelevant to a Redis-backed bucket. It does state its limits explicitly at the end.",
+      "score": 1
+    }
+  },
+  "note": "A readable design with the right instincts (token bucket, local-first, fail-open, honest about over-admission), but the regional quota sharing is underspecified and some technical statements are inconsistent.",
+  "usage": {
+    "inputTokens": 3271,
+    "outputTokens": 673,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013493
+  }
+}

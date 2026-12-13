@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:09:24.007Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.018137,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and compares it with fixed window (2x boundary overload) and sliding window log (memory/latency of storing timestamps), and ties burstiness to bucket capacity, but bucket size and refill rate are only loosely given (plan limit as capacity, N/60 per second drain buried late) and the 60-in-2-seconds example is muddled.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes local per-node buckets plus a Redis source of truth keyed by customer ID with async debit events, and quantifies over-admission (3 nodes x 60 = 180 for a free user), but gives no regional topology or cross-region latency and never explains how local buckets are reconciled or divided among regions.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with fire-and-forget Redis writes so the handler never blocks and falls back to local-only mode, which is a local fallback of sorts, but specifies no timeout, no bounded local quota, and no recovery or resync path, and the text contradicts itself about local limits being enforced versus 'no rate limit enforced'.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Names X-RateLimit-Limit, X-RateLimit-Remaining, 429, Retry-After and advises client-side throttling and backoff with jitter, but omits a reset header and gives weak advice for burst clients (suggests exponential backoff rather than honoring Retry-After and spreading the burst).",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky or wrong: 'up to 100%' over-serving contradicts the 3x figure, 'over-limiting' is used where over-serving is meant, advocating 'logical time' for token decay is dubious, async replication of debits cannot make local buckets converge as described, and the answer is heavily repetitive; it does state its guarantees reasonably candidly.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable but loose design: it picks the right algorithm and fails open with a clear admission of over-serving, but the cross-region mechanism, timeouts and recovery are underspecified, and some numbers and claims are inconsistent.",
+  "usage": {
+    "inputTokens": 5413,
+    "outputTokens": 709,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.018137
+  }
+}

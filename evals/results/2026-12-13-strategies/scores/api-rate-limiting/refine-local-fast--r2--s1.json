@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:51:47.405Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015989,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and contrasts it with fixed window (2x boundary overload) and sliding window log (memory/latency of storing timestamps), covering burstiness and memory, but never states concrete bucket size or refill rate parameters (e.g. capacity 60, refill 1/s).",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes a hybrid design with per-node local buckets and Redis as source of truth with async debits, and quantifies over-admission as up to 3x (180 vs 60 for a free user), but the 3x bound is wrong for per-node (not per-region) caches and there is no cross-region latency discussion or per-region quota share.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Says the API keeps serving from local buckets with fire-and-forget Redis debits and a hard local limit, which gives a fallback and availability reasoning, but gives no explicit timeout value, no recovery/reconciliation procedure when Redis returns, and muddles the local limit semantics.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Mentions X-RateLimit-Limit, X-RateLimit-Remaining, 429 with Retry-After, and client-side throttling with backoff and jitter, but omits a reset header and gives only generic advice rather than burst-specific guidance such as pacing or spreading the burst.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: the design is internally inconsistent (local-first with async debit means Redis never enforces the global cap, and local caps are per node so overage can exceed 3x with many nodes), 'exponential backoff' conflicts with a precise Retry-After, and the 'sync barrier' and clock-skew remarks are loosely reasoned; it is, however, candid about the inaccuracy.",
+      "score": 1
+    }
+  },
+  "note": "A readable, honest answer that picks token bucket and admits over-admission, but its state design lacks a real cross-region sharing mechanism, the 3x figure is not well derived, and failure handling and client headers are missing key specifics (timeout, recovery, reset header).",
+  "usage": {
+    "inputTokens": 4444,
+    "outputTokens": 688,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015989
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T08:05:07.996Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014548799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "recommendation": {
+      "reason": "It commits to a middle path (workspace for the three libraries and direct consumers, other repos untouched) and ties the reasons to the one-sprint limit, the late-breakage handoff, and the other options (full monorepo too costly, multi-repo with a pre-merge check keeps the slow loop). It does not state the condition under which full monorepo or pure multi-repo would win.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "It gives a concrete mechanism: library and consumer changes land in one PR, workspace-level dependency, and affected-consumer tests run in the same CI so breaks fail at commit time. It says little about what still breaks, such as the nine consumers outside the workspace that still receive the change via publish.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "It gives an incremental plan (snapshot copy, parallel non-blocking run, then gating) with an effort estimate (~3 engineers for ~4 days), a scope-cut fallback and per-service deploy pipelines kept. It does not name an order of repositories or a first one that proves the approach, and the snapshot-copy idea sits awkwardly with the 'originals remain authoritative' claim.",
+      "score": 2
+    },
+    "ci-cost": {
+      "reason": "It names affected-only graph builds, lockfile- and module-hash caching, parallelism caps, a weekly baseline comparison and a fallback to running the full matrix only on main. It gives the expected direction (lower for library work, with the new workspace job as a cost) but no quantitative estimate and little on tooling investment.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "It lists real risks of its own path (a second build system, confusion over workspace vs published resolution, snapshot drift, tight sprint, CI cost not guaranteed to fall) with mitigations like naming an authoritative repo and cutting scope. It does not single out the one risk it worries about most.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The tooling claims are broadly sound: Turborepo for TS, Go workspaces, affected-only builds, caching. Choosing Turborepo plus Go workspaces/Bazel is somewhat vague for a mixed-language graph. 'Only a consumer whose pinned dependency changed is deployed' is a little loose, and it does not spell out that passing workspace tests does not guarantee the external consumers.",
+      "score": 2
+    }
+  },
+  "note": "A coherent, honest middle-path answer that ties well to the stated constraints and covers every required element at a solid level, but it lacks the extras that would earn top marks: the condition under which the alternative wins, a named first repo, and a quantified CI estimate.",
+  "usage": {
+    "inputTokens": 2819,
+    "outputTokens": 866,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014548799999999999
+  }
+}

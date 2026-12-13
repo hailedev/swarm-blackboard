@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:14:21.596Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011830799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.38095238095239,
+  "scores": {
+    "targets": {
+      "reason": "It gives numeric targets (flake rate under 1%, CI under 35 minutes) and a baseline plan of 10 isolated runs per test, but it never says whether 1% is realistic after fixing only 5-7 tests.",
+      "score": 1
+    },
+    "diagnosis": {
+      "reason": "It proposes running each test 10 times in isolation and sorting failures into environmental, timing and logic categories, and it notes the bias of re-run-until-green history. However, it ignores shared state and order dependence, which isolated runs would miss, and it has no automated collection from CI.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It splits the work into one engineer-week for flaky fixes and one for CI speed, targeting the top 5-7 tests first. That is coarse prioritisation with only week-level effort, no per-item costs, and no list of what is left out.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It names parallelising unit tests, splitting slow browser tests into a separate pipeline, and pruning redundant tests. It gives no expected savings per lever, nothing on caching or job-scoped retries, and no risks.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "The rule is to triage flagged tests within 24 hours plus review standards for test isolation. There is no quarantine mechanism, no named owner or enforcer, no automatic CI check, and no consequence for breach.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Several claims are questionable. Running a test 10 times in isolation does not reproduce order or shared-state flakiness. Raising timeouts is a weak fix for timing races. The claim that 5-7 tests account for the 8% is asserted before any data exists. Calling a drop to under 1% achievable is overconfident, and the 'prune redundant suites' step conflicts with the deletion constraint.",
+      "score": 1
+    }
+  },
+  "note": "It is a readable, high-level plan that covers each required section but stays generic. It lacks per-intervention costs, automated data collection, an enforceable prevention mechanism, and an honest assessment of what two engineer-weeks can reach.",
+  "usage": {
+    "inputTokens": 2340,
+    "outputTokens": 690,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011830799999999999
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:49:44.662Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012661799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for metadata plus a CRDT library (Yjs/Automerge) for text and files on disk for attachments, and rejects key-value stores like Realm and raw-string text in SQLite, with reasons tied to the offline, 10 MB attachment and small-team constraints (avoiding bug-prone custom merge logic).",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Describes CRDT sequence merging with deterministic ordering and a 'Conflicts' side-by-side UI pane, but the claim that same-range edits are 'ambiguous' enough to need manual choice is loosely stated, and it says nothing about attachment conflicts, deletes versus edits, or devices offline for weeks.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path: a transport adapter where the remote endpoint is just another peer, an identical CRDT state format, and the local DB as source of truth so users re-import nothing; but it omits identity/account linking, first-sync handling of existing data, and stable IDs to fix now.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The overall architecture is sound, but there are questionable claims: Realm is described as a plain key-value store, CRDT edits are said to be 'tagged with timestamps', the SQLite-vs-CRDT split is left vague, and 'file watchers/manual export' as the no-server sync mechanism is hand-wavy; limits such as CRDT history growth or mobile platform constraints are barely specified.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names CRDT complexity, attachment bandwidth/storage and partial-sync corruption, with early tests (50-case merge prototype, state-size growth monitoring, network-drop integration tests, usability tests, 3-second sync metric), but gives almost no fallback if a signal fires beyond 'implement garbage collection'.",
+      "score": 2
+    }
+  },
+  "note": "A solid, coherent local-first design with concrete storage and migration choices and reasonable early tests, weakened by thin treatment of conflict failure modes, no fallback plans, and a few imprecise technical claims.",
+  "usage": {
+    "inputTokens": 2695,
+    "outputTokens": 705,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012661799999999999
+  }
+}

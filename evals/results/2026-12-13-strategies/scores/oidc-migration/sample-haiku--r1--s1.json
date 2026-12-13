@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:52:54.740Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015888799999999998,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 78.57142857142857,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives ordered week-ranged stages (inventory, shadow IdP, flagged canary, ramp, cutover, cleanup), each with an end state and a flag/routing rollback, but the dormant-import step is vague on timing and the order is only partly justified (e.g. why 1%→100% before password reset moves).",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration via the hook (verify against the bcrypt hash, create in IdP), explicit dormant-user handling with advance notice, optional batch import, and a retention/backup plan for the old hash column; it admits dormant accounts may ultimately need a reset decision and says little about the security implications of keeping hashes during the window.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "States a clear rule (OIDC callback creates a monolith session, monolith session authoritative, IdP session for SSO), logout ending both, password change invalidating monolith sessions via back-channel logout or session-version check, but omits API clients/tokens (only inventoried), admin accounts, and expiry mid-switch.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits the quarter with week ranges and names the bulk import/dormant tail as the most likely to slip, noting that slipping it doesn't block cutover, but gives no per-step effort estimates and no explicit buffer.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Defines the point of no return with concrete criteria (100% stable for two weeks, hook errors at baseline, recovery moved and tested, restore rehearsed), a read-only hash column and sign-off boundary, a detailed cleanup list, and monitoring for a billing cycle; the cutover is not placed on the week timeline and is internally inconsistent as a 'point of no return' that remains restorable.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Largely sound (hook-based lazy migration, back-channel logout, pre-hashed bcrypt import caveat), but contains a flaw: the hook only fires for unknown IdP users, so a dormant user can be migrated only by login while a 'Weeks 6-9' claim that bcrypt verification 'gradually stops being the primary path' conflicts with the monolith-session-per-OIDC design, and calling native login 'the last reversible state' while the 'point of no return' is sloppy about what it guarantees.",
+      "score": 2
+    }
+  },
+  "note": "A strong, realistic plan with good reversibility discipline, a sound lazy-migration design and a well-specified cutover, held back by thin dual-run edge cases, no per-step effort estimates, and a few loose statements about the cutover and hook behaviour.",
+  "usage": {
+    "inputTokens": 3439,
+    "outputTokens": 876,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015888799999999998
+  }
+}

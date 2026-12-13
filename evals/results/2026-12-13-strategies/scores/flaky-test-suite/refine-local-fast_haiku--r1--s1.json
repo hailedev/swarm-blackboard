@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:56:07.720Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0158448,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.38095238095239,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (flake rate from 8% to under 0.5%, CI from 45 to about 25 minutes) and a baseline method (three re-runs of an identical commit), but three runs per test is too thin to estimate per-test rates, the 0.5% target sits oddly beside a later 'below 1%' figure, and there is no honest note on what two engineer-weeks can and cannot reach.",
+      "score": 1
+    },
+    "diagnosis": {
+      "reason": "It gives a method (three re-runs of one commit, then log analysis grouped into categories like race conditions, async sync, system time, brittle selectors, DB state leakage), but data collection is manual rather than automated from ongoing CI history, and it caps diagnosis at the top five tests.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It orders three interventions with explicit engineer-week costs (1.0 fix top five, 0.5 sharding, 0.25 quarantine, total 1.75) that fit the budget, but it neither justifies the order by payoff per effort nor names anything deliberately left out; the 0.5-week diagnosis cost also looks double-counted with the timeline.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It names sharding as the primary lever with an expected effect (about 12 minutes of test time, 20-25 realistic) and mentions fail-fast and splitting by test level, but it omits caching, scoped job-level retries and test selection, and does not discuss the risks of sharding beyond a passing isolation assumption.",
+      "score": 1
+    },
+    "prevention": {
+      "reason": "It proposes a 'Flake Quarantine Gate' (new tests pass three consecutive runs, flakes are quarantined), which is a real mechanism, but there is no owner, no deadline for quarantined tests, and no consequence when the rule is breached, so quarantined tests could accumulate forever.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: the 6.75 s/test arithmetic assumes serial execution and ignores setup and browser-test cost; the 8% failure rate is conflated with fail-fast savings; the claim that five tests at a 50% flake rate make up 1% of the suite and remove only ~0.5% of failures does not hold together; and four-way sharding to 12 minutes ignores fixed overhead and uneven shard balance.",
+      "score": 1
+    }
+  },
+  "note": "The plan is structured and fits the two-week budget, but its numbers are loosely reasoned, CI-time levers are narrow, and prevention lacks ownership and enforcement.",
+  "usage": {
+    "inputTokens": 3577,
+    "outputTokens": 844,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0158448
+  }
+}

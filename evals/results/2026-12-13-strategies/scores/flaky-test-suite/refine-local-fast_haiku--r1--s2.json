@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:14:41.239Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015214799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (flake rate from 8% to under 0.5%, CI from 45 to roughly 20-25 minutes) and a three-run same-commit baseline, but the targets are inconsistent (under 1%, under 30 minutes, 25 minutes) and there is no honest statement of what two engineer-weeks can and cannot reach.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It uses re-runs of the identical commit, ranks the top five tests and groups causes into categories such as race conditions, async waits, system time, brittle selectors and DB state leakage, but three runs is too few to estimate per-test flake rates and there is no automated ongoing collection of failure data.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It gives an ordered list with effort figures (1.0, 0.5 and 0.25 engineer-weeks) that sum to 1.75 and fit the budget, but it does not justify the order by payoff per effort and names no interventions deliberately left out.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "Sharding is the main lever with an expected effect, plus splitting test levels and a passing mention of fail-fast, but it omits caching, test selection and job-scoped retries, and does not discuss the risks that sharding introduces such as shared state.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It proposes a quarantine gate that requires new tests to pass three consecutive runs, with a separate quarantine bucket, but it names no owner, no deadline for fixing quarantined tests, and no consequence for breaching the rule.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: 400 tests at 6.75s each is about 45 minutes, so the arithmetic roughly works, but it treats the suite as sequential when browser tests dominate; claiming five tests account for the bulk of an 8% run failure rate is an unsupported assumption; the 'fail-fast saves 8% of runs' passage is muddled; and the example math (50% flake rate on 1% of tests removing 0.5%) is confused.",
+      "score": 1
+    }
+  },
+  "note": "The plan is structured and fits the two-engineer-week budget with a sensible baseline-then-fix order, but it is thin on honest limits, risk of its own levers and enforcement, and contains some muddled reasoning on flake-rate arithmetic.",
+  "usage": {
+    "inputTokens": 3577,
+    "outputTokens": 781,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015214799999999999
+  }
+}

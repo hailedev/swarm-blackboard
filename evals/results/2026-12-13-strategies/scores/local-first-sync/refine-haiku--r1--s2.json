@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:08:02.520Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0136958,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for text/metadata plus content-addressed filesystem blobs for attachments, and rejects key-value stores, server-first databases and per-note JSON files with reasons tied to this app (10 MB attachments, offline-complete, no server yet, search/indexes).",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Specifies a sequence CRDT for text, per-field LWW for title/tags, immutable attachments, a keep-reference-with-tombstone rule for attachment/delete conflicts, a quiet 'merged' notice with 'View earlier version' instead of a pick-one screen, and covers checkpoint pruning and unknown op types; it does not directly address devices offline for weeks vs. compaction, but covers deletes and attachments.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Same encrypted operation-log format ships in release one and is relayed by the hosted service, so no re-upload or conversion; it covers the account-key/recovery-phrase decision, protocol versioning with the relay accepting all shipped formats, and what must be decided now (key model, format freeze).",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Components fit together and are technically sound (SQLite on all platforms, content-hash dedup, idempotent hash-named batches, convergence tests); it is precise about limits like no server-side search or key recovery, though it leaves the CRDT library choice and some cross-platform details as a gate rather than settled.",
+      "score": 3
+    },
+    "risks": {
+      "reason": "Lists five risks (log growth, merge surprises, attachment cost, key loss, team underestimating sync) with concrete early tests like log-size measurement, dogfooding, throttled attachment sync and interrupted-file tests, and a fallback only for some (CRDT platform gate, adjust CRDT/add compaction), not uniformly for each risk.",
+      "score": 2
+    }
+  },
+  "note": "A strong, constraint-aware answer that integrates storage, merge behaviour, encryption-first migration and testing, with the main gap being uneven fallbacks when risk signals fire.",
+  "usage": {
+    "inputTokens": 3297,
+    "outputTokens": 688,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0136958
+  }
+}

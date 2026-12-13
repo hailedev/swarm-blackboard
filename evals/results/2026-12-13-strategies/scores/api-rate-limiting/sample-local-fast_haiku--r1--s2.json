@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:10:23.860Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012033,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and compares it with fixed window (boundary doubling), sliding window log (memory/scan cost) and leaky bucket (smooths the burst), covering burstiness, memory and accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region in-memory buckets reconciled with a replicated regional store every ~3 seconds, with local decisions under a millisecond, and names the overage (up to ~3x in the worst case, bounded by a per-region fraction, a few hundred requests on a 6,000/min plan).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Continues from local buckets with backoff sync retries so no request waits on the store, plus conservative starts after restart and alerting, but it never states a concrete timeout for the store call and the recovery path after the store returns is only implied.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives X-RateLimit-Limit, Remaining and Reset on every response, 429 with Retry-After on rejection, and advice on exponential backoff with jitter, honoring Retry-After and spreading work for free accounts, though burst-specific guidance such as pacing a job is thin.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and the answer is explicit about guarantees and weaknesses, but there are small tensions: the 'few hundred' overage figure is asserted loosely against a 3x worst case, the description of the shared store as both 'regional' and authoritative across regions is vague, and the restart behaviour is called 'fail closed' somewhat loosely.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-structured answer that quantifies its own inaccuracy and covers all four success criteria; its main gaps are the missing explicit store timeout and a slightly loose overage estimate and store topology.",
+  "usage": {
+    "inputTokens": 2776,
+    "outputTokens": 626,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012033
+  }
+}

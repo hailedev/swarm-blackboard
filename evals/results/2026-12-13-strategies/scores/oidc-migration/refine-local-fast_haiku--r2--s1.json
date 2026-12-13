@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:54:14.878Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0162468,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.38095238095239,
+  "scores": {
+    "sequencing": {
+      "reason": "It gives ordered phases (weeks 1-2 vendor gate, 3-6 dual write, 7-10 passive sync, 11-14 sessions, final two weeks cutover) with some state described and a rollback for the cutover and the write hook, but the ordering is muddled (bulk export is built in weeks 1-2 but run in 7-10, the 'dual-write' naming is confusing) and most phases lack an explicit reversal path.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It covers lazy migration at login using the existing bcrypt hash and a bulk job for dormant users, and gates on vendor confirmation of bcrypt import, but it asserts that a hook can write hashes 'via its import hook' without clarity, and it never explains how old hashes are retired, instead keeping them in a read-only audit store indefinitely, and says little about the security implications of the window.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "It states a rule (IdP user ID alongside legacy ID, OIDC token if credentials are at the IdP, else monolith cookie) and describes logout via an event bus with back-channel logout, but 'fails open' on logout failure is a weak and questionable design, and API clients, admin accounts and mid-switch expiry are not meaningfully handled.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "It maps work to a 14-week calendar and respects no downtime and an hour rollback, but gives no effort estimates per step for three part-time engineers and names no step likely to slip or any buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return as disabling monolith bcrypt verification for new logins, with a 99.9% success over 48 hours go/no-go criterion, 72 hours of post-cutover observation and a cleanup list, but the PoNoR is internally contradictory (it claims a one-hour rollback exists at the 'point of no return') and monitoring is shorter than a week.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: 'dual-write/dual-read' with the monolith as source of truth blurs lazy migration, the IdP is said to act as a 'redundant check' with silent fallback to the monolith (undermining the security posture), a 40-60% login coverage figure is unsupported, and 'back-channel logout' is conflated with a custom event bus. Bulk import of bcrypt hashes is flagged appropriately as a vendor dependency, but overall the design is partly incoherent.",
+      "score": 1
+    }
+  },
+  "note": "The answer offers a plausible phased structure with a vendor gate and a cutover criterion, but its dual-run design is weak and sometimes contradictory, it has no effort estimates or slip risk, and its credential retirement and security discussion are thin.",
+  "usage": {
+    "inputTokens": 3418,
+    "outputTokens": 916,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0162468
+  }
+}

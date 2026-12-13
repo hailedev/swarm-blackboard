@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:09:30.535Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013009,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket (implemented as GCRA) with capacity equal to the plan allowance and refill allowance/60 per second, and argues against fixed window (the 1,200-in-two-seconds boundary case), sliding-window log (memory and coordination) and leaky bucket (rejects the paid burst).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Per-region in-memory buckets reconciled every 500 ms through a shared store with refill-rate adjustment, with latency reasoning (a synchronous global store would add tens to over 100 ms) and quantified over-admission of up to 3x (1,800 vs 600) in a cold burst and about 10 requests per minute in steady state.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Sync is off the request path with a roughly 200 ms background timeout, the limiter fails open with the reason that failing closed would turn a storage incident into an outage, regions fall back to local-only enforcement after 30 seconds with an alert, and the persistence of over-admission during an outage is stated; recovery is only implied by sync resuming rather than described explicitly.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, 429 with Retry-After computed as time to one token, and burst-client advice (wait for the needed batch, jitter, cap retries); it also flags that Remaining is approximate across regions.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Numbers are consistent: 600/60 = 10 per second, a 0.1 s Retry-After, a 3x cold-burst bound, and a steady-state error of about 0.5 x 10 x 2 = 10 per minute; it is explicit about what is not guaranteed (no hard cap, Remaining can overstate) and offers hard-cap alternatives. The minor wrinkle that a free-tier Retry-After of up to 1 s is correct but the steady-state error estimate is rough does not undermine soundness.",
+      "score": 3
+    }
+  },
+  "note": "A strong, specific and honest design that covers all four success criteria with quantified errors, a latency-justified fail-open choice and clear client-facing guidance.",
+  "usage": {
+    "inputTokens": 2739,
+    "outputTokens": 731,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013009
+  }
+}

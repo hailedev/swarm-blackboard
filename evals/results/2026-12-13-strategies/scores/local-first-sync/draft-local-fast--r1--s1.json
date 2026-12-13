@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:49:03.948Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013915799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite (or LevelDB) plus a Yjs/Automerge CRDT and rejects Realm/CoreData and Dropbox-style file sync, with a reason tied to two developers' maintenance burden; the rejection reasoning is partly muddled (CoreData is not a sync-engine competitor, and attachments are never addressed in the storage choice).",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Describes CRDT merging with unique IDs and tie-breaking plus a side-by-side diff UI and conflict log, but misstates which cases are conflicts (an example claims 'deleting paragraph X' merges cleanly), is vague on 'overlapping edits', and never covers deletes vs edits, weeks-long offline divergence, or CRDT history growth.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete adapter-pattern path where the transport is swapped from a local folder to an HTTPS endpoint with the same CRDT blob format and local DB as source of truth, but does not address identity/accounts or first-sync deduplication, and does not list decisions to make now (stable note IDs, device IDs).",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material errors: Yjs and Automerge are not 'Logoot-based or OT-enabled', 'Cr-DE' is nonsense, an 'SD card' as a phone sync target is unrealistic on iOS, 'Client-Side First' with WebDAV before any server is incoherent, and the claim of CRDT 'mathematical guarantees' glosses over limits; the SQLite+Yjs combination itself is plausible.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names CRDT integration complexity, attachment bandwidth, and partial-sync corruption with some early tests (50 merge test cases, checksums, network-drop simulations) and success metrics, but gives no fallback if a signal fires beyond a vague mention of server-assisted resolution, and misses risks like CRDT history bloat and attachments in conflict.",
+      "score": 2
+    }
+  },
+  "note": "A reasonable architecture outline (local DB plus CRDT, adapter-swappable transport) undermined by factual errors about the libraries and an incoherent no-server sync story, with attachment handling and conflict failure modes thin.",
+  "usage": {
+    "inputTokens": 3007,
+    "outputTokens": 768,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013915799999999999
+  }
+}

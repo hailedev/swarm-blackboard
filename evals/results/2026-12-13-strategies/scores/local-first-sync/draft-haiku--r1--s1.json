@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:48:52.590Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0154385,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for metadata/text plus content-addressed filesystem blobs, and rejects key-value stores, server-first Postgres ('forces a server before there is a product') and flat JSON files, with reasons tied to offline use, 10 MB attachments and the no-server constraint.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Specifies a sequence CRDT for text, per-field LWW for metadata, tombstoned attachment references, and a quiet 'merged' notice with a 'View earlier version' snapshot instead of a pick-one dialog; it names the attachment-removed-on-one-device case and merge-readability surprise but does not address delete-vs-edit of whole notes or devices offline for weeks.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path: same op log and protocol in both phases, hosted service as just another peer, keys generated on device from day one, protocol version in each batch, and the server must accept all shipped op formats, so users change a setting rather than migrate; it also states what to decide now (keys, versioning, transport).",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The parts are real and fit together (SQLite, Yjs/Automerge-style CRDTs, content-addressed blobs, tombstones), and it flags that library maturity must be verified; however it hand-waves release-one peer sync ('local network transport or file-based exchange'), which is non-trivial on iOS/Android, and it is light on precise limits or guarantees.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Names five risks (log growth, merge surprises, attachment cost, key loss, team capacity) with concrete early tests (fuzz merge test, log-size measurement, dogfooding, throttled 10 MB sync) and says to adjust the CRDT or add compaction if signals fire, but gives fallbacks only for some risks and none for key loss or team capacity.",
+      "score": 2
+    }
+  },
+  "note": "A strong, coherent answer whose single-protocol-for-both-phases design directly serves the migration constraint; its main weaknesses are the thin treatment of how serverless sync actually works in release one and incomplete failure-case and fallback coverage.",
+  "usage": {
+    "inputTokens": 2718,
+    "outputTokens": 723,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1109,
+    "reasoningTokens": 0,
+    "costUsd": 0.0154385
+  }
+}

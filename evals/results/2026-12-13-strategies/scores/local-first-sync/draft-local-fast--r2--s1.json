@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:49:09.473Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0122378,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite plus a filesystem directory for attachments and rejects JSON files and Realm, with a reason tied to the 10 MB attachment constraint (avoid blob serialization), but the reasons against JSON/Realm are generic and ignore the two-developer constraint.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Describes Yjs/Automerge-style CRDT merging, LWW for metadata, and a diff view on conflict, but does not address how attachments, deletes, or weeks-long offline divergence fail; it also muddles the user-visible behaviour (a diff view for a CRDT that merges automatically).",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path (local DB as source of truth, optional login, account ID, replay ops to server) but the 'Last Synced Timestamp' replay is vague, there is no stable note/device ID decision, and it does not say what to fix now in the on-disk format beyond a version counter.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material errors: it calls 'an Operational Transformation-inspired approach or a vector clock-based system like Yjs or Automerge' (OT and vector clocks are different from Yjs/Automerge), claims no text is lost while also expecting interleaving 'markers' and a manual diff view, and it ignores that CRDT op history growth and attachment sync have no CRDT story.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names CRDT complexity, attachment sync on poor networks, and state divergence at first login, each with an early test (week-one proof of concept, simulated bad networks, multi-device integration tests), but gives little in the way of fallbacks if a signal fires.",
+      "score": 2
+    }
+  },
+  "note": "A reasonably complete answer that covers all four success criteria with concrete choices, but its conflict handling is internally inconsistent, it conflates CRDT/OT/vector-clock concepts, and it largely omits failure cases for attachments and deletes and fallbacks for risks.",
+  "usage": {
+    "inputTokens": 2658,
+    "outputTokens": 670,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0122378
+  }
+}

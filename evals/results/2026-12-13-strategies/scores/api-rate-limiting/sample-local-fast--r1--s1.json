@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:51:29.578Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012569,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.888888888888886,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and argues it against fixed windows and sliding window logs for bursty jobs, noting complexity and latency, but never states bucket size or refill rate (e.g. capacity 600, refill 10/s) and the sliding-window critique is loose.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes per-node in-memory buckets with async publish to Redis Cluster and names N-times over-admission across regions, but gives no region-to-store latency, and the 'capped by synced global count' mechanism is vague and in tension with the 'local-only' framing.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with the reasoning that local checks need no network I/O so latency stays under 5ms, and the local in-memory bucket is the fallback, but it names no timeout and gives no recovery story beyond sync workers dropping updates.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies 429 plus X-RateLimit-Limit/Remaining/Reset headers, Retry-After derived from refill rate, and exponential backoff with jitter; advice for burst clients is thin and the Retry-After claim of 'aligning with the minute-long window' is loosely stated.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound but with questionable claims: tokens are 'initialized' to the full plan limit per node, the 'up to N times quota' bound is stated while also calling lag-bounded error 'acceptable', and suggesting clients retry on other regions invites more over-admission; it does name its flaws (region hopping, restart resets) without quantifying the lag window.",
+      "score": 1
+    }
+  },
+  "note": "A competent and readable design that covers all four success criteria at a reasonable level, but it lacks concrete parameters, timeouts and quantified error, and its state-sync mechanism is somewhat hand-wavy and internally inconsistent.",
+  "usage": {
+    "inputTokens": 3054,
+    "outputTokens": 624,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012569
+  }
+}

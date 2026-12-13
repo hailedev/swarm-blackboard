@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:07:40.457Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012657799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 47.22222222222222,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite plus a filesystem directory for attachments and rejects JSON files and Realm with reasons; the attachment-as-file point ties to the 10 MB constraint, but the rejection rationale is generic (querying, locking) and never ties to the two-developer constraint.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Describes a CRDT mechanism (Yjs-style character-level merge) with LWW for metadata and a diff view for ambiguous merges, but the user-visible behaviour is muddled ('markers', a diff view that CRDTs don't naturally produce) and it never covers failure modes such as attachments, deletes versus edits, or weeks-long offline divergence.",
+      "score": 1
+    },
+    "migration": {
+      "reason": "Gives a concrete outline (local DB as source of truth, sync token initialised to null, Account ID on first login, server replays operations, optional overlay), but it relies on a replay of operation history that the local schema (version counter and timestamps) doesn't actually store, and it does not say what to fix now, such as stable note IDs, device IDs, or persisting the CRDT update log.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material errors: it calls 'Operational Transformation-inspired' and 'vector clock-based' approaches equivalent to Yjs/Automerge (Yjs is neither OT nor vector-clock based), suggests timestamps give 'causal ordering', and says CRDTs yield interleaved 'markers' and conflict diffs; it never mentions CRDT history growth or attachment handling in merge.",
+      "score": 0
+    },
+    "risks": {
+      "reason": "Names CRDT implementation complexity, attachment sync on poor networks, and first-login state divergence, each with an early test (week-one proof of concept, simulated bad networks, multi-device integration tests), but gives no fallback if a signal fires, and misses the biggest risk of CRDT document size and history growth.",
+      "score": 2
+    }
+  },
+  "note": "A readable, structured answer that covers every required section, but its conflict handling is vague and its CRDT claims contain technical mistakes, and the migration path depends on state it never stores.",
+  "usage": {
+    "inputTokens": 2658,
+    "outputTokens": 712,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012657799999999999
+  }
+}

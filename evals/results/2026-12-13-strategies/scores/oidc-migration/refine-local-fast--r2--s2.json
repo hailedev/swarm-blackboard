@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:12:18.188Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014364799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 47.61904761904761,
+  "scores": {
+    "sequencing": {
+      "reason": "It gives week-ranged phases ending in a cutover and a reversal path (feature flags/remove service) for each, but the phases overlap in content (weeks 3-6 and 7-10 both describe IdP-first with fallback), little is stated about the state after each, and the order is not justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes a lazy migration at login (verify against bcrypt, push plaintext to the IdP hook, flag as migrated) and acknowledges dormant users, but it never plans for them (campaign, cohort, deadline), leaves their hashes in the monolith 'indefinitely', and says nothing on retiring hashes or the security risk of the window.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "It states a rule that migrated users get OIDC tokens while others keep legacy cookies and that old sessions stay valid until they expire, but logout, token validation in the monolith, API clients, admin accounts and expiry mid-switch are not covered.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "It gives week ranges that roughly fit a quarter and stresses feature-flag rollback within an hour, but there is no per-step effort estimate for three part-time engineers, and no step is named as most likely to slip or buffered.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return as disabling the local bcrypt check via a flag and says what to clean up, but the criterion ('all active users have had an opportunity to log in') is vague, there is no post-cutover monitoring period, and calling a flag-revertible step the point of no return is internally inconsistent.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "There are material problems: the opening 'dual-read' step pushes hashes from a standalone service before any login, which contradicts a login-time hook; the IdP is described as storing the monolith's hash and validating it; the plan leaves the monolith as permanent credential authority, so it never ends with OIDC in control; and the cutover is called both irreversible and instantly reversible.",
+      "score": 1
+    }
+  },
+  "note": "The answer is a plausible lazy-migration outline with feature-flag rollback, but it is vague on sessions and dormant users, lacks effort estimates and risk buffering, and its cutover and correctness are muddled and inconsistent.",
+  "usage": {
+    "inputTokens": 3277,
+    "outputTokens": 756,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014364799999999999
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:12:25.539Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013674799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "Four phases with weeks, each ending with a stated state (e.g. 'provider is reachable... flag can be removed in one deploy', 'flag off resumes sole authority') and rollback via flags, but the order is only loosely justified and the cutover sub-steps are not placed on the calendar.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login (verify against bcrypt, create in IdP, mark migrated) and keeps dormant users on the legacy path, then defers them to a business decision on reset; but it never plans how to bring dormant users over, muddles the mechanism (hook calling monolith vs forwarding plaintext), and says little on the security implications of the window beyond TLS and not logging passwords.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Gives a rule that existing monolith sessions stay valid until expiry, new sessions come from the provider with the monolith minting a local session mapped by subject, and logout clears both; but API clients, admin accounts and expiry mid-switch are not addressed.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Phases are sized in weeks and engineers are assigned in phase 1, and it admits the quarter is tight and says the cutover should slip rather than be rushed, but gives no per-step effort estimate and does not name or buffer the step most likely to slip.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the irreversible step as deleting local hashes after a gate of green checks and several stable days, with a cleanup list (column, fallback branch, bcrypt dependency, revoke import credentials); however, post-cutover monitoring for a week is only loosely implied and the criterion for dormant users is vague.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly sound, but contains questionable points: provider-first with monolith fallback is described confusingly, rollback after hash deletion is said to be possible 'within the quarter' while hashes are retained, the plan to forward plaintext passwords is an awkward design, and token introspection claims for revocation are asserted loosely.",
+      "score": 2
+    }
+  },
+  "note": "A coherent, mostly sound lazy-migration plan with flag-based reversibility and a clear one-way step, but thin on dormant-user handling, dual-run edge cases, and effort estimates or slip buffering.",
+  "usage": {
+    "inputTokens": 2877,
+    "outputTokens": 767,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013674799999999999
+  }
+}

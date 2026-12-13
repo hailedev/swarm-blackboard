@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:51:06.132Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013161,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with capacity equal to the plan allowance and refill of allowance/60 (e.g. 10 tokens/s at 600/min), and compares it against fixed window (boundary doubling), sliding-window log (memory cost), and leaky bucket (rejects the legitimate 2-second burst).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Uses per-region local buckets holding a third share, rebalanced asynchronously every 1-2 seconds, rejects a global counter on cross-region latency grounds, and quantifies overshoot (~20 requests at 600/min, ~200 at 6,000/min) plus early rejection under regional skew.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Takes the store off the synchronous path, sets a 20 ms store timeout, keeps last-known shares when slow, falls back to a capped static per-region limit after about 30 seconds, and fails open with alerting (free tier closed); recovery is only implied by resuming reporting and rebalancing rather than described explicitly.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies 429 with Retry-After, RateLimit-Limit/Remaining/Reset headers on every response, notes Retry-After rounding, advises jittered backoff with Retry-After as a floor, and says burst jobs can pace themselves from the headers.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and consistent with the constraints (10 tokens/s refill, ~3% overshoot figure, monotonic clocks), and it explicitly lists what it does not guarantee; one minor slip is that a sub-second Retry-After rounded to a whole second is labelled a floor, which is fine, but the 2-second interval overshoot is applied at the full rate even though a regional share is sub-capacity.",
+      "score": 3
+    }
+  },
+  "note": "A thorough, honest design that addresses all four success criteria with quantified inaccuracy, a bounded fail-open policy, and explicit statements of its limits.",
+  "usage": {
+    "inputTokens": 3150,
+    "outputTokens": 664,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013161
+  }
+}

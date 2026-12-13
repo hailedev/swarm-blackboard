@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:13:03.721Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0158568,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 71.42857142857143,
+  "scores": {
+    "targets": {
+      "reason": "Gives numeric week-six targets (flake under 2% of runs, median under 25 min, p90 under 35 min, 80% fewer full re-runs) and a baseline method over 30-60 days of CI history, and the caveats note that two engineer-weeks is tight and may not cover structural problems, though it never says plainly what is and isn't reachable.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "Describes a method before fixing: tagging re-run-passing failures by cause categories (timing, shared state/order, clocks/random, external services, resources, product races), randomised order and per-file isolation, 50x local reproduction, and ranking by flake frequency times merge-blocking; it adds a per-test result log in CI but is only partly automated and does not say how the re-run history is captured automatically.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Interventions are ordered (quarantine, fix top ten, infra, speed-ups) with some costs (half a day, 0.5 engineer-weeks, one to two days each), and the budget is roughly consistent, but the per-intervention costs don't clearly sum to two engineer-weeks, prioritisation by payoff per effort is only implicit, and nothing is explicitly left out.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "Names several specific levers (sharding browser tests across 4-6 jobs, fail-fast unit tests first, dependency and artefact caching, moving duplicate e2e scenarios to nightly, a pipeline time budget, critical path versus total compute) with qualitative effect, but gives no quantified expected savings per lever and only discusses the risk of retries, not of the CI-time levers themselves.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "Offers a concrete mechanism: a fix-or-quarantine window of five working days with an owner and tracked issue, automatic flagging of re-run passes, a weekly dashboard with a 2% threshold triggering a fix-before-features response, and new tests run repeatedly before merge with author responsibility, which names who is responsible and what happens on breach even if the enforcer is not explicit.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Technical claims are sound (explicit waits, hermetic tests, retry-with-reporting masking risk, sharding limited by the longest shard) and the numbers fit the constraints, and it flags assumptions to verify and the limits of retries, though it slightly blurs the flake-rate definition (8% of runs vs. share of failing runs) and doesn't say what the plan can't guarantee.",
+      "score": 2
+    }
+  },
+  "note": "A well-organised, technically sound plan that covers all required elements with specific levers and a good prevention rule, but its effort accounting is loose, it leaves nothing deliberately out, and it quantifies CI-time gains only qualitatively.",
+  "usage": {
+    "inputTokens": 3138,
+    "outputTokens": 933,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0158568
+  }
+}

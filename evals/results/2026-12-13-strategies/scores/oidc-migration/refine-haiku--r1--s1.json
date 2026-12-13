@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:53:08.734Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0154708,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "sequencing": {
+      "reason": "Week-banded steps (1-2 gate, 3-4 OIDC behind flag, 5-6 hook, 7-9 ramp, 10-11 flip, then soak and cleanup) each name a state and a reversal (flag off, ramp to zero, flip reversible via hash sync), but the ordering is justified only lightly and the tail of the quarter is compressed.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration through a hook that verifies the bcrypt hash at login with no plaintext stored, hardens the new credential-oracle endpoint, and handles dormant users by keeping hashes read-only and the hook live; it is somewhat muddled between 'the IdP verifies imported bcrypt' and 'the monolith verifies', and retirement of hashes is only 'read-only then dropped'.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Gives a clear rule (monolith session is the authority, IdP login creates a monolith session in the callback), logout ends both, password change invalidates sessions via back-channel logout or session version, and admin revocation across both; API clients, session expiry mid-switch and admin accounts as a special case are not covered.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits an inline week schedule and gives one engineer-week for the sync webhook, but there is no per-step effort estimate, and the step most likely to slip (the IdP's bcrypt hook support, or hitting the migration threshold) is gated rather than named and buffered.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the flip criterion (threshold met, two weeks at baseline error rate, tested restore), a distinct point of no return (hash column read-only after a two-week soak), post-cutover monitoring for a billing cycle, and an explicit cleanup list including form, routes, verification endpoint, hook, secret rotation and flags.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound and notably honest about limits (bcrypt compatibility gate, a login-triggered hook cannot reach 100%), but the dormant-user handling is internally inconsistent: it retains hashes and the hook for dormant users yet also posits a reset fallback, and 'password change in the IdP' syncing back to the monolith hash is hand-waved.",
+      "score": 2
+    }
+  },
+  "note": "A solid, security-aware plan with good gating, a clearly identified point of no return and thorough cleanup, but weaker on per-step effort estimates, naming the likeliest slip, API-client and edge-case sessions, and a coherent endgame for dormant users.",
+  "usage": {
+    "inputTokens": 3320,
+    "outputTokens": 858,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0154708
+  }
+}

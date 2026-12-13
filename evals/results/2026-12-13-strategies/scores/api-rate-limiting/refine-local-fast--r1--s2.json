@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:10:11.600Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013183,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.77777777777778,
+  "scores": {
+    "algorithm": {
+      "reason": "It names a token bucket and argues it fits bursts because tokens accumulate and are spent in batches, with a brief contrast to leaky bucket and sliding window log on O(1) cost, but it never states bucket size or refill rate (e.g. 600/min means capacity 600, refill 10/s) and the comparison on memory/accuracy is thin.",
+      "score": 2
+    },
+    "state": {
+      "reason": "It describes a Redis Cluster as the central reconciliation store with per-region local caches refilled asynchronously, and says three regions could admit up to 300% of quota, but it never says how the quota is divided or reconciled, never gives a sync interval or cross-region latency, and mislabels the overage as 'over-limiting' when it is over-admission.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "It chooses fail-open with the reasoning that the API must keep serving, and it leans on local-cache consumption, but it gives no explicit timeout figure against the 5ms budget, and the claimed fallback of a 'generous local burst allowance' is vague, with no recovery described when the store returns.",
+      "score": 1
+    },
+    "client": {
+      "reason": "It specifies X-RateLimit-Limit, X-RateLimit-Remaining, a 429 with Retry-After, and backoff with jitter, but omits a reset header, gives no concrete Retry-After computation, and offers no advice tailored to burst clients such as scheduled jobs.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims conflict: it calls the 'authoritative state' both Redis and local, says the local cache refills 'asynchronously' yet that a cold-cache miss is rare, calls overage 'over-limiting', and says the safety cap of 10,000 rpm is a 'local hard limit' that still allows free users (60) far above plan, which undermines the free tier; the 300% worst case is plausible but the bound is asserted without derivation.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable local-first token bucket sketch with an honest 3x over-admission figure and standard headers, but it is vague on how quota is partitioned across regions, lacks concrete timeouts and parameters, has internal inconsistencies, and the fail-open fallback is under-specified.",
+  "usage": {
+    "inputTokens": 2796,
+    "outputTokens": 737,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013183
+  }
+}

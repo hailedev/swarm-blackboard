@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:52:31.396Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0146888,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 33.33333333333333,
+  "scores": {
+    "sequencing": {
+      "reason": "It gives week-by-week steps (Weeks 1-4) with a state stated at the end of some weeks and a general 'One-Hour Rollback Protocol' of reverting DNS/routing, but the later steps have no per-step reversal and the quarter is mostly unaccounted for after Week 4.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "It describes migrating at login plus a nightly batch job that extracts bcrypt hashes for dormant users and pushes them to the IdP, so dormant users are covered, but exporting and bulk-pushing hashes contradicts the lazy-migration approach and its security implications are not discussed. Retiring the old hashes is just 'delete the local user table'.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "It hand-waves 'parallel session tokens or a unified session ID format' and a 'shared secret or token signature verification method that both systems trust' with no clear rule on which system owns a session, no logout behavior, and no handling of API clients or admin accounts.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "The plan is laid out in weeks, but it gives no effort estimates for three part-time engineers, does not name the riskiest step, and does not buffer it. Only about 4 of 13 weeks are scheduled.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It gives a criterion (95% of active users authenticated via the IdP), a disable-session-creation then decommission sequence, and a cleanup list, but the 95% threshold would strand the other 5%, the plan contradicts itself by calling the point of no return both 'gradual' and a single retirement step, and it has no week-long post-cutover monitoring.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "There are material problems: it claims a hook that ingests bcrypt hashes through a 'dual-write' on login, sends the hash from the monolith to the IdP, verifies sessions 'against the IdP's stored hash', and says 'for an hour' both systems issue sessions. It also confuses OIDC discovery routing with login preference, and says rollback is by DNS, which doesn't match session or credential state.",
+      "score": 1
+    }
+  },
+  "note": "A plausible-sounding but muddled plan with several technical mistakes (hash export, session verification against hashes, vague shared sessions) and thin treatment of dual-run, effort and slip risk.",
+  "usage": {
+    "inputTokens": 3324,
+    "outputTokens": 779,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0146888
+  }
+}

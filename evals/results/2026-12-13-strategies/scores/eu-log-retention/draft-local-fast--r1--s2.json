@@ -1,0 +1,46 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:16:49.313Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 54.54545454545454,
+  "scores": {
+    "schedule": {
+      "reason": "Gives 90 days for app logs, 18 months for infra logs, one year for audit logs and 90 days for backups, each with a purpose-linked reason, but the reasons are shaky (the app-log period is tied to a backup window rather than to its own purpose, and the 18-month infra figure is justified by vague US litigation norms), and there is no pseudonymisation or free-text minimisation within any class.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "It notices the conflict between the 30-day promise and 90-day backups, but resolves it by reinterpreting the contract as covering only 'accessible' data, offers only a vague 'keys managed separately' with no per-tenant keys, and leaves app logs with the customer's identifiers for 90 days, which is itself beyond the 30 days promised.",
+      "score": 1
+    },
+    "enforcement": {
+      "reason": "Names concrete mechanisms (index lifecycle management for logs, a cron job overwriting snapshots, immutable storage for audit logs) and monthly verification scripts, but the cron/pg_dump overwrite is crude, the immutable store for audit logs is hand-wavy, and there is no deletion report or certificate trail that proves per-customer deletion.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "Cites storage limitation (Art. 5(1)(e)), integrity and confidentiality, accountability, and notes deletion requests handled via technical means, and it disclaims litigation holds, but it never discusses controller/processor roles, lawful basis is only mentioned negatively, the 'spirit of the contract' argument and 'statute of limitations covers GDPR enforcement' claims are loose, and there is no explicit 'not legal advice' caveat.",
+      "score": 2
+    },
+    "fit": {
+      "reason": "The approach is plausible for six engineers, using standard tools such as ILM policies and cron jobs with a monthly script, but it does not name owners for each mechanism and does not present a minimal defensible first version.",
+      "score": 1
+    }
+  },
+  "note": "A competent but uneven policy: concrete schedule and tooling, yet the deletion-promise reconciliation rests on reinterpreting the contract rather than shortening backup/log windows or using per-tenant keys, and it leaves ownership and contract alignment unaddressed.",
+  "usage": {
+    "inputTokens": 2613,
+    "outputTokens": 755,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012999
+  }
+}

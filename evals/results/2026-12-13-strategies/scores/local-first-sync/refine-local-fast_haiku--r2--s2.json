@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:08:57.877Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0144978,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for metadata plus filesystem files with a content hash for attachments, and rejects Realm because its format is proprietary and harder to inspect or migrate; the rejection is tied loosely to sync evolution rather than clearly to offline/attachment/two-developer constraints, and the sync-without-server claim is vague.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Gives a concrete mechanism (Automerge character-level CRDT, rejects LWW and OT) and user-visible behaviour (merged note with origin markers, Conflict History to restore snapshots), and notes title conflicts; it does not address attachment conflicts, delete-vs-edit, or long-offline divergence beyond a passing tombstone mention, and the 'markers by device' UI is hand-wavy.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Concrete path: local DB as source of truth, account creation, first login uploads full CRDT state and content-addressed attachments, second device merges with server state, no export/import needed; however it never states what must be fixed now (stable note/device IDs, CRDT format versioning) and the 'server starts empty so no conflicts' claim ignores the multi-device case it later discusses.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly sound, but contains questionable claims: the 'no server' sync strategy never explains how devices sync before a server exists, CRDT interleaving is described confusingly (Automerge doesn't produce 'AB or BA by device ID' as a user-conflict case), 'do not store CRDT in SQLite blobs' then says use SQLite-backed persistence, and the 'server holds the union' vs 'starts empty' statements are inconsistent.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names CRDT complexity, attachment sync on slow networks, handshake divergence, and metadata growth with concrete early tests (week-one two-device PoC, simulated poor networks, mock-server integration tests, compaction with causal frontier); fallbacks if signals fire are mostly absent beyond refining the UI.",
+      "score": 2
+    }
+  },
+  "note": "A reasonably complete and mostly coherent local-first design with concrete storage, CRDT, and migration details, weakened by an unexplained pre-server sync story, some muddled technical claims, thin treatment of conflict failure modes, and missing fallbacks.",
+  "usage": {
+    "inputTokens": 3198,
+    "outputTokens": 788,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0144978
+  }
+}

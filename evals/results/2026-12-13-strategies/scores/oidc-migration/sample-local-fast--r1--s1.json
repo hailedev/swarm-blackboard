@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:53:23.033Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015018799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 40.476190476190474,
+  "scores": {
+    "sequencing": {
+      "reason": "Four phases of roughly three weeks each with a feature-flag rollback per phase and a stated state after Phase 1 and 2, but Phase 4's 'reversible within an hour' claim conflicts with its own point-of-no-return framing, and the order is asserted more than justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login plus a nightly batch job to push hashes for dormant users, but the batch extraction of bcrypt hashes contradicts the login-time-hook model, and there is no plan for retiring old hashes or discussing the security implications of copying hashes in bulk.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "States a clear rule (old monolith sessions honored until natural expiry, new logins get IdP-issued tokens, no session migration), but logout behaviour, API clients, admin accounts and mid-switch expiry are not covered, and the Phase 3 'validate password hash matches' step has nothing to do with sessions.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Asserts it fits three engineers and a quarter via equal three-week phases, but gives no per-step effort estimate and names no step likely to slip or any buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the PoR (95% of traffic via IdP, 24-48h monitoring) and a cleanup list (remove dual paths, retire hook, archive user table), but the criterion is vague, the point of no return is described inconsistently as both reversible and irreversible, and there is no week-long post-cutover monitoring.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material confusions: the IdP 'ingestion hook accepting bcrypt hashes' is muddled with the login-time migration hook, the 'dual-write of the hash' is not how the hook model works, a nightly batch can't legitimately push hashes the stated way, 'validate IdP hash matches monolith' is unfounded, and 'all users' hashes already in monolith so rollback is safe' ignores password changes made at the IdP after cutover.",
+      "score": 0
+    }
+  },
+  "note": "The answer has a plausible phased structure with feature-flag rollbacks, but it is undermined by technical muddle about how credential migration through a hook actually works, thin dual-run edge cases, and no effort estimates or slip-risk analysis.",
+  "usage": {
+    "inputTokens": 3504,
+    "outputTokens": 776,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015018799999999999
+  }
+}

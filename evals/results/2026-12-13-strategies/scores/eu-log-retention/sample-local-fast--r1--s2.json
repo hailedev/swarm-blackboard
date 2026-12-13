@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:17:32.407Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013643,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 54.54545454545454,
+  "scores": {
+    "schedule": {
+      "reason": "Each class gets a period with a purpose-based reason (90 days app logs for debugging, six months infra logs, one year audit logs, 90 days backups), but minimisation within classes is mostly absent: there is no scrubbing of free text or truncation of IPs, only a vague mention of hashing identifiers.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "It notices the conflict between 90-day backups and the 30-day promise and offers workarounds (separate encryption keys, pseudonymising), but the core approach is to reinterpret the contract as covering only 'active' data. It never shortens the backup window or uses per-tenant keys, and the pseudonymisation of backups is technically hand-waved. The contract wording is not aligned with practice.",
+      "score": 1
+    },
+    "enforcement": {
+      "reason": "It names cron jobs and scheduled scripts for logs and backups, deployed via CI/CD, and a deletion-job audit table kept one year. This is plausible but generic, with no store-specific lifecycle rules or TTLs, and 'immutable' is asserted without a mechanism. Proof of deletion is thin.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "Storage limitation, minimisation, accountability, Art. 5(1)(e), 5(2), Art. 32 and IPs as personal data are used correctly, and the limits section is decent. But it omits controller/processor roles (central for B2B SaaS), lawful basis, and data subject requests, and wrongly frames deletion on customer request as a 'right to be forgotten' workflow.",
+      "score": 2
+    },
+    "fit": {
+      "reason": "It stays lightweight (cron, simple alerting, code review, no SIEM) and acknowledges the engineers act as de facto custodians. However, it does not name an owner per mechanism or define a smallest defensible first version.",
+      "score": 1
+    }
+  },
+  "note": "A coherent, readable policy with sensible periods, but it resolves the 30-day deletion conflict mainly by redefining the promise rather than reconciling it with a concrete technical mechanism, and it misses processor/controller roles and per-class minimisation.",
+  "usage": {
+    "inputTokens": 3205,
+    "outputTokens": 701,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013643
+  }
+}

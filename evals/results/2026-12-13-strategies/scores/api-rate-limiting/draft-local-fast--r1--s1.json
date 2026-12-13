@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:50:47.338Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013983,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and compares it against leaky bucket on burstiness and against sliding window log on cost/latency, with a 60/600 burst example, but never states bucket size and refill rate explicitly (e.g. 600 capacity, 10/s) and its note that sliding window logs are 'computationally expensive' is thin on memory/accuracy.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes a central store (Redis/DynamoDB) plus per-region local caches with async sync, and names the over-admission (up to N times quota, e.g. 180 for a free client), but the cross-region mechanics are vague (no per-region quota split, sync interval only 'every few seconds') and the design is internally muddled about who is authoritative.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with reasoning (availability, local in-memory bucket continues serving, async worker backs off), but gives no concrete timeout value, and recovery is only implied ('global sync fails... local nodes continue'), with 'generous soft-limit' left unspecified.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies 429, X-RateLimit-Limit, X-RateLimit-Remaining and Retry-After plus exponential backoff with jitter, but omits a reset header and gives no advice specific to burst clients (e.g. spreading the scheduled job, reading remaining to pace).",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky or contradictory: a 10-20% over-limit buffer and a 'sliding window counter' bolted onto a token bucket are muddled, the 'consistent hashing to region' idea conflicts with a single global DNS name, 'rate-limit incorrectly less often' is garbled, and the 60 free-tier bucket is conflated with the per-minute refill; it does, however, honestly state the N-times over-admission and region-hopping bypass.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable local-first token-bucket design that honestly names its over-admission and fail-open risks, but it lacks concrete parameters, a timeout, a reset header and burst-client advice, and its mitigation section is internally inconsistent.",
+  "usage": {
+    "inputTokens": 3261,
+    "outputTokens": 724,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013983
+  }
+}

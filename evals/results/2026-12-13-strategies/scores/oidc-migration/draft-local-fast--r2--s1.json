@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:52:38.316Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0148028,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 40.476190476190474,
+  "scores": {
+    "sequencing": {
+      "reason": "It gives an ordered, week-banded sequence (weeks 1-2, 3-6, 7-10, 11-14, final two) with a stated state and a reversal line for most phases, but the order is weakly justified, the 'dual-read' state in step one is incoherent, and the final step's claimed reversibility is shaky.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes lazy migration at login (verify against the monolith's bcrypt, push the plaintext to the IdP), but muddles it with a batch job that 'pushes bcrypt hashes' and an unresolved 'if the IdP supports offline hash ingestion' hedge, and its handling of dormant users ends in a forced reset after cutover, which breaches the no-forced-reset constraint.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "It says sessions before the switch stay valid until expiry and that both OIDC tokens and legacy cookies are supported, but it gives no clear rule for which system owns a session, no logout behaviour, and no mention of API clients or admin accounts.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "A week-by-week schedule is given and it assumes part-time engineers, but there are no effort estimates per step, no named step likely to slip, and no buffer, and it contains oddities such as 'two engineers migrate the same account simultaneously'.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return as disabling bcrypt verification and removing the fallback, and lists cleanup (archive the password tables, remove the hooks), but it gives no measurable criterion for reaching it, no post-cutover monitoring period, and it contradicts itself by calling the point of no return reversible by re-enabling bcrypt.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: a 'dual-read' state with the IdP's hashed storage, a plaintext password sent via an asynchronous background task, 'distributed locks' for engineers, a 40-60% login-coverage figure asserted without basis, and a 'forced reset only upon next login' that contradicts the constraint and the idea of a point of no return.",
+      "score": 1
+    }
+  },
+  "note": "The answer has a reasonable phased skeleton and gets the core lazy-migration idea, but it is vague on sessions, effort and criteria, contradicts the no-forced-reset constraint for dormant users, and is internally inconsistent about reversibility at the point of no return.",
+  "usage": {
+    "inputTokens": 3226,
+    "outputTokens": 810,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0148028
+  }
+}

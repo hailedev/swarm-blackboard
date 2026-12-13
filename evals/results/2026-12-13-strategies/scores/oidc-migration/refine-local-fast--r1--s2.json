@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:12:11.095Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0150088,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 33.33333333333333,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives week-by-week phases (Weeks 1-4) ending with OIDC as sole source, but reversal paths are asserted only generally ('monolith retains hashes') rather than per step, there is no stated state after Week 4 through the end of the quarter, and the order is barely justified.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "Describes sending bcrypt hashes from the monolith to the IdP on login plus a background batch export of dormant users, which handles dormant users without a reset; however, it never covers how the old hashes are retired in a security-aware way, and the batch export of all hashes is a questionable bulk-export approach not matching the hook-at-login mechanism stated in the problem.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "Has a rule that old monolith sessions stay valid until natural expiry and new logins go through the IdP, and notes tokens are not translated, but the 'fallback' logic is muddled, logout behavior is not described, and API clients, admin accounts and mid-switch expiry are not addressed.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Spreads work across weeks and mentions staging on a snapshot, but provides no effort estimates per step, doesn't use the full quarter realistically (everything in 4 weeks), and names no step likely to slip or any buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return as 100% of hashes present in the IdP and lists cleanup (delete hashes/user table, remove hooks and fallback), but the criterion is data completeness only, there is no week of post-cutover monitoring before deleting, and deleting the hashes contradicts the one-hour reversibility; the claim that a hotfix could re-enable fallback after the table is deleted is incoherent.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Contains material errors: it assumes the IdP can ingest raw bcrypt hashes for all users in bulk and verify them, 'OIDC discovery endpoint to prefer the IdP' is not a real routing mechanism, 'monolith performs OIDC login' as a fallback is muddled, and it treats the migration as complete when hashes exist rather than when logins are verified.",
+      "score": 1
+    }
+  },
+  "note": "The answer has a plausible phased skeleton and the right instinct about dormant users and old sessions expiring naturally, but it is thin on per-step reversibility, dual-run edge cases and effort estimates, and its bulk-hash-export approach and delete-the-hashes cleanup undermine both correctness and the one-hour reversibility constraint.",
+  "usage": {
+    "inputTokens": 3114,
+    "outputTokens": 853,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0150088
+  }
+}

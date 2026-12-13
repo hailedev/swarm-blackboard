@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:11:48.982Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015398799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 71.42857142857143,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven ordered steps each with a stated end state and rollback (delete client, disable hook, revert flag), but the one-hour reversal is thin for Steps 4-5, and ordering rationale is only partly given (e.g., Step 5 dormant bulk-create sits after the flag already reached 100%).",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration via the hook verifying against the bcrypt hash, a go/no-go check that the IdP stores its own hash, and the dormant-user case, but the dormant handling is circular (they only migrate on login) and the retirement of old hashes is limited to 'drop or archive' with a restricted-access backup and no discussion of the security implications of the window.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Gives a clear rule (monolith session authoritative, provider session advisory), logout propagation to the provider, introspection cache TTL with fail-closed/fail-open windows and the computed six-minute worst case, but API clients are only flagged as uncovered, and admin accounts and mid-switch session expiry are not addressed.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "States that Steps 1-4 likely fit in the quarter and 5-7 may spill, and names the dormant population as the main schedule risk, but gives no per-step effort estimates and no explicit buffer, and spillover past the quarter is accepted rather than planned around.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Defines the point of no return concretely (removing the monolith login and dropping hashes) with a three-part criterion, a verified backup before crossing, a cleanup list, and two weeks of monitoring after; the criterion that the dormant set be empty is arguably unattainable for 40k users and the monitoring window is two weeks rather than a defined rollback period.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims about OIDC, bcrypt and hook migration are sound and it flags the key unknown (does the IdP persist its own hash), but a few statements are shaky: the point of no return is placed before the dormant-user problem is solved, and the 'dual session, monolith authoritative' arrangement and the 'worst-case window' calculation are not fully reconciled with the flag-based reversal.",
+      "score": 2
+    }
+  },
+  "note": "A competent, mostly sound plan with good attention to verifying the IdP hash-storage assumption and honest handling of the dormant-user and timeline risks, but it is weaker on edge cases (API clients, admins), effort estimates and a realistic path for dormant accounts.",
+  "usage": {
+    "inputTokens": 3349,
+    "outputTokens": 845,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015398799999999999
+  }
+}

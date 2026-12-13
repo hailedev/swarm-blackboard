@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:11:41.277Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0144508,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 78.57142857142857,
+  "scores": {
+    "sequencing": {
+      "reason": "Week-banded steps (1-2 gate, 3-4 OIDC behind a flag, 5-6 hook, 7-9 ramp, 10-11 flip, then a soak and final lock) each carry a stated reversal (flag off, percentage to zero, webhook-synced re-enable) and an end state, though the order is only lightly justified and weeks 12-13 are not mapped.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration through a verify-at-login hook with a hardened credential-oracle endpoint, treats dormant users explicitly with a retained read-only hash and recovery path, and covers retirement (read-only then dropped) and the security implications of the window, though the dormant plan is somewhat muddled.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "Gives a clear rule (monolith session is the authority, IdP login mints it in the callback), logout ending both sessions, password-change invalidation via back-channel logout or session-version check, and single-action revocation, but never addresses API clients, admin accounts, or expiry mid-switch.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits a week-by-week quarter, uses flags for one-hour rollback, and gives one rough cost (about one engineer-week for the webhook), but offers little per-step effort and does not name the step most likely to slip or add buffer.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Defines the flip gate (measured threshold, two weeks of baseline error rate, a tested table restore) and the true point of no return (read-only hash column after a two-week soak), with monitoring for a billing cycle and a concrete cleanup list of routes, code, endpoint, secret and flags.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound and honest about limits, e.g. the provider-compatibility gate, the hook realistically not reaching dormant users, and stale credentials after the point of no return; it is somewhat muddled in the dormant-user handling, and the 'reversible while synced' claim glosses over IdP-side password changes.",
+      "score": 2
+    }
+  },
+  "note": "A strong, realistic plan with a well-reasoned gated cutover and credential-migration security detail, but weaker on API clients and admin accounts and on naming the schedule risk.",
+  "usage": {
+    "inputTokens": 3320,
+    "outputTokens": 756,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0144508
+  }
+}

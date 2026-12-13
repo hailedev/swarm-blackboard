@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:54:35.296Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015530799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.38095238095239,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (flake rate 8% to under 1%, CI 45 to under 30 minutes) and says the baseline comes from per-test CI logs, but it never states what two engineer-weeks can and cannot reach and conflates the 8% of runs failing with 8% of tests being flaky.",
+      "score": 1
+    },
+    "diagnosis": {
+      "reason": "It gives a method (aggregate per-test pass/fail history from CI logs, filter tests with <=80% pass rate over 20 runs, categorise causes such as shared state, timeouts, selectors), but the data collection is vague ('caches results to avoid true re-runs', 'detailed logging') and the 80% threshold would miss most real flakes.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It prioritises stop-on-fail and fixing the top 5 flaky tests with a 0.5/1.5 engineer-week split that fits the budget, but the effort estimates are coarse, no payoff-per-effort reasoning is given, and nothing is explicitly left out.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It mentions sharding, stop-on-fail and flagging slow tests, but gives no expected effect for sharding, and it claims stop-on-fail drives the savings even though that only helps failing runs and does nothing for the 45-minute green path; it also ignores caching, scoped job retries and test selection.",
+      "score": 1
+    },
+    "prevention": {
+      "reason": "It proposes a PR gate that re-runs new or modified tests 10 times and rejects the PR on inconsistent failure, which is a concrete mechanism, but it names no owner for quarantined tests, no deadline and no consequence when the rule is breached, and the 10-run gate cannot catch low-probability flakes.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "There are material errors: 8% of runs failing is treated as 32 flaky tests, 'fail fast' is presented as a flakiness fix that would cut the average wait, there is no scoped retry despite engineers re-running the whole pipeline, and fixing only 5 tests is asserted to give <1% without evidence. Quarantine respects the deletion constraint.",
+      "score": 1
+    }
+  },
+  "note": "The answer has a sensible shape (measure first, fix the top offenders, gate new tests, quarantine rather than delete) but it is thin on CI-time levers, miscounts the flake arithmetic, and overstates what stop-on-fail achieves.",
+  "usage": {
+    "inputTokens": 3590,
+    "outputTokens": 810,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015530799999999999
+  }
+}

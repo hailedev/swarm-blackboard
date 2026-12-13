@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:50:27.675Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0139878,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for metadata plus on-disk files for attachments with content hashes, and rejects Realm for its proprietary format, but never ties the rejection (or the choice) to offline use, 10 MB attachments, or a two-person team beyond a generic 'transparent SQL' remark.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Describes Automerge-style CRDT merge, a 'Conflict History' UI with snapshots and manual choice, and treats title conflicts as conflicts, but the failure analysis is thin: attachment conflicts and delete-vs-edit are not covered, and offline-for-weeks only appears as a metadata-growth note; the interleaving claim ('AB or BA by device ID') is also muddled.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path (local DB is source of truth, account creation, first login uploads full CRDT state and content-addressed attachments, second device merges), but it requires users to create an account and sign in, and the only 'decide now' item is a sync-token column; no explicit decisions on stable note/device IDs, data format versioning or identity are named.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly sound, but contains questionable claims: it says to keep CRDT state out of SQLite blobs and then says to use SQLite-backed persistence for it, it asserts the server 'starts empty' per user while also handling multi-device merges, it claims surfacing 'markers of which device' is feasible without explaining how, and it gives no limits (library size, memory, history growth numbers).",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names CRDT complexity, attachment sync on slow networks, handshake divergence and metadata growth, with early tests (week-one PoC, poor-network simulation, integration tests), but fallbacks are mostly absent (only 'refine the conflict UI'), and no explicit fallback if the CRDT PoC fails.",
+      "score": 2
+    }
+  },
+  "note": "A reasonably complete and coherent answer that covers all four success criteria with concrete mechanisms, but it is weakest on precision (internal inconsistencies, no stated limits), on failure modes of the merge, and on fallbacks when risks materialize.",
+  "usage": {
+    "inputTokens": 3198,
+    "outputTokens": 737,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0139878
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:08:14.322Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0129018,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for metadata plus a CRDT library (Yjs/Automerge) for text and attachments as files on disk with hash pointers, and rejects Realm-style key-value stores and raw strings in SQLite, with the attachment-bloat reasoning tied to the 10 MB constraint, though the Realm rejection is somewhat shaky.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Explains CRDT sequence-based merging, preserved disjoint deletions, and a side-by-side 'Conflicts' pane, but never addresses where it fails: attachment conflicts, delete-vs-edit, or devices offline for weeks, and the claim that a CRDT produces 'ambiguous merges' needing a manual UI is muddled.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path via a transport adapter where the server is just another peer, the same CRDT/JSON data format, and the local DB as source of truth so users re-import nothing; it does not specify identity/auth, note and device IDs, or first-sync handling of existing data, which would need deciding now.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly sound (SQLite+Yjs, attachments on filesystem, hosted server as a dumb peer), but contains questionable claims such as CRDTs resolving edits with 'timestamps' and 'mathematical guarantees' against no lost text, 'file system watchers' as a sync mechanism between phones and laptops, and no precision about Yjs/Automerge size limits or mobile platform constraints.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names CRDT complexity, attachment bandwidth/storage, and partial-sync corruption, and gives early tests (100-edit prototype, CRDT state size monitoring, network-drop integration tests, latency thresholds), but offers little in the way of fallback if a signal fires beyond using a library and GC.",
+      "score": 2
+    }
+  },
+  "note": "A competent, coherent design with a specific storage choice and a plausible zero-migration adapter path, weakened by thin treatment of conflict failure modes, no identity/auth planning for hosted sync, and a few imprecise technical claims.",
+  "usage": {
+    "inputTokens": 2695,
+    "outputTokens": 729,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0129018
+  }
+}

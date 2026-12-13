@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:55:28.240Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015110799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 54.761904761904766,
+  "scores": {
+    "targets": {
+      "reason": "It gives numeric targets (<1% flake rate in the main PR pipeline, <30 min CI) and a baseline method (four nightly re-runs of the full suite plus a CI time breakdown), but the four-run sample is thin for estimating per-test flake rates, and the closing note on what two engineer-weeks can reach is only partial ('100% flake-free is impossible').",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It proposes metadata logging, nightly re-runs on the same commit, a definition of flaky, and cause categories (race conditions, external dependencies, state leakage, brittle selectors), but it omits order dependence and mining of existing CI re-run history, and 'implement a nightly script' is only a partial answer to automatic data collection.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It orders interventions (fix top 5, quarantine the rest, then CI changes) with hour estimates, but the sums are loose: roughly 1 week diagnosis + 1 week fixes + 0.5 week infra is 2.5 engineer-weeks, which exceeds the stated budget. It does not discuss payoff per effort or what is deliberately left out.",
+      "score": 1
+    },
+    "ci-time": {
+      "reason": "It names two specific levers, fail-fast in the integration and browser stages and parallel execution across cores or agents, but gives no expected-effect numbers beyond 'under 30 minutes'. It ignores caching and test selection, and says nothing about the risks each lever introduces, such as hidden shared state under parallelism.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It offers a 'No New Flakes' rule: 3 consecutive local runs before merging and a 24-hour fix-or-quarantine deadline. This is a real mechanism, but it names no owner or enforcer beyond 'code review' and no consequence when the rule is breached or the quarantine grows.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Quarantine-to-nightly, parallelization and re-running to detect flakes are sound, but fail-fast does not cut the duration of green builds, so it cannot support the '<30 min for successful builds' target. Parallelizing by 'cores' is vague. The claim that quarantine drops the rate under 1% ignores that quarantined tests lose PR-time coverage, and the budget arithmetic overruns.",
+      "score": 1
+    }
+  },
+  "note": "A structured, plausible plan with sensible quarantine-first logic and a usable prevention rule, undermined by an effort budget that exceeds two engineer-weeks, a fail-fast lever that cannot deliver the green-build time target, and little treatment of risks or of what is left out.",
+  "usage": {
+    "inputTokens": 3020,
+    "outputTokens": 882,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015110799999999999
+  }
+}

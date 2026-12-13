@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:11:04.181Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0147788,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 38.095238095238095,
+  "scores": {
+    "sequencing": {
+      "reason": "It gives a week-by-week sequence ending with the monolith retired and OIDC in control, with a generic 'One-Hour Rollback Protocol' (revert DNS/routing), but the steps only run through Week 4 of a quarter, per-step reversal is not specified, and the order is not justified.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "It does describe a login-time hook that moves bcrypt hashes, but then adds a nightly batch job that extracts all dormant users' hashes from the DB and pushes them to the IdP, which bypasses lazy migration and puts hash exports at the center of the plan; the later cleanup deletes the local hashes but there is no discussion of security implications of the window.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "Session handling is vague and contradictory ('parallel session tokens or a unified session ID format', 'shared secret or token signature verification') with no clear rule for which system owns a session; logout, API clients, and admin accounts are not covered.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "It uses a week-numbered timeline but gives no effort estimates for the three part-time engineers, and Week 4 is already full traffic cutover with no buffer or identification of the step most likely to slip.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines a point of no return (retiring monolith session issuance) with a criterion (95% of active users authenticated via IdP, sessions expired) and lists cleanup such as deleting the user table and hashes and removing the fallback code, but the post-cutover monitoring is thin and the 95% threshold leaves 5% of users unaccounted for.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "There are material errors: it claims the IdP can ingest bcrypt hashes via an 'ingestion hook' and also validate 'against the IdP's stored hash' while falling back, it contradicts itself on a one-hour rollback after deleting the monolith's hashes, it confuses DNS rollback with a login hook, and the 'for an hour' premise is odd, so the pieces don't fit together reliably.",
+      "score": 1
+    }
+  },
+  "note": "The answer reads as a plausible zero-downtime plan, but it is vague on sessions, front-loads the timeline without effort estimates, and relies on bulk hash export and several contradictory or unsound mechanisms rather than a clean lazy login-time migration.",
+  "usage": {
+    "inputTokens": 3324,
+    "outputTokens": 788,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0147788
+  }
+}

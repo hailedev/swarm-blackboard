@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:10:17.505Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015709,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and argues it against fixed window (2x boundary overload) and sliding window log (memory and latency from storing timestamps), explaining burst accumulation, but never states bucket size or refill rate for any plan, so it misses the parameters needed for 3.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes per-node local buckets plus Redis as source of truth keyed by customer ID with async debit sync, and quantifies over-admission up to 3x (180 vs 60 for a free user), but gives no latency figures, no cross-region Redis topology and no per-region quota split, and the design is muddled about how a debit actually reconciles with local buckets.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open to local hard limits with reasoning, makes Redis calls fire-and-forget off the request path, and notes 3x aggregate exposure, but gives no explicit timeout value and no recovery story when Redis returns, and the local-bucket sizing is vague and internally confusing.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Names X-RateLimit-Limit, X-RateLimit-Remaining, 429 with Retry-After, and advises exponential backoff with jitter and client-side throttling, but omits a reset header and gives little burst-specific guidance (for example spreading a scheduled job's requests).",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The 3x over-admission and clock-skew discussion are sound, and it admits what it gets wrong, but it claims local-first checks make Redis the 'source of truth' while never merging the sync back into local buckets, says each node enforces the full plan limit as local fallback without a per-node split, and tells clients to use both Retry-After and exponential backoff, which conflict.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable, honest availability-first design that names its inaccuracy, but it is vague on parameters, sync mechanics, timeouts and recovery, and repeats itself heavily without adding precision.",
+  "usage": {
+    "inputTokens": 4444,
+    "outputTokens": 660,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015709
+  }
+}

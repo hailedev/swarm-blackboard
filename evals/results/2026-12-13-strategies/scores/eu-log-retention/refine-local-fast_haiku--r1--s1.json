@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:59:33.823Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015049,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 69.6969696969697,
+  "scores": {
+    "schedule": {
+      "reason": "Each class gets a period with a purpose-based reason (30 days for app logs tied to the deletion promise, 6 months for infra logs for forensics, 1 year for audit logs per security's need, 90 days for backups for DR), but there is no minimisation or pseudonymisation within classes (no redaction of free text, no IP truncation or hashing), and audit logs are given no PII-handling treatment.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "It notices the conflict and proposes hard delete plus per-tenant key destruction for backups, with a candid admission that this is functional rather than physical erasure and depends on backup-engine support; however, it does not offer the simpler alternative of shortening backup retention to 30 days or deletion-on-restore, and it never ties contract wording to the practice (no suggested amendment or disclosure of the backup tail).",
+      "score": 2
+    },
+    "enforcement": {
+      "reason": "It names concrete mechanisms per store (ILM policies for logs, backup scheduler rotation, KMS key destruction triggered by termination events) and evidence (KMS logs, ILM rotation reports, snapshot manifests in a read-only account, monthly verification script); weaknesses are that it never defines how logs are \"tagged\" per customer, and that ILM would delete indices on age rather than per-tenant, so the 30-day app-log retention is simply coincidental.",
+      "score": 3
+    },
+    "gdpr": {
+      "reason": "Storage limitation, integrity/confidentiality, accountability and Art. 6(1)(f) with a balancing test are used correctly, and it hedges that crypto-shredding is a technical measure rather than physical deletion; but it omits controller/processor roles (central for a B2B SaaS) and data subject requests, and it states that Art. 6(1)(c) needs an EU legal obligation, which is accurate, while never noting that it is not legal advice or that national rules may differ.",
+      "score": 2
+    },
+    "fit": {
+      "reason": "The design leans on per-tenant encryption of backups, a KMS, an event-driven termination service and monthly verification scripts, which is heavy for six engineers, and it names no owners for any mechanism and does not describe a smallest defensible first version (it even concedes the backup stack may need an upgrade first).",
+      "score": 1
+    }
+  },
+  "note": "A technically coherent answer with good enforcement and evidence detail and an honest framing of crypto-shredding, but it is thin on minimisation, controller/processor roles, contract alignment, and practical scoping for a six-person team.",
+  "usage": {
+    "inputTokens": 3253,
+    "outputTokens": 832,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015049
+  }
+}

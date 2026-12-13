@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:17:39.936Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015259,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 57.57575757575758,
+  "scores": {
+    "schedule": {
+      "reason": "Gives 7 days for application logs, 30 days for infrastructure logs, 12 months for audit logs and 90 days for backups, each with a purpose-based reason (troubleshooting, forensics, security/legal defense, recovery); minimisation is only partial (hashing/masking IDs after termination, audit logs excluding free text) and nothing is stated per class, so it falls short of a 3.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "Spots the backup vs 30-day conflict and proposes a suppression registry with anonymize-on-restore plus honest limits, but the 'Restriction of Processing under Art 6(1)(c) and 17(3)' framing is muddled, 'logical suppression' is arguably not deletion, and it never addresses aligning contract wording with practice (e.g., amending the promise to disclose the 90-day backup tail) or alternatives such as shortening backups to 30 days or per-tenant keys.",
+      "score": 2
+    },
+    "enforcement": {
+      "reason": "Names IaC-defined log rotation and lifecycle policies, provider snapshot retention or a cron job, and WORM bucket policies, and proposes expiration-event metadata logs, quarterly drift checks and provider reports as proof; however, it is vague on specific stores, and the WORM claim conflicts with 365-day deletion without explanation, so evidence is only moderately concrete.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "Storage limitation (5(1)(e)) and integrity/confidentiality (5(1)(f)) are used correctly and IPs are rightly treated as personal data, but Art 6(1)(c) is mislabelled as 'restriction of processing' (restriction is Art 18), lawful basis for logs, controller/processor roles and data subject requests are never discussed, and it asserts the statute-of-limitations alignment loosely; it does state clearly that it is not claiming full Art 17 erasure or US legal hold compliance.",
+      "score": 1
+    },
+    "fit": {
+      "reason": "Relies on Terraform/CI/CD, cron jobs and quarterly checks that a six-person team can plausibly run, but it names no owners for any mechanism, and the suppression registry with restore-time anonymization scripts is heavier than a minimal first version; no 'smallest defensible version first' is offered.",
+      "score": 1
+    }
+  },
+  "note": "A structured and mostly workable policy with sensible per-class periods and an honest admission that it is not claiming full erasure, but it misattributes GDPR articles, omits lawful basis and controller/processor roles, never aligns the contract wording with the 90-day backup reality, and leaves ownership unassigned.",
+  "usage": {
+    "inputTokens": 3113,
+    "outputTokens": 881,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015259
+  }
+}

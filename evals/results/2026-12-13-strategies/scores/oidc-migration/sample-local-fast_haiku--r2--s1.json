@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:54:00.444Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0152968,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives week-ranged stages (groundwork, mirroring, shadow verification, flip authority, final removal) each with an end state and a rollback (flag off, flip back to local-first); the order is reasonably justified (prove IdP agreement before relying on it), but weeks 11-13 are only sketched and per-step reversal is stated tersely.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes login-time mirroring of bcrypt hashes, an idempotent job, and an explicit dormant-user case with a measured-share decision and a reset-only-for-long-dormant fallback; hash retirement via restricted archive then drop is covered, but the security window is thin and the mechanism is muddled (it says plaintext is available at login yet sends only the hash, and never states the hook-at-login pattern clearly).",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States a clear rule (local sessions stay valid to expiry, new mirrored-user sessions carry IdP identity, monolith session remains access authority, OIDC subject mapped to local user ID) and requires dual logout, and notes API clients as an open question; admin accounts and mid-switch expiry edge cases are barely covered.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits the plan into a quarter and says weeks 1-10 are deliverable with confidence while cutover/cleanup serve as buffer, and names week-1 risk (bcrypt compatibility), but gives no per-step effort estimates for three part-time engineers and does not clearly name the single step most likely to slip.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Identifies the point of no return as deleting the local bcrypt path, with three explicit entry criteria (all active users mirrored or excepted, two weeks of IdP metrics, backup restore drill) and a cleanup list (remove hook and job, retire endpoint, revoke credentials, delete archive); post-cutover monitoring for a week is not specified.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly sound and honest about limits (IdP may not support the bcrypt variant; hash-import rate limits), but it is internally inconsistent: it says the login handler authenticates locally while the hook is the IdP's migration mechanism, and the 'authority' flip contradicts the hook-based design; it also quietly weakens the no-forced-reset requirement for dormant users.",
+      "score": 2
+    }
+  },
+  "note": "A competent, mostly well-structured dual-authority plan with good flags, explicit criteria for the point of no return, and honest open questions, but thin on effort estimates, edge cases (admins, API clients), and clarity about how the IdP hook actually fits the login flow.",
+  "usage": {
+    "inputTokens": 3078,
+    "outputTokens": 889,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0152968
+  }
+}

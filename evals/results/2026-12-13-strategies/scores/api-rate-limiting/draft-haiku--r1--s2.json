@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:09:04.991Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0152665,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 88.88888888888889,
+  "scores": {
+    "algorithm": {
+      "reason": "Selects a token bucket with stated parameters (capacity equals the per-minute allowance, refill equals allowance/60) and compares it against fixed-window (a 1,200-request boundary burst), sliding-window log (per-request timestamp memory cost) and leaky bucket (rejects the legitimate burst).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region in-memory buckets with an equal-share split, then proportional reconciliation every ~1s, rejects a single global counter because of 60-150 ms cross-region RTT, and quantifies over-admission (~100 requests at 6,000/min, ~10 at 600/min) plus under-admission when traffic is skewed to one region.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "The hot path never touches the network so the budget holds, and it describes skipping reconciliation when the store is slow, falling back to the equal-share local limit after an outage threshold, and failing open on limiter errors with a bounded overshoot; however it gives no explicit timeout value and only vaguely covers recovery once the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, 429 with Retry-After, retry with jitter, and the thundering-herd warning, but gives little burst-specific advice (e.g. pacing sends or reading remaining before a burst) and its own Retry-After arithmetic is mildly muddled.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The claims are sound and numbers are consistent with the constraints, and it is explicit about the guarantees (bounded overshoot, not exact; possible rejection with unused global quota; clock-skew handling), though the claim that overshoot under failure is bounded by the sum of reachable regional shares is loosely argued.",
+      "score": 3
+    }
+  },
+  "note": "A strong, coherent design with explicit trade-offs and quantified error; the weakest areas are the missing concrete timeout/recovery details for store failure and thin burst-specific guidance for clients.",
+  "usage": {
+    "inputTokens": 2812,
+    "outputTokens": 688,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1105,
+    "reasoningTokens": 0,
+    "costUsd": 0.0152665
+  }
+}

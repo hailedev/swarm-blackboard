@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:13:11.300Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0157008,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.38095238095239,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (flake rate 8% to under 1%, CI 45 to under 30 minutes) and says baselines come from per-test logs, but it never says what two engineer-weeks can realistically reach and conflates 'runs failing' with 'tests flaky' (e.g. '<4 tests fail non-deterministically per run').",
+      "score": 1
+    },
+    "diagnosis": {
+      "reason": "It describes a method (aggregate per-test pass/fail logs, flag tests with inconsistent pass rates over the last 20 runs, group by cause categories like DB state leakage, timeouts, selectors), but collection is vague ('lightweight script', 'detailed logging') and the 80% threshold is odd.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It prioritises stop-on-fail and fixing the top 5 flaky tests with a 0.5/1.5 engineer-week split that fits the budget, but the Week 2-3 schedule is thin, ignores most of the other flaky tests, and does not discuss what was deliberately left out or payoff per effort.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It offers sharding/parallelisation and stop-on-fail, but stop-on-fail only helps failing runs and cannot realistically deliver the 45 to 30 minute target. It gives no caching, test selection or job-scoped retries, and no risks per lever.",
+      "score": 1
+    },
+    "prevention": {
+      "reason": "It proposes a PR gate that re-runs new or modified tests 10 times and rejects the PR on inconsistent failure, which is a real mechanism. It also mentions quarantine, but with no owner, deadline, or stated enforcement and breach consequences.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: '8% of runs flaky' is misread as 8% of 400 tests = 32 tests, stop-on-fail is claimed to cut CI time by about 50% and reduce re-run waits when it does neither for the real problem (re-running the whole pipeline), fixing 5 tests reaching <1% is asserted without support, and 'hardcode the stable identifier' for a selector is loose.",
+      "score": 1
+    }
+  },
+  "note": "The answer follows the requested structure and gets a few things right (measure first, categorise causes, quarantine instead of delete, PR gate for new tests), but it misreads the 8% figure, leans on stop-on-fail for CI time, and lacks a credible path to the stated targets or an honest account of the two-week limits.",
+  "usage": {
+    "inputTokens": 3590,
+    "outputTokens": 827,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0157008
+  }
+}

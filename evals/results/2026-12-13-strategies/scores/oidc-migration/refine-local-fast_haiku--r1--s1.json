@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:54:07.555Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014758799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives a Week 1-4 sequence with a rollback line for Weeks 1-3 and a stated state after each, but Week 4 has no reversal path, the order is not justified, and the plan is back-loaded and inconsistent (decommission after 30 days, then a one-week window).",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Proposes push-on-login migration of the bcrypt hash to the IdP and says dormant users stay on the monolith, but never says how dormant users are eventually handled, and the retirement of old hashes is muddled ('delete only for migrated users', then 'permanently deleted' after a week) with no discussion of the security implications of the window.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "States that existing sessions expire naturally and new logins are IdP-trusted, and mentions password changes only on the monolith, but the Week 3 fallback logic (validating a session token against the IdP, falling back to a bcrypt check) is confused, and there is nothing on logout, API clients, or admin accounts.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Names engineers A/B/C and weeks but gives no effort estimates; the plan compresses everything into 4 weeks of part-time work with no buffer, names no step likely to slip, and admits the 30-day soak spills into the next quarter.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines a point of no return (disable new session creation on the monolith) with a criterion (sessions expired or refreshed, 30 days stable), a one-week post-cutover monitoring window, and a cleanup list (hooks, local hashes, log audit), but the cutover is contradictory (read-only validator for dormant users, point of no return before the soak) and the rollback expires only after the hashes are deleted.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: it frames the IdP as importing raw hashes via an 'ingestion hook' while the problem describes a login-time migration hook where the IdP calls back to verify, and it treats the hash-push as standard (the proposed 'commitment' to bcrypt import is a design choice presented as a default). It also says the dormant users never migrate yet decommissions the monolith, and it uses a 'shadow' dual validation that makes little sense.",
+      "score": 1
+    }
+  },
+  "note": "The answer is a readable week-by-week plan with a sensible lazy-migration idea, but it is internally inconsistent on dormant users, sessions and the point of no return, and it lacks effort estimates and edge-case handling.",
+  "usage": {
+    "inputTokens": 3074,
+    "outputTokens": 836,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014758799999999999
+  }
+}

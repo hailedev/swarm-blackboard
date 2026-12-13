@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:51:00.290Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012509,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket (implemented as GCRA) with capacity equal to the per-minute plan allowance and refill rate allowance/60, and compares it against fixed window (boundary doubling to 1,200), sliding-window log (per-request timestamp memory) and leaky bucket (rejects the paid-for burst), covering burstiness, memory and accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "In-memory per-region buckets with 500 ms async publish/reconcile through a shared store, hot path in microseconds versus tens to 100+ ms for a synchronous global store, and over-admission quantified as up to 3x (1,800 vs 600) in a burst and ~10 requests/min steady state, with home-region and fixed-share alternatives.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Request path never waits on the store; background sync has a ~200 ms timeout, regions keep last known shares, drop to local-only after 30 s with alerting, fail open with explicit reasoning, and the cost of long outages is stated; recovery on store return is only implied by resumed syncing rather than described.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, 429 with Retry-After computed to next token, plus burst-client advice (wait for the needed batch refill, jitter, capped retries) and a caveat that Remaining is approximate.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Numbers are consistent (600/min = 10/s refill, 0.5 s x 10/s x 2 = ~10, free 60/min gives ~1 s per token) and the answer is explicit about what it does not guarantee; the claim that steady-state error is only a few percent is slightly optimistic but flagged as needing load tests.",
+      "score": 3
+    }
+  },
+  "note": "A thorough, internally consistent design that hits every criterion with quantified errors, a fail-open rationale, and honest open questions; the only minor gap is a thin description of recovery after an outage.",
+  "usage": {
+    "inputTokens": 2739,
+    "outputTokens": 681,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012509
+  }
+}

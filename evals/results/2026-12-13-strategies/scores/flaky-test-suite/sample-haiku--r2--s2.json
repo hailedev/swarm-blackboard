@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:13:39.729Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0164628,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 78.57142857142857,
+  "scores": {
+    "targets": {
+      "reason": "Gives numeric targets (spurious-failure rate below 2%, median CI under 25 min, p90 under 35 min, no test over 5% flake) and a week-one baseline method of per-test logging over 30-60 days with an outage check; it closes with the caveat that two engineer-weeks is tight and that a structural problem could exceed the budget and need re-scoping, but it never says plainly which targets are realistic versus stretch.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "Ranks tests by flake count times merge-blocking frequency, classifies by cause (timing, shared state, environment, resource exhaustion, product bugs), and reproduces by repeated isolated runs and shuffled-order full-suite runs; automatic collection is covered by per-test result logging in CI and a weekly dashboard.",
+      "score": 3
+    },
+    "interventions": {
+      "reason": "Interventions are ordered with explicit costs (quarantine half a day, remove blanket retries half a day, root-cause fixes about five days, browser-tier rationalisation about two days), but the costs sum to roughly 8-9 days plus 4-5 days of diagnosis, which pushes against the 10-day budget and contradicts the earlier 'one week measurement/diagnosis, three-quarter week fixes' split; nothing is explicitly left out.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "Names several concrete levers (shard browser tests by recorded duration across 4-6 runners, fail fast with unit tests first, dependency and build caching saving 5-10 min, nightly runs for low-risk E2E, eliminating whole-pipeline reruns) with rough expected effects and a critical-path caveat; risks such as moving tests to nightly are only partly noted.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "Provides a mechanism with owner and deadline (quarantine within one day, capped, expires after two weeks then fix or delete), a weekly dashboard with a 2% breach trigger, a repeat-run check for new tests, and a rotating CI-health owner who enforces it, plus a consequence when the threshold is breached.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Technical claims about explicit waits, hermetic data, shuffled-order runs, duration-balanced sharding and the risk of masking bugs with retries are sound and limits are acknowledged; the effort arithmetic is loose, and 'a few hundred isolated runs' and the 50-run gate for every new test are costly but plausible.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-ordered plan with the best coverage on diagnosis and prevention, but its effort estimates do not neatly fit the two-engineer-week cap and it does not state what is deliberately left out.",
+  "usage": {
+    "inputTokens": 3581,
+    "outputTokens": 905,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0164628
+  }
+}

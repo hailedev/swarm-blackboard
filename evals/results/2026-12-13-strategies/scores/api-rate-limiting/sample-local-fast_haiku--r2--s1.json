@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:51:58.356Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011571,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket, compares it with fixed window (boundary doubling) and sliding window log (a timestamp per request, remote read), and states parameters (starts full at the per-minute allowance, refill at allowance/60 per second, state of a count plus a timestamp).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes local in-memory buckets per node with async batched reconciliation to replicated Redis, no network call on the request path, and states a bound on over-admission (plan limit times reconcile interval over 60), though the worked 100 requests/second figure for the 6,000/min plan is muddled.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Chooses fail-open with explicit reasoning, keeps deciding on local buckets so the request path never waits on Redis, and covers restart behaviour, but does not state an explicit timeout figure for Redis calls or how the local buckets re-converge once Redis returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies X-RateLimit-Limit/Remaining/Reset on every response, 429 with Retry-After computed from time to the next token, advises jitter and treating Remaining as advisory because it reflects one region's view.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The design is sound and explicit about what it does not guarantee (approximate cross-region accuracy, up to 3x overshoot during outage, clock skew, deliberate abuse); one numeric example (about 100 requests/second skew for 6,000/min) is dubious and the 'one token available' retry claim glosses over the bucket-full reset semantics.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-reasoned design that names its error bounds honestly; the main weaknesses are the muddled worked overshoot number and the missing explicit Redis timeout and recovery/re-convergence detail.",
+  "usage": {
+    "inputTokens": 2650,
+    "outputTokens": 605,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011571
+  }
+}

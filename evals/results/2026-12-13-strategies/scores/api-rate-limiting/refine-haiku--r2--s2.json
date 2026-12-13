@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:09:52.705Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013013,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with capacity equal to the per-minute allowance and refill of allowance/60, and compares it against fixed-window (boundary spend), sliding-window log (memory and a write per request) and leaky bucket (delays or drops a legal two-second burst), with a stated state size of two numbers.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes a global authoritative bucket with regional leases drawn from it, rejects static one-third splits, and quantifies worst-case overshoot as R times L plus rate times T, about 52 percent of plan for a simultaneous three-region burst.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a 2 ms hard timeout behind a circuit breaker with a per-region local fallback bucket, differentiates fail-open for paid and fail-closed for free, and quantifies outage overspend; recovery is only implied by the breaker closing and not described explicitly.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Gives RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, 429 with Retry-After computed from the refill rate and not shorter than the next sync, plus jitter backoff advice and a note that Remaining is advisory and conservative.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The overshoot arithmetic (300+10 about 52 percent, 1800 for a 600 lease, 600 extra in outage) is consistent and the answer is explicit about which guarantees it does not make; minor sloppiness is the confusing lease-sizing paragraph and the ambiguous 'region-hopping' outage bound.",
+      "score": 3
+    }
+  },
+  "note": "A strong, honest design that names its algorithm, quantifies its inaccuracy and outage behaviour, and states its limits; the main weaknesses are a somewhat tangled lease-sizing discussion and underspecified recovery from fallback mode.",
+  "usage": {
+    "inputTokens": 3216,
+    "outputTokens": 636,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013013
+  }
+}

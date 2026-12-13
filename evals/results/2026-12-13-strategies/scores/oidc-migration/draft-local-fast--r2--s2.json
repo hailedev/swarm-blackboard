@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:11:11.906Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014912799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 35.714285714285715,
+  "scores": {
+    "sequencing": {
+      "reason": "It gives a week-ranged sequence (weeks 1-2, 3-6, 7-10, 11-14, final two) with a brief reversal and end state for each, but the order is weakly justified and the last step is internally contradictory (a 'point of no return' that is rolled back by re-enabling bcrypt).",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes lazy migration at login (verify against the bcrypt hash, then push to the IdP and flag the user as migrated) and mentions dormant users, but it invents a batch job that reads hashes and pushes them 'via the hook' (a hook cannot do that), and it ends by forcing dormant users to reset passwords after cutover, which breaks the no-forced-reset constraint. Retirement of old hashes is only 'archive the tables'.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "It states a loose rule: IdP first with monolith fallback, legacy cookies kept alongside OIDC tokens, and old sessions valid until expiry. It has no clear session-ownership rule, no logout behaviour, and nothing on API clients or admin accounts.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "The schedule plausibly spans the quarter with no effort estimates for three part-time engineers, and it names no step likely to slip and no buffer; it also mentions 'two engineers' racing on the same account, which confuses user-level concurrency with the team.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return as disabling bcrypt verification and removing fallback logic, and lists cleanup (archive password tables, remove hooks), but it gives no objective criterion for reaching it and no post-cutover monitoring period, and it claims the step is reversible within an hour, which contradicts a point of no return.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "There are material errors: the 'dual-read' state where the IdP verifies against its own store is incoherent, the batch job pushing hashes 'via the hook' misdescribes login-time migration, the claim that 40-60% of users migrate is unsupported, the plaintext password is 'sent to the import hook' without discussing security, and dormant users are forced to reset anyway.",
+      "score": 0
+    }
+  },
+  "note": "The answer has the right general shape (lazy migration, dual-run, a cutover) but is vague and self-contradictory on the key points: it forces dormant users to reset, muddles hook-based migration with hash import, and calls its point of no return reversible.",
+  "usage": {
+    "inputTokens": 3226,
+    "outputTokens": 821,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014912799999999999
+  }
+}

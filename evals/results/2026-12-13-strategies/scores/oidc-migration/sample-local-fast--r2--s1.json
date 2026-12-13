@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:53:30.380Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0144768,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 33.33333333333333,
+  "scores": {
+    "sequencing": {
+      "reason": "Four phases with weeks and a short reversal note per phase (disable the async task, disable the hook logic, halt the batch job, re-enable local check), but the order is muddled (Phase 2 largely repeats Phase 1, Phase 3 overlaps), the reversal is thin, and the end state of each phase is only loosely stated.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "Describes a login-time migration using the plaintext password at verification and states no forced reset, but the Phase 1 background task 'extracts the plaintext password ... or re-hashes it' is incoherent and unsafe, the dormant-user plan is contradictory (they 'migrate on first login post-cutover' even though the bcrypt endpoint is disabled at that point), and there is no plan for retiring hashes or for users who never return.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "Gives a basic rule that local cookies persist until TTL and new logins/API calls get OIDC tokens, but says nothing about logout across both systems, token validation, admin accounts, or sessions expiring mid-switch.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Phases are mapped to weeks 1-15 and framed as fitting a quarter, but there is no effort estimate per step for three part-time engineers and no step named as likely to slip or buffered.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Names a point of no return (disabling bcrypt verification after two weeks of stability) and a cleanup (archive password tables, remove legacy code), but the criterion is vague, post-cutover monitoring is limited and unspecific, and it is contradictory to call it a point of no return while claiming it is flag-reversible and archiving the hashes.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material errors and inconsistencies: pushing plaintext or re-hashed passwords to the IdP outside its migration hook, claiming inactive users' credentials migrate 'in Phase 1 or Phase 4' after the bcrypt endpoint is off, a dubious 'verify against both systems' step, and a batch job that cannot work without plaintext passwords; the steps do not fit together coherently.",
+      "score": 0
+    }
+  },
+  "note": "The plan has the right general shape (lazy migration, dual run, flagged cutover), but the credential mechanics are muddled and unsafe and the dormant-user and session handling is weak, so it would not hold up as an actual migration plan.",
+  "usage": {
+    "inputTokens": 3073,
+    "outputTokens": 808,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0144768
+  }
+}

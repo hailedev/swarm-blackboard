@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:10:28.741Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.011551,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 77.77777777777779,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket that starts full at the per-minute allowance and refills at allowance/60 per second, and argues it against fixed window (boundary doubling) and sliding window log (a timestamp per request, a remote read) on burstiness, memory and speed.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes local in-memory buckets reconciled asynchronously with replicated Redis, with no call on the request path, and says overshoot is bounded by the reconciliation interval, but the quantification (about 100 requests per second of skew for a 6,000-per-minute plan) is muddled.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with sound reasoning (a limiter fault must not become an API outage) and keeps deciding on the local bucket, with alerts and restart handling, but gives no explicit timeout value and never says how the local bucket re-converges when Redis returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives X-RateLimit-Limit, Remaining and Reset on every response, 429 with Retry-After computed from time to the next token, advice to jitter and honour Retry-After, and notes Remaining is advisory because it reflects one region's view.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The claims are mostly sound and the guarantees and limits (up to 3x during an outage, clock skew, deliberate abuse) are stated explicitly; the overshoot formula is incoherent, though, since 6,000 requests per minute is only 100 requests per second in total, so calling that the skew over a one-second interval overstates it.",
+      "score": 2
+    }
+  },
+  "note": "A strong, honest design with a clear algorithm comparison, good client guidance and explicit failure semantics; its main weakness is the confused overshoot arithmetic and the missing recovery and timeout specifics.",
+  "usage": {
+    "inputTokens": 2650,
+    "outputTokens": 603,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.011551
+  }
+}

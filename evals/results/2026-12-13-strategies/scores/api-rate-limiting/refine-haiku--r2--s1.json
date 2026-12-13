@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:51:23.825Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013163,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket and compares it against fixed-window (boundary stall), sliding-window log (memory and a write per request) and leaky bucket (would delay a legal burst), and states capacity = plan allowance and refill = allowance/60 per second.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes a global authoritative bucket with per-region leases, rejects fixed one-third splits with a clear reason, and quantifies the worst-case overshoot as R*L + rate*T (about 310 tokens, roughly 52 percent of a 600 plan), with the tradeoff against L and T.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Gives a 2ms hard timeout with a circuit breaker, a per-region local fallback bucket with stated sizes, per-plan fail-open versus fail-closed reasoning, and quantifies outage overspend; recovery on store return is only implied by breaker closing and independent resets.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies 429, RateLimit-Limit/Remaining/Reset, Retry-After computed from refill and a lease floor, notes Remaining is conservative and stale up to a sync interval, and advises jittered backoff and treating Remaining as advisory; burst-specific advice is thin.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The overshoot arithmetic is internally consistent and the guarantees are explicit; minor slips include the fallback sizing (F=200 per region equals the full plan across regions while claimed 'no more than its share') and Retry-After 'never shorter than next sync' being slightly muddled, plus the 'about 52 percent' figure leaning on assumptions, but nothing materially wrong.",
+      "score": 3
+    }
+  },
+  "note": "A strong, candid design that names its algorithm, quantifies lease overshoot and outage overspend, and respects the 5ms/fail-safe constraints, with only minor muddles in fallback sizing and recovery detail.",
+  "usage": {
+    "inputTokens": 3216,
+    "outputTokens": 651,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013163
+  }
+}

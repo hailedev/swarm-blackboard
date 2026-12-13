@@ -1,0 +1,50 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:13:18.383Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0146868,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 54.761904761904766,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (flake rate <1% from 8%, CI under 20 minutes) and a Week-1 baseline via a flakiness scan over 20 builds, but never says whether those targets are reachable in two engineer-weeks and conflates an 8% run-failure rate with '8% of tests (32 tests)'.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It proposes a re-execution scan (5-10 reruns per test over 20 builds) and three cause buckets (timing, environment, logic bugs), which is a real method, but the buckets omit shared state/order dependence, and there is no automated retry-history collection or quarantine tagging.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Interventions are sequenced with rough effort ('one engineer-week' each for remediation and CI speed), but the effort is coarse, there is no payoff-per-effort reasoning, nothing is explicitly left out, and the week-by-week effort exceeds or blurs the two-week cap (Week 1 'zero effort' while building scan tooling).",
+      "score": 1
+    },
+    "ci-time": {
+      "reason": "It names parallelism, separating browser from fast tests, load-balanced scheduling, and pruning, plus a flagged infrastructure risk, but gives no per-lever expected savings and the pre-commit hook and nightly-only integration suggestions weaken rather than shorten the actual pipeline.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "The Golden Rule (flakiness check on new tests, triage after two flaky marks) plus dashboards and alerts is a mechanism, but there is no owner, no deadline-bound quarantine, and no stated consequence on breach.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: exponential-backoff retry inside tests masks flakiness rather than fixing it, '8% of tests' misreads the run-level flake rate, 'local resources of the eight-engineer team' is odd for CI parallelism, and running full suites only nightly erodes the trust goal.",
+      "score": 1
+    }
+  },
+  "note": "A coherent, well-organised plan with sensible targets and phasing, but it is shallow on effort accounting, glosses over the two-week budget limits, and includes some questionable fixes (retry-with-backoff, nightly-only suites).",
+  "usage": {
+    "inputTokens": 3378,
+    "outputTokens": 768,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0146868
+  }
+}

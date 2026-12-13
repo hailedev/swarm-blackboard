@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:55:41.428Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0137068,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "targets": {
+      "reason": "The only numeric targets are a 15% CI-time cut (~36 min) and a vague 'near zero' for three tests; there is no numeric flake-rate target for the 8% baseline, and the baseline method (three consecutive runs of every build) is weak, with no honest note on what two engineer-weeks can reach.",
+      "score": 1
+    },
+    "diagnosis": {
+      "reason": "It names cause categories (race conditions, shared DB state, time dependence, brittle selectors) and a script filtering inconsistent pass/fail over 20 runs, but collection is by forcing re-runs and manual log reading rather than automated CI history, and quarantine/tagging is not used for diagnosis.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Four 0.5-week slices sum to two engineer-weeks, but 'fix the top three flaky tests' is arbitrary, effort is not tied to payoff, and nothing is explicitly left out beyond a passing admission that not all can be fixed.",
+      "score": 1
+    },
+    "ci-time": {
+      "reason": "It offers sharding into four shards and stop-on-fail, but the expected effect (15-20%) is understated and inconsistent with four-way sharding, and neither lever's risk is discussed; it also never addresses scoped job-level retries, caching or test selection.",
+      "score": 1
+    },
+    "prevention": {
+      "reason": "It proposes a PR gate re-running new or modified tests 10 times and rejecting inconsistent ones, which is a real mechanism, but it names no enforcer or consequence for breach and has no quarantine owner or deadline.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Stop-on-fail does not reduce flakiness or stop re-runs and may actually worsen the re-run habit; 'three consecutive runs of every build' does not capture flake rates well, and the claim that fixing three tests brings 8% down 'significantly' is unsupported, though the budget arithmetic is consistent.",
+      "score": 1
+    }
+  },
+  "note": "A readable plan with a consistent two-week budget and a sensible new-test re-run gate, but its targets, diagnosis automation, CI-time levers and flake reduction claims are thin and partly mismatched to the actual problem of whole-pipeline re-runs.",
+  "usage": {
+    "inputTokens": 3038,
+    "outputTokens": 738,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0137068
+  }
+}

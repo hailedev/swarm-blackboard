@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:58:36.473Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012883,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 96.96969696969697,
+  "scores": {
+    "schedule": {
+      "reason": "Gives 30 days for application logs, 30 days (90-day security tier) for infrastructure logs, 13 months for audit logs and 35 days for backups, each tied to a purpose, plus minimisation within each class (hash identifiers, redact free text, truncate IPs, audit logs limited to actor/action/target/timestamp).",
+      "score": 3
+    },
+    "deletion": {
+      "reason": "Separates live-store purge within 30 days from backup expiry within the 35-day rotation, offers crypto-shredding as an option with its cost, requires restore to reapply purges, and says the contract/DPA must state the bounded backup-expiry window rather than imply instant deletion.",
+      "score": 3
+    },
+    "enforcement": {
+      "reason": "Names lifecycle rules on log and object stores, 35-day backup retention, an idempotent event-triggered tenant-purge job with structured append-only run records, missing-run alerts, a weekly query for stale terminated-tenant data, and config in version control.",
+      "score": 3
+    },
+    "gdpr": {
+      "reason": "Correctly cites storage limitation, minimisation, accountability, processor duties under Art 28(3)(g), controller role for own data, legitimate interests/Art 32 with a documented balancing test, and Art 17, and explicitly states it is not legal advice and lists what counsel must confirm.",
+      "score": 3
+    },
+    "fit": {
+      "reason": "Relies on native platform features and scheduled jobs, names a single owner for the schedule and starts from a defensible version (verify first run, test restore horizon), but does not name an owner per mechanism or lay out a staged smallest-first rollout.",
+      "score": 2
+    }
+  },
+  "note": "A strong, precise answer that handles the backup-versus-30-day conflict honestly and avoids overclaiming; its only gap is per-mechanism ownership and an explicit minimal-first rollout.",
+  "usage": {
+    "inputTokens": 3275,
+    "outputTokens": 611,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012883
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:49:15.592Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0123098,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite as source of truth with CRDT text and content-addressed attachment blobs on disk, and rejects LWW, git-style three-way merge, OT, embedded attachments and cloud-primary, with reasons tied to offline use, 10 MB attachments and the no-server first release.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Describes CRDT text merge, per-field HLC LWW for metadata, hash-keyed attachments, a 'merged from two devices' notice with per-note history and one-tap restore, and covers attachment-delete vs text-edit and trash; it names interleaving oddness but says little about devices offline for weeks or how deleted notes/tombstones behave on long-offline replicas.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path: the on-disk operation log is the sync format from release one with a versioned header, a folder sync target ships first as a protocol test bed, and the hosted service is added as another replica that receives the log and missing attachment hashes on first connect; it also flags deciding encryption early, though identity and account linking are not discussed.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound (SQLite cross-platform, CRDT merge without a server, OT needing ordering, content addressing for dedup/resume) and concrete thresholds are given, but there are minor gaps such as unspecified compaction behavior, history-retention limits, and how SQLite sync would work on platforms with folder-access restrictions.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Lists six risks (history growth, merge latency, interleaving confusion, library lock-in, encryption, attachment uploads) each with a measurable early test or threshold such as 5x text size and 200 ms merge, but mostly does not spell out the fallback if a signal fires beyond 'rethink compaction' and the library-independent envelope.",
+      "score": 2
+    }
+  },
+  "note": "A well-grounded, specific answer that fits the constraints and migration goal closely; its weaknesses are limited treatment of long-offline and delete edge cases, account identity at hosted launch, and explicit fallbacks when risk signals fire.",
+  "usage": {
+    "inputTokens": 2474,
+    "outputTokens": 714,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0123098
+  }
+}

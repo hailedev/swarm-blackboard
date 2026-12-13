@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:11:27.932Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.016578799999999998,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 90.47619047619048,
+  "scores": {
+    "sequencing": {
+      "reason": "Weeks 1-2 telemetry, 2-4 shadow IdP, 4-6 flagged canary, 6-9 ramp, then cutover and cleanup, each with a stated end state and flag/percentage rollback (e.g. 'rollback is disabling the flag', 'reverts to zero within minutes'); the order is justified by rejecting bulk export and keeping the monolith session authoritative, though some later weeks (10-11 onward, cutover timing) are less precisely scheduled.",
+      "score": 3
+    },
+    "credentials": {
+      "reason": "Describes the lazy hook migration where the monolith verifies the bcrypt hash and returns only success/failure, leaves dormant users in the monolith, optionally batch-imports them if the IdP accepts pre-hashed bcrypt, and raises the unresolved forced-reset question; it also covers retiring hashes read-only and then dropping the column, and notes why bulk export is risky.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "States a clear rule (monolith session authoritative, each OIDC callback creates a monolith session), logout ending both sessions, password change invalidating monolith sessions via back-channel logout or session-version check, and admin revocation; it covers staff canary, but API clients and tokens are only mentioned in the inventory step and session expiry mid-switch is not worked through.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits a quarter with week ranges, keeps no-downtime and flag-based rollback, and names the bulk import and dormant tail as the steps most likely to slip and shows slipping them does not block cutover; there are no per-step effort estimates for three part-time engineers.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Defines the point of no return as the IdP becoming sole credential authority, with explicit criteria (100% for two weeks, error rates at baseline, reset/recovery moved and tested, restore rehearsed), a backup, the hash column kept read-only, a detailed cleanup list, and monitoring for a billing cycle; a one-week post-cutover monitoring window is replaced by a longer one, which is fine.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims about OIDC, hook-based lazy migration, bcrypt verification and session handling are sound and the limits are flagged (hook contract/timeouts, pre-hashed bcrypt import support, IdP outage as vendor dependency); one minor inconsistency is that the migrated user is created with the password while also saying the monolith never emits a hash, and the dormant-user plan has an acknowledged hole.",
+      "score": 3
+    }
+  },
+  "note": "A strong, well-justified plan with reversible stages, a clear lazy-migration design and a concrete cutover with cleanup; its weaker areas are per-step effort estimates and edge cases like API clients and mid-switch session expiry.",
+  "usage": {
+    "inputTokens": 3439,
+    "outputTokens": 945,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.016578799999999998
+  }
+}

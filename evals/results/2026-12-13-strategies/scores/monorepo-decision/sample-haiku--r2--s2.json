@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:22:54.025Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0158388,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 85.71428571428571,
+  "scores": {
+    "recommendation": {
+      "reason": "Commits to a middle path (move only the three shared libraries into one workspace repo) and gives deciding reasons tied to this company: pain concentrated in three libraries, team-owned deploys, CI-minutes pressure; it also names the revisit condition ('if the propagation problem persists... or cross-repository atomic changes become frequent... revisit a fuller monorepo').",
+      "score": 3
+    },
+    "propagation": {
+      "reason": "Describes a concrete mechanism: a consumer-contract job on each library PR that runs downstream consumer suites against the unreleased head, with affected-project selection and publish gated on green; it also names what still breaks (unlisted consumers, thin test suites, mis-configured affected selection) with an audit and nightly full-run backstop.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Gives an incremental two-week plan (library move with history preserved, non-blocking contract job first, then 2-3 highest-churn consumers, blocking later), about two engineer-days of stopped work, CODEOWNERS and unchanged per-service pipelines; but it does not name which library or consumer goes first as the proving case, and the 'first run non-blocking for a week' step and move-consumers step are loosely ordered.",
+      "score": 2
+    },
+    "ci-cost": {
+      "reason": "Names affected-only builds, test selection, dependency/build caching, and a per-team concurrency cap, gives a forecast formula (minutes per library change times monthly changes), a measure-after-cutover step with a ceiling and a nightly-run fallback, and admits the estimate is unmeasured; it does not quantify expected savings or detail the tooling investment and its effort.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "Lists real risks of its own path (still twelve repos and duplicated tooling, coordinated cross-repo PRs, consumer list going stale, silent test skipping worse than a slow build, version drift, learning curve, unmeasured cost) with mitigations for most; it does not explicitly single out the one risk it worries about most, though silent skipping is implicitly framed as worst.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Claims about Nx/Turborepo, go list dependency analysis, git subtree/filter-repo, CODEOWNERS and semver gating are sound, and the parts fit together; it is precise about limits (selection can silently skip tests, contract job only as good as its consumer list). One small looseness: the consumer-contract job runs consumers against library head in CI, but consumers outside the workspace need explicit checkout, which is mentioned only briefly.",
+      "score": 3
+    }
+  },
+  "note": "A well-reasoned, honest middle-path recommendation with a real propagation mechanism and candid risks; its main gaps are a named first proving repository in the migration plan and a more quantified CI-cost effect and tooling-effort estimate.",
+  "usage": {
+    "inputTokens": 3104,
+    "outputTokens": 938,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0158388
+  }
+}

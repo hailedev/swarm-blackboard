@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:52:46.542Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0146748,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "sequencing": {
+      "reason": "Weeks 1-13 are laid out in order with the state after each step (e.g. 'production is unchanged', 'flag flip returns any user to local login within minutes') and a reversal path via flags until week 12, but the justification for the order is only implicit and reversibility of the bulk import and ramp is asserted rather than detailed per step.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Plan is bulk bcrypt import plus a login hook fallback that verifies against the local hash, explicitly covers dormant users ('covered by the bulk import... never need a reset'), and archives then drops the hash column after the window, but says little on the security implications of the coexistence window and the hook is described as a fallback rather than the lazy-migration path the problem anticipated.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States a clear rule (monolith remains session authority, creates its own session after the OIDC callback), covers logout asymmetry with the provider session, user disable propagation, password-change routing, and flags API clients/mobile apps as an open question; session expiry mid-switch and admin accounts are not really handled.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "A 13-week calendar with 2-week and 3-day stages fits the quarter and notes part-time sequencing, but gives no effort estimates per step and does not name the step most likely to slip, only noting the bcrypt-import compatibility risk as a plan-wide dependency.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Week 12 is a defined point of no return with criteria (week at 100 percent, no unresolved incidents, rehearsed rollback under an hour, sign-off), explains why reversal gets hard afterwards, and lists a thorough cleanup (remove local login code, archive then drop hash column, revoke sessions, decommission hook/job, flags, audit logging) with a 30-day stability wait, though post-cutover monitoring is only implicit.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound (hashes copied not converted, bcrypt cost factor compatibility, separate provider session, end-session endpoint, provider as login dependency), but one questionable claim is that the hook runs 'in shadow mode' verifying passwords and comparing outcomes before any user logs in via the provider, and the bulk-import-of-hashes premise depends on provider support, which it does flag honestly.",
+      "score": 2
+    }
+  },
+  "note": "A solid, well-structured staged plan with a defensible point of no return and cleanup list, weakest on effort estimates, slip risk, and some dual-run edge cases.",
+  "usage": {
+    "inputTokens": 2937,
+    "outputTokens": 855,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0146748
+  }
+}

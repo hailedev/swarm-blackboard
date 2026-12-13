@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:12:33.013Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.015476799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "Weeks 1-2, 3-4, 5-7 and 8-10 each have an end state and a one-line rollback (flip a flag), and the order is sensible, but the sequence stops at week 10 and the final cutover is described in the point-of-no-return section instead of as a dated step with its own state and rollback, and the order is not explicitly justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes login-time mirroring of the existing bcrypt hash, keeps dormant users on local bcrypt until first login, and offers a dormant-exception reset option and a week-1 measurement of the dormant share; hash retirement via an archive table and later drop is mentioned, but the security implications of the window (hash exposure, hook handling, plaintext in memory) are barely discussed, and the 'plaintext available' justification is muddled since only the hash is sent.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Gives a clear rule (local sessions stay valid to expiry, monolith session is the single source of access control, OIDC sub maps to local user ID) and requires logout to clear both sessions, but API clients and admin accounts are only raised as an open question and expiry mid-switch is not worked through.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits a quarter with flag-based reversibility and no downtime, and closes by noting weeks 1-10 are confident with cutover and cleanup as buffer, but there is no per-step effort estimate and the slip-prone step is not clearly named; the bcrypt-compatibility check is flagged as a blocker but not as the slip risk.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Names the point of no return (removing local fallback and dropping the bcrypt column), gives three explicit entry criteria including a two-week clean-metrics period and a restore drill, and lists cleanup items; it lacks a post-cutover monitoring window of about a week and does not say how the hash archive is protected beyond 'restricted'.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly sound (bcrypt hashes can be imported without a reset, OIDC subject mapping, logout across both sessions), but the shadow-verification step is questionable because it needs the plaintext password to check against the IdP and the answer does not say so, the 'IdP accepts the hash' prerequisite is acknowledged only as an open question, and the later 'IdP-first with local fallback' leaves an ambiguity about which store holds truth for password changes during the window.",
+      "score": 1
+    }
+  },
+  "note": "A practical, flag-driven plan with sound login-time migration and a defensible point of no return, weakened by thin treatment of API clients and admin accounts, missing effort estimates, and a muddled shadow-verification mechanism.",
+  "usage": {
+    "inputTokens": 3078,
+    "outputTokens": 907,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015476799999999999
+  }
+}

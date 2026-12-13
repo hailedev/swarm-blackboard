@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:49:38.823Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0141318,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "storage": {
+      "reason": "Recommends embedded SQLite with a CRDT-document BLOB, FTS5 search, a denormalised list table and content-addressed attachment files, and rejects plain SQLite LWW (silent text loss), OT (needs a server), whole-file snapshots, and Realm (vendor lock-in) with reasons tied to no-server, owned format, and offline merging.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Explains Automerge/Yjs deterministic merge, that same-character edits keep both insertions, the merged-result indicator with a 30-day prior-version snapshot, plus delete-vs-edit with causal-clock dominance and both-files-kept for attachment replacement; it covers edge cases but says little about where it fails, such as weeks offline or CRDT history growth in the conflict context.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Gives a concrete path: same entry format, (device id, counter) idempotency key, optional account, existing folder/peer logs upload as-is, no conversion, and lists what to fix now (stable device id, monotonic counter, version field in every record).",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The parts exist and fit together (Automerge/Yjs, FTS5, immutable segment files with fsync+rename, dedup by device/counter), but the delete-register design is questionable: a causally-dominated LWW register plus live markers is described loosely, and the claim that the BLOB can always be rebuilt from the ops table is shaky once compaction is added; it also gives few concrete numeric limits.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Names five risks (CRDT size growth, format change, user trust in merges, attachment sync stalls, service cost) each with an early test such as synthetic histories on a mid-range phone, replaying a year of segments against a newer build, support tickets, and beta transfer timing; fallbacks are given for some (compaction, version field, separate blob sync, demand-based trigger) but not all.",
+      "score": 3
+    }
+  },
+  "note": "A thorough, well-tied-to-constraints answer that is strongest on storage, migration and risks, with the only real softness in the precision of the delete-vs-edit mechanism and the absence of concrete size and platform limits.",
+  "usage": {
+    "inputTokens": 3255,
+    "outputTokens": 740,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0141318
+  }
+}

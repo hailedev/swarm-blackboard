@@ -1,0 +1,46 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:07:22.931Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0154885,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for metadata/text plus content-addressed filesystem blobs for 10 MB attachments, and rejects a pure key-value store, server-first Postgres ('forces a server before there is a product') and flat JSON files, with reasons tied to offline, attachments and team constraints.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Gives a concrete mechanism (sequence CRDT for text, per-field LWW for metadata, immutable attachments) and user-visible behaviour (quiet 'merged both versions' notice with 'View earlier version', no pick-one dialog), and covers attachment-removal/tombstone conflicts, but says little about long offline periods or the delete-vs-edit case for whole notes.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "States the hosted service is just another peer speaking the same protocol and log, with on-device keys from day one, a protocol version in every batch, and a requirement that the server accept all shipped operation formats, so users connect rather than migrate; it also names what to decide now (encryption/key design, peer discovery, protocol versioning), though identity/account linking at first hosted sync is thin.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims about SQLite, content-addressed blobs, Yjs/Automerge-style CRDTs and log/tombstone growth are sound and fit together, with sensible caveats, but it is imprecise on limits: no concrete numbers, little on iOS/Android background sync constraints, and a local-network/file-based sync transport in release one is hand-waved.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Lists five risks (log growth, merge surprises, attachment cost, key loss, team capacity) with concrete early tests (fuzz merge test, month-long log size simulation, dogfooding, throttled 10 MB sync) and a general 'adjust the CRDT or add compaction' response, but offers no specific fallback per risk, such as dropping to simpler sync if the team is overwhelmed.",
+      "score": 2
+    }
+  },
+  "note": "A coherent, well-fitted recommendation that is strongest on storage and migration and somewhat thinner on per-risk fallbacks and quantified limits.",
+  "usage": {
+    "inputTokens": 2718,
+    "outputTokens": 728,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1109,
+    "reasoningTokens": 0,
+    "costUsd": 0.0154885
+  }
+}

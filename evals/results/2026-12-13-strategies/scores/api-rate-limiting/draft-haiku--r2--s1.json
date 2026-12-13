@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:50:40.783Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.010739,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 91.66666666666666,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and compares it against fixed window, sliding-window log (memory and write cost), and leaky bucket (delays legal bursts), with cheap two-number state.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes regional Redis-like stores with a one-third share per region rebalanced via gossip or a coordinator, and quantifies under-admission (about 200 of 600 per region in the worst case) and over-admission (about 10 requests or 1.7% with a 1s sync).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies fail-open with a 2 ms hard timeout and circuit breaker, a local conservative-slice bucket fallback, and metrics on overshoot, but says little about how it recovers when the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives 429 with Retry-After computed from time to next token, plus RateLimit-Limit, Remaining and Reset headers, and advises jittered backoff and treating Remaining as advisory, but gives little burst-specific guidance (e.g. pacing or spreading the burst).",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Numbers are consistent (600/3=200, 10/600=1.7%) and it explicitly states what is not guaranteed (global exactness, advisory Remaining, median-vs-tail latency); the overshoot formula is slightly loose and 'per customer-region shard' wording is slightly muddled.",
+      "score": 3
+    }
+  },
+  "note": "A strong, well-quantified design that meets nearly every criterion; the main gap is the missing description of how the local fallback recovers and syncs back when the store returns.",
+  "usage": {
+    "inputTokens": 2414,
+    "outputTokens": 569,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.010739
+  }
+}

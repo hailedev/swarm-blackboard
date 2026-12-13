@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:59:07.243Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013365,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.63636363636363,
+  "scores": {
+    "schedule": {
+      "reason": "Gives 180d app logs, 365d infra logs, 365d audit logs, 90d backups, each with a purpose-based reason (debugging, security monitoring, security lead mandate), and mentions pseudonymising/nulling identifiers in logs after termination, but offers no field-level minimisation within each class (e.g., scrubbing free text, truncating IPs) and the infra-log 365d justification is thin.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "Notices the 90-day backup vs 30-day promise conflict and proposes per-customer key destruction plus a scheduled log-scrubbing job, with some honesty that raw bytes may remain; however it never discusses amending contract wording, shortening backup retention to 30 days, or deletion-on-restore, and per-customer encryption of backups is asserted without feasibility detail.",
+      "score": 2
+    },
+    "enforcement": {
+      "reason": "Names concrete mechanisms per store (ILM for logs, backup scheduler with expiry and locks, key management service) and evidence (monthly purge metrics, append-only scheduler logs, key revocation logs), though the evidence is somewhat generic and the 'immutable locks' on backups conflict with deletion.",
+      "score": 3
+    },
+    "gdpr": {
+      "reason": "Invokes storage limitation, integrity/confidentiality and accountability reasonably, but never addresses lawful basis, controller/processor roles (central for a B2B SaaS), or data subject requests, and asserts that cryptographic erasure 'satisfies the legal requirement' without caveating it as a legal position or disclaiming legal advice.",
+      "score": 1
+    },
+    "fit": {
+      "reason": "Emphasises automation for a six-person team and avoids heavy compliance tooling, but names no owners for any mechanism and does not propose a smallest defensible first version; per-customer field-level encryption plus a key management service is fairly heavy for six engineers.",
+      "score": 1
+    }
+  },
+  "note": "A coherent, mostly workable policy with solid enforcement detail, but it is thin on GDPR roles/lawful basis, over-claims that key destruction legally satisfies deletion, and ignores the simplest fix of aligning backup expiry and contract wording with the 30-day promise.",
+  "usage": {
+    "inputTokens": 2871,
+    "outputTokens": 740,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013365
+  }
+}

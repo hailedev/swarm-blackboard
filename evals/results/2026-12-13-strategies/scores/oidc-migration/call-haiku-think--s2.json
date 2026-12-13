@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:11:20.298Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0150748,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 78.57142857142857,
+  "scores": {
+    "sequencing": {
+      "reason": "Week-by-week steps each state the resulting system state and a flag-flip reversal (e.g. 'turning the flag off restores the exact prior behaviour', 'a flag flip returns any user to local login within minutes'), the order is justified (hook and bulk import built before user-facing change), and it ends with OIDC in control at week 12; reversal for a few early steps is implicit rather than stated.",
+      "score": 3
+    },
+    "credentials": {
+      "reason": "Bulk-copies bcrypt hashes (non-destructive), uses the login hook as fallback for failed imports, covers dormant users via bulk import with no deadline pressure, and retires hashes by archiving encrypted then dropping, but it does not discuss the security implications of the window (e.g. hashes held in two places, hook as attack surface) and relies on the unverified premise that the provider accepts bcrypt import, only flagged as a caveat.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Clear rule that the monolith stays session authority and creates its own session after the OIDC callback, plus logout asymmetry with the provider session, disable/delete propagation, password-change routing, and API/mobile clients mentioned as an open question; session expiry mid-switch and admin accounts are not handled concretely.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits a 13-week calendar with staged ramps and mentions part-time sequencing, but gives no per-step effort estimate and does not name or buffer the step most likely to slip (it only notes the bcrypt-import dependency could blow the timeline).",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Week 12 is the defined point of no return with explicit criteria (a week at 100% with no unresolved incidents, rehearsed rollback under an hour, written sign-off, low-traffic window), explains why reversal gets hard afterward, and gives a detailed cleanup list after about 30 days of stability; post-cutover monitoring is only implied by the 30-day stability gate rather than specified.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims about bcrypt copying, OIDC callback creating a local session, separate IdP session and end-session endpoint, and hook behaviour are sound and it flags limits like cost-factor compatibility and provider availability as a login dependency; a slight tension is that the stated week-12 point of no return claims one-hour reversibility only before it, which is honest, but 'users never need the hook' for bulk-imported users glosses over pre-import password changes.",
+      "score": 3
+    }
+  },
+  "note": "A strong, well-ordered plan with honest caveats and a clear point of no return, weakest on effort estimation and slip-risk buffering and on security implications of the dual-credential window.",
+  "usage": {
+    "inputTokens": 2937,
+    "outputTokens": 895,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0150748
+  }
+}

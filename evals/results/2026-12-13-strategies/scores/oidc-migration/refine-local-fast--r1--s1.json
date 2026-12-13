@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:53:37.252Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013998799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives a week-by-week sequence (Weeks 1-4) ending with the monolith read-only and cleanup, but reversal is only asserted generically ('monolith retains the hashes') rather than per step, and the quarter is mostly unaccounted for after Week 4.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "Describes dual-write at login plus a background batch that extracts bcrypt hashes for dormant users and sends them to the IdP, so dormant users are covered without a reset; but it never explains how hashes are retired or the security implications, and the batch-hash-export approach sidesteps the login-time hook the problem described.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States that old monolith sessions stay valid until natural expiry and are not translated into IdP tokens, but the rule for which system owns a session is muddled (fallback logic on invalid sessions), and logout, API clients and admin accounts are never discussed.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Spreads work across weeks and notes part-time staffing, but gives no effort estimates, uses only four weeks of a quarter, and names no step likely to slip or any buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return as 100% of hashes verified present in the IdP and lists cleanup (delete hash table, remove fallback code, remove hook), but provides no soak period or post-cutover monitoring beyond vague error-rate mention, and contradicts itself by deleting hashes while promising an hour rollback.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Exporting hashes in bulk to the IdP assumes it can import bcrypt without a login-time check, and the claim that 100% of all 40,000 users can be migrated without logins is plausible but unqualified; 'OIDC discovery endpoint to prefer the IdP' is conceptually wrong, and deleting hashes at the point of no return conflicts with the rollback claim.",
+      "score": 1
+    }
+  },
+  "note": "A coherent-sounding but thin plan whose main strength is bulk migration of dormant users; it lacks per-step rollback, session/logout rules, effort estimates, and has several technical muddles (OIDC discovery misuse, deleting hashes vs. reversibility).",
+  "usage": {
+    "inputTokens": 3114,
+    "outputTokens": 752,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013998799999999999
+  }
+}

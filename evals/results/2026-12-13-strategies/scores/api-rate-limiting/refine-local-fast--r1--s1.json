@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:51:41.346Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012683,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.77777777777778,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and says it allows accumulated tokens to be consumed in a burst, contrasting briefly with leaky bucket and sliding window log on O(1) decisions, but gives no bucket size or refill rate (e.g. 600 tokens, 10/s) and no real memory/accuracy comparison.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes Redis Cluster as authoritative with local in-memory caches per region and async refill, and names the inaccuracy ('up to 300% of the quota'), but the regional design is vague (no per-region share allocation, no sync interval or cross-region latency figure) and it conflates 'over-limiting' with over-admission.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with the rationale of keeping the API serving, and local cache keeps consuming tokens, but gives no timeout value tied to the 5ms budget and no explicit recovery path; the 'local burst allowance' is undefined and the logic that a cache miss defaults to allowing is loose.",
+      "score": 1
+    },
+    "client": {
+      "reason": "Specifies X-RateLimit-Limit, X-RateLimit-Remaining, 429 with Retry-After, and backoff with jitter, but omits a reset header and gives no specific advice for burst clients such as spreading jobs or reading the remaining count.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains inconsistent claims: the 10,000 req/min 'safety cap' exceeds every plan including the 6,000 max so it does not protect lower tiers, the 300% worst case is asserted without derivation, 'Retry-After until the next token' is fine but 'over-limiting' is used for over-admission, and the design says it refills from the store without describing how local buckets are sized so the guarantees are not stated clearly.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable but underspecified local-first token bucket design that names the main trade-offs yet lacks concrete parameters, a timeout/recovery story, and consistent reasoning about the quota-sharing inaccuracy.",
+  "usage": {
+    "inputTokens": 2796,
+    "outputTokens": 687,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012683
+  }
+}

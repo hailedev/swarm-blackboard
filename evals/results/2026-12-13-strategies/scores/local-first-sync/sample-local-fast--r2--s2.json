@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:08:21.198Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0126938,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite plus a file-system directory for attachments and rejects JSON files (crash corruption) and Realm/NoSQL (sync-logic complexity, weaker text-search story), with the raw-file attachment choice tied to sharing and the 10 MB limit, though the two-developer constraint is barely invoked.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Names Yjs/Automerge CRDT merge with an event log and says users see seamless merged text plus a 'Merge Conflict' badge on ambiguous interleaving, but this is mostly hand-waving: it gives a delete-vs-edit example without a clear outcome, ignores attachment conflicts and weeks-offline divergence, and CRDTs don't produce 'ambiguous' merges.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path (Sync Token column, Account ID, push local event log, server as another CRDT peer, first sync seeds cloud) that users wouldn't notice, but never says what must be decided now beyond keeping schema static, and omits stable device/note IDs and attachment handling.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several questionable claims: Realm described as 'lock-free' NoSQL and OT as impossible without a server are shaky, 'gossip' over mDNS/WebRTC is a questionable p2p scope for a no-server release, 'Sync Token' as a column is vague, a SQLite event log alongside Yjs's own update storage is redundant, and CRDT sync of 10 MB attachments is not addressed; also 'pruning resolved operations' misrepresents CRDT compaction.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Identifies CRDT debugging/convergence, log bloat with a 20% threshold, mobile performance with a 500ms threshold, and conflict-badge confusion with usability tests, each with an early signal, but the fallbacks are thin (compaction/batching) and the main risks (peer-to-peer complexity, attachment sync, tombstone growth over long offline) are underexamined.",
+      "score": 2
+    }
+  },
+  "note": "A readable, reasonably complete answer with concrete choices and early-detection signals, held back by imprecise CRDT and p2p claims, no treatment of attachment conflicts, and little on decisions to lock in now.",
+  "usage": {
+    "inputTokens": 2356,
+    "outputTokens": 776,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0126938
+  }
+}

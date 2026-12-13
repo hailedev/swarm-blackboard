@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-13T08:23:17.520Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0121268,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "recommendation": {
+      "reason": "It clearly recommends a middle path (multi-repo with snapshot publishing) and ties it to the one-sprint limit, deploy autonomy and late breakage, but never says under what condition a monorepo would win.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "It gives a concrete mechanism (per-commit snapshot packages tagged with SHA, consumers test against them pre-merge), but the flow is muddled: the library change is already merged when snapshots are built, so consumers are not tested against library PRs before merge, and what still breaks is barely covered.",
+      "score": 1
+    },
+    "migration": {
+      "reason": "It describes a one-sprint infrastructure setup by a pod with feature work untouched and says deploy ownership stays with teams, but it gives no effort estimate, no repo ordering, and no pilot repo or library to prove the approach.",
+      "score": 1
+    },
+    "ci-cost": {
+      "reason": "It names caching of node_modules and Go build artifacts and parallelization and admits triggers rise, but the '20% net reduction' figure is unsupported, there is no affected-only logic, and the tooling cost is not discussed.",
+      "score": 1
+    },
+    "honesty": {
+      "reason": "It names snapshot drift, CI queue contention and a cultural shift with mitigations, but it does not say which risk worries the author most, and it glosses over the added burden on consumers and the doubtful CI savings.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: requiring a consumer PR to pin the 'latest snapshot' is brittle and would fail whenever the library moves, `go mod replace` is a questionable fit in CI, the Bazel/Turborepo remark is overblown, and the 20% CI saving is asserted without basis.",
+      "score": 1
+    }
+  },
+  "note": "A coherent, readable middle-path proposal that respects the constraints, but the core mechanism has logical gaps and the migration and CI-cost sections stay vague and unsupported.",
+  "usage": {
+    "inputTokens": 2713,
+    "outputTokens": 645,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0121268
+  }
+}

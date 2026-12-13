@@ -1,0 +1,46 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:50:34.889Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.0150265,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 91.66666666666666,
+  "scores": {
+    "algorithm": {
+      "reason": "Chooses a token bucket with capacity equal to the per-minute allowance and refill of allowance/60, and compares it against fixed window (1,200-request boundary burst), sliding-window log (per-request timestamp memory cost) and leaky bucket (rejects the legitimate burst), covering burstiness, memory and accuracy with parameters stated.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region local in-memory buckets with equal-share (plan/3) and demand-proportional reconciliation, rejects a single global counter on 60-150 ms cross-region latency, and quantifies overshoot (~100 requests at 6,000/min per second of drift, ~10 at 600) plus the under-admission when traffic is concentrated in one region.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Local bucket never waits on the network so slow store only skips reconciliation, falls back to equal-share local limits after a threshold, fails open on limiter errors with reasoning, but gives no explicit timeout value and only vaguely describes recovery when the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit, -Remaining and -Reset headers on every response, 429 with Retry-After rounded up to whole seconds, and retry-with-jitter advice to avoid thundering herd, though burst-specific guidance (e.g., pacing a scheduled job) is thin.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims and numbers are consistent with the constraints and it is candid about guarantees (bounded overshoot, not exact; possible rejection with unused global quota; clock-skew caveat), though the 'worst-case burst is the plan limit' ignores refill during the burst and the overshoot bound is a loose estimate.",
+      "score": 3
+    }
+  },
+  "note": "A strong, well-reasoned design that is explicit about its inaccuracy and trade-offs; its main gaps are a missing concrete store timeout and recovery detail in the failure path.",
+  "usage": {
+    "inputTokens": 2812,
+    "outputTokens": 664,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1105,
+    "reasoningTokens": 0,
+    "costUsd": 0.0150265
+  }
+}

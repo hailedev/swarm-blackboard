@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T08:04:47.890Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.012836799999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "recommendation": {
+      "reason": "It clearly recommends a middle path (multi-repo plus snapshot publishing) and ties the choice to the one-sprint limit and deploy autonomy, but never states the condition under which a monorepo would win and dismisses Bazel/Turborepo somewhat generically.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "It gives a concrete mechanism (commit-SHA snapshot publish plus consumers testing against it pre-merge), but the design is muddled: the library's own PR does not run consumer tests, requiring consumers to adopt snapshots in their own PRs does not catch breakage from a library change, and it names no residual failure modes beyond drift.",
+      "score": 1
+    },
+    "migration": {
+      "reason": "It offers a one-sprint infra setup by a small pod with deploy ownership kept by teams, but there is no incremental repo order, no first pilot repo, and it contradicts itself on whether feature work stops or the pod is separate.",
+      "score": 1
+    },
+    "ci-cost": {
+      "reason": "It mentions caching node_modules and Go build artifacts and acknowledges that every library commit now triggers consumer runs, but offers no affected-only selection or remote caching, no tooling investment, and a baseless 20% reduction projection.",
+      "score": 1
+    },
+    "honesty": {
+      "reason": "It names real risks of its own approach (snapshot drift, CI queue contention, cultural shift) with mitigations such as a CI check on the latest snapshot and job prioritization, but does not say which risk worries the author most and downplays the CI cost increase.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: a 'mandatory CI check' that PRs depend on the latest snapshot is brittle, cache invalidation tied to library commit hash is vague, 'no engineering hours diverted' is unrealistic, and the 20% savings is asserted without basis; the core idea is workable but poorly fitted together.",
+      "score": 1
+    }
+  },
+  "note": "A readable, plausible middle-path proposal that respects the stated constraints, but the propagation mechanism is incoherent about who runs which tests when, and the migration and CI-cost sections stay generic and unsupported.",
+  "usage": {
+    "inputTokens": 2713,
+    "outputTokens": 716,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.012836799999999999
+  }
+}

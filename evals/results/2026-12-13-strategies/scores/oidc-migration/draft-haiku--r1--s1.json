@@ -1,0 +1,50 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:52:17.958Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.017125,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "sequencing": {
+      "reason": "It gives a week-banded sequence (weeks 1-2 inventory, 3-4 OIDC behind a flag, 5-6 hook, 7-9 ramp, 10-11 source of truth, 12-13 cutover) with an end state for early phases and flag/percentage rollback, but later steps lack explicit reversal paths and the ordering is not much justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes lazy migration at first login (bcrypt verified by the monolith, then the IdP creates the account), rejects bulk export, and covers dormant users with an email and an explicit open question on unmigrated accounts, but it says little about retiring hashes beyond a retention period and does not discuss the security implications of the window (for example, the monolith briefly sees plaintext, or what is stored in the IdP).",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "It states a clear rule (the monolith session stays authoritative and the OIDC callback creates it, with a separate IdP session for SSO) and covers logout of both, password change via back-channel logout or session-version check, and joint admin revocation, but it does not address API clients, admin accounts, or sessions expiring mid-switch.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "The plan is phased across 13 weeks with flags and percentage ramps that fit part-time staffing, but it gives no effort estimates per step and names no step as most likely to slip, with no buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return with a criterion (high migrated share, two weeks of baseline hook errors, tested table restore), a read-only hash retention period, a cleanup list, and post-migration monitoring for a billing cycle, though 'sufficient share' is vague and the unmigrated dormant users are left as an open question.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound (hook verifies bcrypt, no plaintext stored, OIDC callback creates a session), but it has an internal inconsistency: it calls the point of no return the moment local passwords stop being accepted, then says re-enabling local verification is still possible until the hash column is dropped, and the 'copy of the verified credential' phrasing is loose.",
+      "score": 2
+    }
+  },
+  "note": "A solid, realistic strangler plan with good lazy-migration and cutover treatment, weakened by thin effort estimation, missing dual-run edge cases, and some blurriness about exactly where the point of no return lies.",
+  "usage": {
+    "inputTokens": 2915,
+    "outputTokens": 816,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1254,
+    "reasoningTokens": 0,
+    "costUsd": 0.017125
+  }
+}

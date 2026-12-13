@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-13T07:52:10.390Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.014841,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a distributed token bucket and contrasts it with fixed window (cliff effect) and sliding window log for bursts, but states no bucket size or refill rate, gives no memory/accuracy comparison, and its example ('60 requests in two seconds' releasing 60 tokens) is vague.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes a local per-node bucket plus Redis keyed by customer ID with async debit events, and quantifies over-admission (up to 3x, 180 vs 60), but never says where Redis lives relative to the three regions or what cross-region latency is, and its 'per-node' vs 'per-region' caps are muddled.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Specifies a bounded fail-open with a local per-region cap of limit/3, a 2ms cold-start Redis timeout within the 5ms budget, and a local-only mode, but recovery after Redis returns is only loosely described (background retry) and the fallback is internally inconsistent.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Covers 429, Retry-After, X-RateLimit-Limit and X-RateLimit-Remaining, plus client-side rate limiting advice, but has no reset header and Retry-After is claimed to be 'exact' despite the admitted inaccuracy; burst-specific advice is thin.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains clear contradictions: it claims a per-region cap of 20 bounds overshoot to 'roughly double' (60 instead of 180) then says 120, yet three regions at 20 each total 60, and it says over-serving is the failure while later calling it 'over-limiting'. The 'no error' claim and a 1/3 cap that would throttle bursty single-region clients are also questionable.",
+      "score": 1
+    }
+  },
+  "note": "A reasonably complete design covering all four areas with a named algorithm, quantified overshoot and a latency-aware fallback, but undermined by inconsistent overshoot arithmetic, missing parameters and no reset header.",
+  "usage": {
+    "inputTokens": 3935,
+    "outputTokens": 675,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014841
+  }
+}

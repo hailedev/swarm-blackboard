@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-13T08:17:20.710Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013921,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 96.96969696969697,
+  "scores": {
+    "schedule": {
+      "reason": "Gives a period for each class (app logs 30d, infra 30d with a 90d forensic exception, audit 13 months, backups 35d) each tied to purpose, and adds minimisation such as redacting/hashing free text at ingestion, truncating IP octets, tenant-tagging forensic copies, and restricted audit storage.",
+      "score": 3
+    },
+    "deletion": {
+      "reason": "Explicitly notices that backups outlive the 30-day promise, quantifies the gap (up to 35 days, 90 if kept), proposes a tenant termination workflow plus a no-restore-of-deleted-data rule, and honestly says backup erasure can't be instant; it does revise contract/DPA wording to disclose the backup window, though it omits per-tenant keys or re-deletion on restore.",
+      "score": 3
+    },
+    "enforcement": {
+      "reason": "Names concrete mechanisms per store (log-store retention, object lifecycle rules for backups, nightly audit purge job, termination ticket checklist) and evidence (structured job records in an append-only store, sampling checks, failure alerts, deletion certificates), with a precise statement of what the evidence does and doesn't show.",
+      "score": 3
+    },
+    "gdpr": {
+      "reason": "Correctly invokes Art. 5(1)(e), 5(1)(c), 5(2), Art. 32, controller/processor roles with deletion on documented instructions, and Art. 17 handled by the controller with processor support; it flags that GDPR sets no specific backup erasure rule, defers to counsel, and notes US law differs.",
+      "score": 3
+    },
+    "fit": {
+      "reason": "Policy is one page, owned by the security lead, reviewed annually, relies on lifecycle rules, cron and ticket checklists rather than heavy tooling; however only the policy owner is named, not an owner per mechanism, and it never frames a smallest-defensible-first version or phasing.",
+      "score": 2
+    }
+  },
+  "note": "A strong, honest, well-scoped policy that confronts the backup-versus-30-day conflict directly and avoids overclaiming, with minor gaps in per-mechanism ownership and an explicit minimal-first rollout.",
+  "usage": {
+    "inputTokens": 3294,
+    "outputTokens": 711,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013921
+  }
+}

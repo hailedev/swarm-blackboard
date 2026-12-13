@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-13T07:51:18.387Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "spentUsd": 0.013779,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket and argues it against fixed-window (the 1,200-request boundary burst), sliding-window log (a timestamp per request is costly at 6,000/min) and leaky bucket (would reject the legitimate 2-second burst), with capacity and refill stated (e.g. 200 tokens and 200/min per region for a 600/min plan).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region in-memory buckets with about one-second reconciliation through a shared store, rejects a global counter because of 60 to 150 ms cross-region round trips, and quantifies overshoot (about 300 extra requests per second for a 6,000/min plan, about 30 for 600/min) plus the single-region burst shortfall.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "The local bucket never blocks on the network so the hot path meets the budget, a slow store skips reconciliation, a prolonged outage falls back to an equal plan/3 share per region with bounded overshoot, and it rejects a full-plan fallback; the fail-open on limiter error is reasoned. Recovery is only implied (reconciliation resumes), and no explicit timeout value is given.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, 429 with Retry-After, jittered retry advice, and an honest note that headers reflect one region's share; there is little burst-specific advice beyond treating 429 as authoritative and using jitter.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Numbers are consistent (100/s for 6,000/min, 0.01 s waits rounded up, 200-token regional shares) and it states what it does not guarantee: no unconditional single-region full-allowance burst, overshoot is a bound not an exact limit, and clock skew is addressed. A minor weakness is that the 'proportional to recent demand' share redistribution is not specified in detail.",
+      "score": 3
+    }
+  },
+  "note": "Strong, candid design that meets the latency and availability constraints and quantifies its own inaccuracies; the main gaps are an unspecified rebalancing algorithm, no explicit timeout value, and little client-side advice specific to bursty jobs.",
+  "usage": {
+    "inputTokens": 3039,
+    "outputTokens": 748,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013779
+  }
+}
