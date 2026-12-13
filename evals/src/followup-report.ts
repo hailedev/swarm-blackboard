@@ -10,6 +10,7 @@ import {
   table,
   usd,
   type ArmSummary,
+  type Flagged,
 } from './measure-report';
 import { firstRewriteArms, locateArm, type LoadedMeasurement } from './measure-sources';
 import {
@@ -160,6 +161,8 @@ export interface ScreenRow {
   /** Median seconds of one draw. */
   secondsPerDraw: number | null;
   longestDrawSeconds: number | null;
+  /** Draws that failed, each with its reason: tried again by the next invocation. */
+  failures: Flagged[];
 }
 
 export interface StepThinking {
@@ -668,6 +671,16 @@ export const summariseFollowup = (input: FollowupInput): FollowupSummary => {
         minutesPerAnswer: answered === 0 ? null : total / answered / 60_000,
         secondsPerDraw: medianMs === null ? null : medianMs / 1_000,
         longestDrawSeconds: times.length === 0 ? null : Math.max(...times) / 1_000,
+        failures: input.own.drafts.flatMap((d): Flagged[] =>
+          d.alias === alias && d.outcome === 'failed'
+            ? [
+                {
+                  id: `${d.problemId}/${alias} run ${String(d.run)} draw ${String(d.index)}`,
+                  note: `${d.why}${d.tries > 1 ? ` (tried ${String(d.tries)} times)` : ''}`,
+                },
+              ]
+            : [],
+        ),
       },
     ];
   });
@@ -918,6 +931,12 @@ export const renderFollowupReport = (input: FollowupInput, summary: FollowupSumm
       ),
       '',
     );
+    const failures = summary.screen.flatMap((s) => s.failures);
+    if (failures.length > 0) {
+      lines.push('**Draws of the screen that failed**', '');
+      for (const item of failures) lines.push(`- \`${item.id}\`: ${cell(item.note)}`);
+      lines.push('');
+    }
   }
   if (summary.thinking.length > 0) {
     lines.push(

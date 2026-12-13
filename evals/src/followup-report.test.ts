@@ -772,6 +772,112 @@ describe('what the account of stage 1 adds for a design', () => {
   });
 });
 
+describe('the screen in the report', () => {
+  const LOCAL: Arm = { kind: 'draft', alias: 'local' };
+  /** A draw of the screen's model: a second, void, draw on p1 before its answer; p3 failed. */
+  const drawn = (
+    problemId: string,
+    index: number,
+    outcome: 'answered' | 'void',
+    elapsedMs: number,
+  ): DraftRecord => {
+    const base = draft(problemId, 1);
+    if (base.outcome !== 'answered') throw new Error('the fixture draft is an answer');
+    const made = {
+      ...base,
+      alias: 'local',
+      index,
+      elapsedMs,
+      spentUsd: 0,
+      words: outcome === 'void' ? 200 : 800,
+    };
+    return outcome === 'void' ? { ...made, outcome: 'void', why: 'short' } : made;
+  };
+  const data = input({
+    own: own({
+      manifest: baseManifest({
+        label: 'now',
+        arms: [TOP, LOCAL],
+        design: {
+          ...record,
+          runsBy: { 'draft:local': 1 },
+          secondJudge: null,
+          versus: [{ group: 'screen', arm: LOCAL, against: DRAFT, pairing: 'problem' }],
+        },
+      }),
+      drafts: [
+        drawn('p1', 1, 'void', 120_000),
+        drawn('p1', 2, 'answered', 60_000),
+        drawn('p2', 1, 'answered', 90_000),
+        {
+          problemId: 'p3',
+          alias: 'local',
+          run: 1,
+          index: 1,
+          at: AT,
+          commit: 'abc1234',
+          spentUsd: 0,
+          tries: 2,
+          outcome: 'failed',
+          why: 'network: ECONNREFUSED',
+        },
+      ],
+      scores: [
+        ...problems.flatMap((p) => twice(p.id, TOP, 1, 3, 3)),
+        ...twice('p1', LOCAL, 1, 1, 1),
+        ...twice('p2', LOCAL, 1, 2, 2),
+      ],
+    }),
+    secondScores: [],
+  });
+  const summary = summariseFollowup(data);
+
+  it('counts every draw in a model’s minutes, and lists the draws that failed', () => {
+    expect(summary.screen).toHaveLength(1);
+    expect(summary.screen[0]).toMatchObject({
+      alias: 'local',
+      answered: 2,
+      // Three draws took four and a half minutes for two answers.
+      minutesPerAnswer: 2.25,
+      secondsPerDraw: 90,
+      longestDrawSeconds: 120,
+      failures: [{ id: 'p3/local run 1 draw 1', note: 'network: ECONNREFUSED (tried 2 times)' }],
+    });
+    expect(summary.screen[0]?.pool).toMatchObject({
+      runs: 3,
+      wanted: 1,
+      drawn: 3,
+      answered: 2,
+      void: 1,
+      failed: 1,
+      start: { first: 1, later: 1, none: 0, unknown: 1 },
+    });
+    const text = renderFollowupReport(data, summary);
+    expect(text).toContain(
+      '| `draft:local` | 2 of 3 | 3 | 1 | 1 | 0 | 1 | 1 | 800 / 800 / 800 | 2.3 | 90 | 120 |',
+    );
+    expect(text).toContain('**Draws of the screen that failed**');
+    expect(text).toContain('- `p3/local run 1 draw 1`: network: ECONNREFUSED (tried 2 times)');
+  });
+
+  it('sets a screen arm beside the arms the design names, without ranking it', () => {
+    const row = rowOf(summary, 'draft:local');
+    expect(row).toMatchObject({ origin: 'screen', own: true, runs: 1 });
+    // p1 (3 + 2) / 15 = 33.3, p2 66.7; the draft arm beside has 53.3 and 66.7 there.
+    expect(row.summary.overProblems.n).toBe(2);
+    expect(row.summary.overProblems.mean).toBeCloseTo(50, 6);
+    const text = renderFollowupReport(data, summary);
+    expect(text).toContain('## The local screen');
+    expect(text).toContain('It does not rank models whose means are close');
+    expect(text).toContain(
+      '| `draft:local` | **50.0** | 23.6 | 2 | 3 | 1 | 800 | 2.3 | 50.0 | 50.0 | -10.0 ± 10.0 (n 2), not established |',
+    );
+    expect(text).toContain(
+      '- `draft:w` · before, starting drafts: mean 62.2, correctness 50.0, other criteria 66.7, median 600 words; 2 run(s) per problem.',
+    );
+  });
+});
+
 describe('the files for a human to read', () => {
   it('are there for a refine arm of its own: draft, findings, first rewrite, final answer', () => {
     // The same records as one measurement of its own: the refine arm is then its own arm.

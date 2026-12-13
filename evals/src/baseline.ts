@@ -237,7 +237,7 @@ export const generateBaseline = async (
       // Cut off before the JSON closed: judge what finished, flagged, rather than nothing.
       const salvaged = salvageParagraphs(error.raw);
       if (salvaged.length > 0) return ok(record(salvaged, error.usage, 0, true));
-      return err({ kind: 'truncated', maxOutputTokens: fit.maxOutputTokens, usage: error });
+      return err({ kind: 'truncated', maxOutputTokens: stopsAt, usage: error });
     }
     return err(error);
   }
