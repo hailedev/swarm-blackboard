@@ -30,6 +30,10 @@ import { isShort, wordCount } from './words';
 // own allowance buys. Such a reply that stops on its allowance is not salvaged: it is asked
 // for once more, and is void if it stops there again.
 //
+// A merge that named its drafts is asked for once more (ADR-0018): that second request is
+// one call with no retry of its own (`askOnceMore`), and the caller keeps what it had when
+// nothing better comes back.
+//
 // Every call is fitted to what it may cost before it is made, and made only at its whole
 // allowance (CLAUDE.md rule 4): one shrunk to fit would be asked for the same words with
 // less room to write them.
@@ -173,6 +177,64 @@ export type GuardedAnswer =
   | (Spent & { outcome: 'failed'; why: string; errorKind: ModelErrorKind })
   /** No call was made: `capUsd` does not cover one at its whole allowance. */
   | (Spent & { outcome: 'not_run'; why: string });
+
+/**
+ * One more request for an answer the caller already has: a single call, never repeated.
+ * `answered` when a reply came back that is not short; `void` when it is short or
+ * nothing usable came, and the caller keeps what it had.
+ */
+export const askOnceMore = async (
+  request: AnswerRequest,
+  tags: ModelCallTags,
+): Promise<GuardedAnswer> => {
+  const made = await askOnce(request, Math.max(0, request.capUsd), tags);
+  if (made.kind === 'does_not_fit') {
+    return {
+      calls: 0,
+      costUsd: 0,
+      latencyMs: 0,
+      outcome: 'not_run',
+      why: `$${made.remainingUsd.toFixed(4)} does not cover the call at its whole allowance`,
+    };
+  }
+  if (made.kind === 'failed') {
+    return {
+      calls: 1,
+      costUsd: 0,
+      latencyMs: 0,
+      outcome: 'failed',
+      why: describeProviderError(made.error),
+      errorKind: made.error.kind,
+    };
+  }
+  if (made.kind === 'unusable') {
+    return {
+      calls: 1,
+      costUsd: made.usage.costUsd,
+      latencyMs: 0,
+      outcome: 'void',
+      why: made.why,
+      reply: null,
+    };
+  }
+  const spent = { calls: 1, costUsd: made.reply.usage.costUsd, latencyMs: made.reply.latencyMs };
+  if (request.thinkingRoomTokens > 0 && made.stoppedOnAllowance) {
+    return {
+      ...spent,
+      outcome: 'void',
+      why: `it stopped on its allowance of ${String(request.maxOutputTokens + request.thinkingRoomTokens)} output tokens`,
+      reply: null,
+    };
+  }
+  return isShort(made.reply.words, request.wordBudget)
+    ? {
+        ...spent,
+        outcome: 'void',
+        why: `${String(made.reply.words)} words of about ${String(request.wordBudget)} asked for`,
+        reply: made.reply,
+      }
+    : { ...spent, outcome: 'answered', reply: made.reply };
+};
 
 /**
  * One answer, with its one retry. The first reply is asked for again, in the same words,

@@ -27,7 +27,7 @@ import { PromptRefSchema, StrategyPromptRefsSchema } from './strategy-prompts';
 //   <dir>/answers/<problem>/call-sonnet.json
 //   <dir>/answers/<problem>/swarm-cheap--r2.json
 //   <dir>/scores/<problem>/swarm-cheap--r2--s1.json
-//   <dir>/drafts/<problem>/haiku--r2--d1.json      (the draft pool of ADR-0017)
+//   <dir>/drafts/<problem>/haiku--r2--d1.json      (the draft pool of ADR-0017, ADR-0018)
 
 // ── Arms ─────────────────────────────────────────────────────────────────────────────────
 
@@ -158,8 +158,13 @@ const SwarmDetailSchema = z.object({
 
 // ── The trial strategies (ADR-0017) ──────────────────────────────────────────────────────
 
-/** Drafts in a run of the pool: what a sample arm merges, and where a refine arm looks for its start. */
+/** The drafts a sample arm merges: a run's first three that are not void. */
 export const DRAFTS_PER_RUN = 3;
+/**
+ * The draws a run of the pool may take to get them (ADR-0018): a draft that is void after
+ * its retry is drawn again, until the run has its three or this many have been drawn.
+ */
+export const MAX_DRAWS_PER_RUN = 8;
 
 export const SEVERITIES = ['blocking', 'major', 'minor'] as const;
 
@@ -172,9 +177,9 @@ export const FindingSchema = z.object({
 });
 export type Finding = z.infer<typeof FindingSchema>;
 
-/** A draft of the pool as an answer that used it accounts for it. */
+/** A draw of the pool as an answer that looked at it accounts for it, void or not. */
 const DraftUseSchema = z.object({
-  index: z.int().min(1).max(DRAFTS_PER_RUN),
+  index: z.int().min(1).max(MAX_DRAWS_PER_RUN),
   outcome: z.enum(['answered', 'void']),
   words: z.int().nonnegative(),
   /** What the draft cost when it was made; the stage paid it once, whoever used it. */
@@ -215,12 +220,34 @@ const CritiqueSchema = z.object({
 });
 export type Critique = z.infer<typeof CritiqueSchema>;
 
+/**
+ * The second request for a merge whose first answer named its drafts (ADR-0018), as the
+ * swarm's write-up is asked again for a leak (ADR-0016): the request quotes the sentences
+ * and gives the first answer to build on.
+ */
+const MergeAgainSchema = z.object({
+  /** The sentences of the first merge that named its drafts: why it was asked again. */
+  sentences: z.array(z.string()).min(1),
+  /** The second request's one call; null when the answer's cap did not cover it. */
+  step: AnswerStepSchema.nullable(),
+  /** Whether the second reply is the answer. When it is not, the first stands. */
+  kept: z.boolean(),
+  /** The reply that is not the answer, kept for the record; null when no second came. */
+  discarded: z.string().nullable(),
+});
+
 const SampleDetailSchema = z.object({
   kind: z.literal('sample'),
+  /** Every draw of the run the answer looked at, in order; the ones not void were merged. */
   drafts: z.array(DraftUseSchema),
   /** How many drafts went into the merge: 3, 2, or 0 when there was none. */
   merged: z.int().nonnegative(),
+  /** The merge as first asked for, with the retry of its length guard. */
   merge: AnswerStepSchema.nullable(),
+  /** Null when the first merge named no draft, and in every record made before ADR-0018. */
+  again: MergeAgainSchema.nullable().default(null),
+  /** The sentences of the answer that name its drafts: it is scored all the same, and flagged. */
+  naming: z.array(z.string()).default([]),
   /** Calls, cost and time of the whole answer, its drafts included. */
   calls: z.int().nonnegative(),
   costUsd: z.number().nonnegative(),
@@ -231,23 +258,41 @@ const SampleDetailSchema = z.object({
 
 const RefineDetailSchema = z.object({
   kind: z.literal('refine'),
-  /** The drafts looked at for a start, in order: the last one is the starting draft. */
+  /** The draws looked at for a start, in order: the last one is the starting draft. */
   drafts: z.array(DraftUseSchema),
   rounds: z.array(
     z.object({
       critique: CritiqueSchema,
-      /** The rewrite that followed, with its text; null when the round ended on the critique. */
-      revision: AnswerStepSchema.extend({ text: z.string() }).nullable(),
+      /**
+       * The rewrite that followed, with its text; null when the round ended on the
+       * critique. `kept` is false for a rewrite that is void or was cut off at its
+       * allowance: it did not become the answer, and the version before it stands
+       * (ADR-0018). Every rewrite made before that rule was kept.
+       */
+      revision: AnswerStepSchema.extend({
+        text: z.string(),
+        kept: z.boolean().default(true),
+      }).nullable(),
     }),
   ),
-  /** Rewrites made. 0: the answer is its starting draft, word for word. */
+  /** Rewrites that became the answer. 0: the answer is its starting draft, word for word. */
   revisions: z.int().nonnegative(),
   /**
    * Why it ended: a critique with nothing blocking or major (`clean`), both rounds used,
-   * the answer's cap, a critique that could not be read, a rewrite that is void, or no
-   * draft to start from.
+   * the answer's cap, a critique that could not be read, a rewrite that is void or was cut
+   * off (the version before it is the answer), or no draft to start from. `void` is only
+   * in records made before ADR-0018, when a void rewrite made the answer void.
    */
-  stopped: z.enum(['clean', 'rounds', 'cap', 'critique_failed', 'void', 'no_draft']),
+  stopped: z.enum([
+    'clean',
+    'rounds',
+    'cap',
+    'critique_failed',
+    'rewrite_void',
+    'rewrite_cut_off',
+    'void',
+    'no_draft',
+  ]),
   calls: z.int().nonnegative(),
   costUsd: z.number().nonnegative(),
   elapsedMs: z.number().nonnegative(),
@@ -303,7 +348,7 @@ export type AnswerDetail = AnsweredAnswer['detail'];
 
 // ── Drafts ───────────────────────────────────────────────────────────────────────────────
 
-/** Which draft of the pool: three to a run, for each model that drafts. */
+/** Which draw of the pool: `index` 1 to `MAX_DRAWS_PER_RUN` of a run, for each model that drafts. */
 export interface DraftKey {
   problemId: string;
   alias: string;
@@ -318,7 +363,7 @@ const DraftBase = {
   problemId: z.string().min(1),
   alias: z.string().min(1),
   run: z.int().min(1),
-  index: z.int().min(1).max(DRAFTS_PER_RUN),
+  index: z.int().min(1).max(MAX_DRAWS_PER_RUN),
   at: z.string().min(1),
   commit: z.string().nullable(),
   /** Everything paid for this draft: earlier failed attempts and its retry included. */
@@ -334,9 +379,10 @@ const DraftMade = {
 };
 
 /**
- * One draft: exactly what `call:<alias>` makes, by the same function. Void under the call
- * arm's own rule (under half its word budget after its retry); failed for a reason outside
- * the model, and then tried again by the next invocation.
+ * One draw: exactly what `call:<alias>` makes, by the same function. Void under the call
+ * arm's own rule (under half its word budget after its retry), and then kept on record
+ * while the run draws another; failed for a reason outside the model, and then tried
+ * again by the next invocation.
  */
 export const DraftRecordSchema = z.discriminatedUnion('outcome', [
   z.object({ ...DraftBase, ...DraftMade, outcome: z.literal('answered') }),

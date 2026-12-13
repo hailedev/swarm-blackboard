@@ -19,9 +19,11 @@ import {
   armRef,
   armSlug,
   DRAFTS_PER_RUN,
+  MAX_DRAWS_PER_RUN,
   sameArm,
   SEVERITIES,
   type AnswerKey,
+  type AnswerStep,
   type Arm,
   type DraftRecord,
   type Manifest,
@@ -148,21 +150,28 @@ export interface PoolCounts {
   alias: string;
   /** Runs the pool serves: problems × runs. */
   runs: number;
+  /** Draws made, each a call with its one retry: those not void, those void, and both. */
+  drawn: number;
   answered: number;
   void: number;
   failed: number;
-  /** Drafts that took their second attempt. */
+  /** Draws that took their second attempt. */
   retried: number;
   costUsd: number;
   words: { min: number; median: number; max: number } | null;
-  /** Which draft each run starts from; `none` when all three are void. */
-  start: { first: number; second: number; third: number; none: number; unknown: number };
+  /** Runs that drew more than three times, because a draw was void. */
+  drewAgain: number;
+  /** Runs left with fewer than three draws that are not void. */
+  short: number;
+  /** Which draw each run starts from; `none` when every one of its eight is void. */
+  start: { first: number; later: number; none: number; unknown: number };
 }
 
 export interface SampleCounts {
   arm: Arm;
   answers: number;
-  /** Void drafts among those the answers were given. */
+  /** Draws the answers looked at, and the void ones among them. */
+  draws: number;
   draftsVoid: number;
   mergedThree: number;
   mergedTwo: number;
@@ -170,6 +179,11 @@ export interface SampleCounts {
   notMerged: number;
   mergeRetried: number;
   mergeTruncated: number;
+  /** Merges asked for once more because the first named its drafts, and how that ended. */
+  askedAgain: number;
+  secondKept: number;
+  /** Answers that name their drafts all the same: scored, and listed with the sentences. */
+  naming: Flagged[];
 }
 
 export interface RoundCounts {
@@ -201,11 +215,24 @@ export interface RefineCounts {
   startedLater: number;
   rewrites: {
     made: number;
-    /** Rewrites that used their whole allowance, the last of an answer or not. */
+    /** Rewrites that became the answer they were asked for. */
+    kept: number;
+    /** Rewrites that did not: void, or cut off at their allowance. The version before stands. */
+    void: number;
     cutOff: number;
     /** A rewrite's words as a percentage of the words of what it rewrote; null with no rewrite. */
     share: { min: number; median: number; max: number } | null;
   };
+  /** Answers whose refinement ended on a rewrite that was not kept. */
+  notKept: Flagged[];
+}
+
+/** An arm's void answers on one problem. */
+export interface VoidCell {
+  arm: Arm;
+  problemId: string;
+  void: number;
+  of: number;
 }
 
 export interface ThinkingCounts {
@@ -234,6 +261,8 @@ export interface StrategySummary {
   /** Judge calls: an answer that takes its draft's scores is not one. */
   scores: { expected: number; scored: number; failed: number; missing: number; taken: number };
   spent: { answersUsd: number; draftsUsd: number; scoreUsd: number };
+  /** Void answers by arm and problem: only the cells that have one. */
+  voids: VoidCell[];
   /** Answers over the cap on one answer, its drafts counted. */
   overCap: Flagged[];
   truncated: string[];
@@ -288,6 +317,11 @@ export const withDerived = (
 };
 
 // ── Arithmetic ───────────────────────────────────────────────────────────────────────────
+
+/** The merge call whose reply is the answer: the second request's when that one was kept. */
+const keptMerge = (
+  detail: Extract<MeasuredAnswer, { outcome: 'answered' }>['detail'] & { kind: 'sample' },
+): AnswerStep | null => (detail.again?.kept === true ? detail.again.step : detail.merge);
 
 const perAnswerOf = (records: Indexed, arm: Arm): PerAnswer => {
   const took = answerKeys(records.manifest.problemIds, [arm], records.manifest.runs).flatMap(
@@ -507,23 +541,28 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
     if (arm.kind !== 'draft') return [];
     const pooled = input.drafts.filter((d) => d.alias === arm.alias);
     const usable = pooled.flatMap((d) => (d.outcome === 'failed' ? [] : [d]));
-    const start = { first: 0, second: 0, third: 0, none: 0, unknown: 0 };
+    const start = { first: 0, later: 0, none: 0, unknown: 0 };
+    let drewAgain = 0;
+    let short = 0;
     for (const problemId of manifest.problemIds) {
       for (let run = 1; run <= manifest.runs; run += 1) {
-        const found = startingDraft(
-          pooled.filter((d) => d.problemId === problemId && d.run === run),
-        );
+        const ofRun = pooled.filter((d) => d.problemId === problemId && d.run === run);
+        if (ofRun.length > DRAFTS_PER_RUN) drewAgain += 1;
+        if (ofRun.filter((d) => d.outcome === 'answered').length < DRAFTS_PER_RUN) short += 1;
+        const found = startingDraft(ofRun);
         if (found === undefined) start.unknown += 1;
         else if (found === null) start.none += 1;
         else if (found.index === 1) start.first += 1;
-        else if (found.index === 2) start.second += 1;
-        else start.third += 1;
+        else start.later += 1;
       }
     }
     return [
       {
         alias: arm.alias,
         runs,
+        drawn: usable.length,
+        drewAgain,
+        short,
         answered: pooled.filter((d) => d.outcome === 'answered').length,
         void: pooled.filter((d) => d.outcome === 'void').length,
         failed: pooled.filter((d) => d.outcome === 'failed').length,
@@ -540,11 +579,20 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
 
   const samples = manifest.arms.flatMap((arm): SampleCounts[] => {
     if (arm.kind !== 'sample') return [];
-    const details = made(arm).flatMap((a) => (a.detail.kind === 'sample' ? [a.detail] : []));
+    const answers = made(arm);
+    const details = answers.flatMap((a) => (a.detail.kind === 'sample' ? [a.detail] : []));
     return [
       {
         arm,
         answers: details.length,
+        draws: details.reduce((sum, d) => sum + d.drafts.length, 0),
+        askedAgain: details.filter((d) => d.again !== null).length,
+        secondKept: details.filter((d) => d.again?.kept === true).length,
+        naming: answers.flatMap((a): Flagged[] =>
+          a.outcome === 'answered' && a.detail.kind === 'sample' && a.detail.naming.length > 0
+            ? [{ id: answerId(a), note: a.detail.naming.map((n) => `“${n}”`).join(' ') }]
+            : [],
+        ),
         draftsVoid: details.reduce(
           (sum, d) => sum + d.drafts.filter((use) => use.outcome === 'void').length,
           0,
@@ -553,14 +601,15 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
         mergedTwo: details.filter((d) => d.merged === DRAFTS_PER_RUN - 1).length,
         notMerged: details.filter((d) => d.merge === null).length,
         mergeRetried: details.filter((d) => (d.merge?.attempts ?? 1) > 1).length,
-        mergeTruncated: details.filter((d) => d.merge?.truncated === true).length,
+        mergeTruncated: details.filter((d) => keptMerge(d)?.truncated === true).length,
       },
     ];
   });
 
   const refines = manifest.arms.flatMap((arm): RefineCounts[] => {
     if (arm.kind !== 'refine') return [];
-    const details = made(arm).flatMap((a) => (a.detail.kind === 'refine' ? [a.detail] : []));
+    const refined = made(arm);
+    const details = refined.flatMap((a) => (a.detail.kind === 'refine' ? [a.detail] : []));
     const depth = Math.max(0, ...details.map((d) => d.rounds.length));
     const rounds = Array.from({ length: depth }, (_, i): RoundCounts => {
       const these = details.flatMap((d) => {
@@ -594,7 +643,9 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
         if (r.revision === null) return [];
         const made = {
           share: before === 0 ? null : (r.revision.words / before) * 100,
-          cutOff: r.revision.truncated,
+          kept: r.revision.kept,
+          // A void rewrite may have been cut off too; it is counted once, as void.
+          cutOff: !r.revision.kept && r.revision.truncated && d.stopped !== 'rewrite_void',
         };
         before = r.revision.words;
         return [made];
@@ -613,15 +664,37 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
         startedLater: details.filter((d) => d.drafts.length > 1 && d.stopped !== 'no_draft').length,
         rewrites: {
           made: rewrites.length,
+          kept: rewrites.filter((r) => r.kept).length,
+          void: rewrites.filter((r) => !r.kept && !r.cutOff).length,
           cutOff: rewrites.filter((r) => r.cutOff).length,
           share:
             shares.length === 0
               ? null
               : { min: Math.min(...shares), median: median(shares) ?? 0, max: Math.max(...shares) },
         },
+        notKept: refined.flatMap((a): Flagged[] => {
+          if (a.outcome !== 'answered' || a.detail.kind !== 'refine') return [];
+          const last = a.detail.rounds.findLast((r) => r.revision !== null);
+          if (last?.revision == null || last.revision.kept) return [];
+          const round = a.detail.rounds.indexOf(last) + 1;
+          return [
+            {
+              id: answerId(a),
+              note: `rewrite ${String(round)} ${a.detail.stopped === 'rewrite_void' ? 'is void' : 'was cut off at its allowance'} (${String(last.revision.words)} words): ${a.detail.revisions === 0 ? 'the starting draft stands' : `rewrite ${String(a.detail.revisions)} stands`}`,
+            },
+          ];
+        }),
       },
     ];
   });
+
+  const voids = manifest.arms.flatMap((arm) =>
+    manifest.problemIds.flatMap((problemId): VoidCell[] => {
+      const here = made(arm).filter((a) => a.problemId === problemId);
+      const count = here.filter((a) => a.outcome === 'void').length;
+      return count === 0 ? [] : [{ arm, problemId, void: count, of: here.length }];
+    }),
+  );
 
   const thinking = manifest.arms.flatMap((arm): ThinkingCounts[] => {
     if (arm.kind !== 'call') return [];
@@ -681,9 +754,9 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
       detail.kind === 'call'
         ? detail.truncated
         : detail.kind === 'sample'
-          ? detail.merge?.truncated === true
+          ? keptMerge(detail)?.truncated === true
           : detail.kind === 'refine'
-            ? detail.rounds.findLast((r) => r.revision !== null)?.revision?.truncated === true
+            ? detail.rounds.findLast((r) => r.revision?.kept === true)?.revision?.truncated === true
             : false;
     return cut ? [answerId(a)] : [];
   });
@@ -733,6 +806,7 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
       draftsUsd: input.drafts.reduce((sum, d) => sum + d.spentUsd, 0),
       scoreUsd: input.scores.reduce((sum, s) => sum + s.spentUsd, 0),
     },
+    voids,
     overCap,
     truncated,
     differences,
@@ -874,7 +948,7 @@ export const renderStrategiesReport = (
   );
   if (summary.pools.length > 0) {
     lines.push(
-      `**The draft pool.** Each draft is one call exactly as \`call:<alias>\` makes it, three to a run; every arm that starts from a model’s drafts starts from the same ones. A run’s starting draft is its first that is not void: the draft a refine arm rewrites, and the one scored as \`draft:<alias>\`.`,
+      `**The draft pool.** Each draw is one call exactly as \`call:<alias>\` makes it, with that arm’s one retry. A draw that is void is kept on record and the run draws again, until it has ${String(DRAFTS_PER_RUN)} that are not void or ${String(MAX_DRAWS_PER_RUN)} were drawn. Every arm that starts from a model’s drafts starts from the same ones: a sample arm merges the run’s first ${String(DRAFTS_PER_RUN)} that are not void, a refine arm rewrites the first, and that one is scored as \`draft:<alias>\`.`,
       '',
     );
     lines.push(
@@ -882,32 +956,38 @@ export const renderStrategiesReport = (
         [
           'Model',
           'Runs',
-          'Drafts answered',
+          'Drafts drawn',
+          'Not void',
           'Void',
+          'Void, % of drawn',
           'Failed',
           'Took a second attempt',
           'Cost',
           'Words min / median / max',
-          'Runs starting from draft 1',
-          'from draft 2',
-          'from draft 3',
+          'Runs that drew more than three',
+          'Runs left with fewer than three',
+          'Runs starting from draw 1',
+          'from a later draw',
           'with no draft',
           'not yet known',
         ],
         summary.pools.map((p) => [
           `\`${p.alias}\``,
           String(p.runs),
+          String(p.drawn),
           String(p.answered),
           String(p.void),
+          p.drawn === 0 ? '—' : num((p.void / p.drawn) * 100, 0),
           String(p.failed),
           String(p.retried),
           usd(p.costUsd),
           p.words === null
             ? '—'
             : `${String(p.words.min)} / ${num(p.words.median, 0)} / ${String(p.words.max)}`,
+          String(p.drewAgain),
+          String(p.short),
           String(p.start.first),
-          String(p.start.second),
-          String(p.start.third),
+          String(p.start.later),
           String(p.start.none),
           String(p.start.unknown),
         ]),
@@ -921,25 +1001,41 @@ export const renderStrategiesReport = (
         [
           'Sample arm',
           'Answers',
-          'Void drafts among theirs',
+          'Draws they looked at',
+          'Void among them',
           'Merged three',
           'Merged two',
           'No merge',
-          'Merge asked again',
+          'Merge asked again for length',
           'Merge cut off',
+          'Asked again for naming its drafts',
+          'Second answer kept',
+          'Still names them (flagged)',
         ],
         summary.samples.map((s) => [
           ref(s.arm),
           String(s.answers),
+          String(s.draws),
           String(s.draftsVoid),
           String(s.mergedThree),
           String(s.mergedTwo),
           String(s.notMerged),
           String(s.mergeRetried),
           String(s.mergeTruncated),
+          String(s.askedAgain),
+          String(s.secondKept),
+          String(s.naming.length),
         ]),
       ),
       '',
+    );
+    lines.push(
+      'A merge whose answer names the drafts it was made from (“Draft 2”, “both drafts”, “the analysts”: phrases, not the word alone) is asked for once more, with the sentences quoted and the first answer to build on, as the swarm’s write-up is for a leak. Of the two the one with fewer such sentences is kept, then the longer; no answer is edited. One that still names them is scored like any other and listed here.',
+      '',
+    );
+    flagged(
+      'Merged answers that name their drafts',
+      summary.samples.flatMap((s) => s.naming),
     );
   }
   if (summary.refines.length > 0) {
@@ -953,10 +1049,12 @@ export const renderStrategiesReport = (
           'Rewrote twice',
           'Other endings',
           'Unchanged (the draft stands)',
-          'Started from a later draft',
-          'Rewrites',
+          'Started from a later draw',
+          'Rewrites made',
+          'kept',
+          'not kept: void',
+          'not kept: cut off',
           'Rewrite length, % of what it rewrote: min / median / max',
-          'Rewrites cut off',
         ],
         summary.refines.map((r) => [
           ref(r.arm),
@@ -971,13 +1069,23 @@ export const renderStrategiesReport = (
           String(r.unchanged),
           String(r.startedLater),
           String(r.rewrites.made),
+          String(r.rewrites.kept),
+          String(r.rewrites.void),
+          String(r.rewrites.cutOff),
           r.rewrites.share === null
             ? '—'
             : `${num(r.rewrites.share.min, 0)} / ${num(r.rewrites.share.median, 0)} / ${num(r.rewrites.share.max, 0)}`,
-          String(r.rewrites.cutOff),
         ]),
       ),
       '',
+    );
+    lines.push(
+      'A rewrite that is void (under half its word budget after its retry) or was cut off at its allowance does not become the answer: the version before it stands and the refinement ends there. How long a rewrite is beside what it rewrote is otherwise the writer’s own, and is shown, not checked.',
+      '',
+    );
+    flagged(
+      'Refinements that ended on a rewrite that was not kept',
+      summary.refines.flatMap((r) => r.notKept),
     );
     lines.push(
       'Findings per critique, by severity. A critique with nothing blocking or major ends the refinement; minor findings are recorded and not sent to the writer.',
@@ -1042,6 +1150,33 @@ export const renderStrategiesReport = (
           t.allowance === null ? '—' : String(t.allowance),
           String(t.secondAttempts),
         ]),
+      ),
+      '',
+    );
+  }
+  if (summary.voids.length > 0) {
+    lines.push('**Void answers by arm and problem**', '');
+    const voidArms = manifest.arms.filter((arm) => summary.voids.some((v) => sameArm(v.arm, arm)));
+    const voidProblems = manifest.problemIds.filter((id) =>
+      summary.voids.some((v) => v.problemId === id),
+    );
+    lines.push(
+      ...table(
+        ['Arm', ...voidProblems.map(dev), 'Void in all', 'Answers expected'],
+        voidArms.map((arm) => {
+          const row = ownRows.find((r) => sameArm(r.arm, arm));
+          return [
+            ref(arm),
+            ...voidProblems.map((problemId) => {
+              const found = summary.voids.find(
+                (v) => sameArm(v.arm, arm) && v.problemId === problemId,
+              );
+              return found === undefined ? '' : `${String(found.void)} of ${String(found.of)}`;
+            }),
+            String(row?.summary.counts.void ?? 0),
+            String(row?.summary.counts.expected ?? 0),
+          ];
+        }),
       ),
       '',
     );
@@ -1267,7 +1402,9 @@ export const renderStrategiesReport = (
     '- The same-run comparison removes the draft’s luck from the difference. The comparisons with the earlier measurement do not: its call arms have one answer per problem, and the draft arms here show how far such a single call moves when it is made again.',
     '- One judge model, scoring alone against a rubric. Its two scores of one answer differ by the figure above; a single answer’s score is no finer than that.',
     '- Scores at 100 % cannot show a better answer: an arm with many answers at the ceiling is under-measured by this rubric.',
+    '- A draft arm’s answer is its run’s first draw of at least half the words asked for: a draw that is void is drawn again. That is what a caller who asks again until the answer is long enough gets, not what one call gives; the pool table says how many draws were void.',
     '- The three prompts were tuned on the development set for their mechanics only (length, no mention of the drafts or the review, findings that name a place), never against the judge.',
+    '- A merge that names its drafts is found by a list of English phrases. It misses one worded another way, and it can take an honest sentence for one; the sentences it flagged are listed above for that reason.',
     '',
   );
   return lines.join('\n');
@@ -1369,18 +1506,30 @@ export const strategySpotChecks = (
         const detail = answer.detail;
         if (detail.kind === 'sample') {
           lines.push(
-            `Merged from ${String(detail.merged)} of its drafts: ${detail.drafts.map((d) => `draft ${String(d.index)} ${d.outcome === 'void' ? 'void' : `${String(d.words)} words`}`).join(', ')}.`,
+            `Merged from ${String(detail.merged)} of its run’s draws: ${detail.drafts.map((d) => `draw ${String(d.index)} ${d.outcome === 'void' ? 'void' : `${String(d.words)} words`}`).join(', ')}.`,
             '',
           );
+          if (detail.again !== null) {
+            lines.push(
+              `The first merge named its drafts and was asked for once more; ${detail.again.kept ? 'the second answer is the one below' : 'the first stands'}. What the first said: ${detail.again.sentences.map((sentence) => `“${cell(sentence)}”`).join(' ')}`,
+              '',
+            );
+          }
+          if (detail.naming.length > 0) {
+            lines.push(
+              `**It still names its drafts:** ${detail.naming.map((sentence) => `“${cell(sentence)}”`).join(' ')}`,
+              '',
+            );
+          }
         }
         if (detail.kind === 'refine') {
           lines.push(
-            `Started from draft ${String(detail.drafts[detail.drafts.length - 1]?.index ?? 1)} of its run; ${String(detail.revisions)} rewrite(s); ended: ${detail.stopped}.`,
+            `Started from draw ${String(detail.drafts[detail.drafts.length - 1]?.index ?? 1)} of its run; ${String(detail.revisions)} rewrite(s) kept; ended: ${detail.stopped}.`,
             '',
           );
           for (const [i, round] of detail.rounds.entries()) {
             lines.push(
-              `**Critique ${String(i + 1)}**${round.critique.failed ? ' could not be read.' : `: ${String(round.critique.findings.length)} finding(s)${round.revision === null ? '' : `, then a rewrite of ${String(round.revision.words)} words`}.`}`,
+              `**Critique ${String(i + 1)}**${round.critique.failed ? ' could not be read.' : `: ${String(round.critique.findings.length)} finding(s)${round.revision === null ? '' : `, then a rewrite of ${String(round.revision.words)} words${round.revision.kept ? '' : ' that was not kept (void or cut off): the version before it stands'}`}.`}`,
               '',
             );
             for (const finding of round.critique.findings) {
@@ -1397,7 +1546,7 @@ export const strategySpotChecks = (
         const takenFrom = scoredAs(answer);
         if (takenFrom !== null) {
           lines.push(
-            'No rewrite changed it: it is its starting draft word for word, and the scores below are that draft’s.',
+            'No rewrite became the answer: it is its starting draft word for word, and the scores below are that draft’s.',
             '',
           );
         }

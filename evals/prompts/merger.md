@@ -1,5 +1,5 @@
 ---
-version: 2
+version: 3
 ---
 # Merging drafts into one answer
 
@@ -23,3 +23,25 @@ You are a careful analyst answering a problem for the person who posed it. Sever
 ## What you return
 
 Return only JSON matching the schema: `paragraphs` is the answer as an array of strings, one paragraph per element in plain markdown with no line breaks inside it; a heading or a list item is its own element. The prompt ends with the length you have: plan the answer to use most of it and to finish inside it, since anything past it is cut off. Explain rather than summarise while there is room; do not pad once the point is made.
+
+<!-- part: after-drafts -->
+
+# Now write the answer
+
+Write it as the one person answering this problem. The reader has never seen the drafts and must not learn that there were any: do not refer to a draft by its number or in any other way, and do not say what "the drafts", "one draft", "both drafts" or "neither draft" proposed. Where you turn down something a draft said, argue against the idea itself.
+
+<!-- part: asked-again -->
+
+# Your previous answer referred to the drafts
+
+The reader knows the problem and nothing about how the answer was produced. These sentences break that:
+
+{{sentences}}
+
+Where such a sentence was making a point the reader needs, make the point about the option itself: say why it falls short, not who proposed it. Otherwise leave it out. Change nothing else that was right.
+
+Previous answer:
+
+{{previous}}
+
+Write the whole answer again, complete, at the length you were asked for. Do not mention the previous answer or this request.

@@ -13,6 +13,12 @@ import { z } from 'zod';
 // each version to the hash of its file, so a change of text without a bump fails
 // `pnpm test`. A measurement records the version and the hash it was made with, and
 // refuses to go on once a file differs.
+//
+// A file is the system prompt of its step. The merger's file also holds two passages that
+// go into the merge's user prompt (ADR-0018), each after a line `<!-- part: <name> -->`:
+// `after-drafts`, put after the drafts and just before the length sentence, and
+// `asked-again`, the second request to a merge that named its drafts. They are text a
+// model reads, so they live in the file and under its version and hash like the rest.
 
 export const STRATEGY_PROMPT_NAMES = ['merger', 'critic', 'reviser'] as const;
 export type StrategyPromptName = (typeof STRATEGY_PROMPT_NAMES)[number];
@@ -34,10 +40,29 @@ export const StrategyPromptRefsSchema = z.object({
 export type StrategyPromptRefs = z.infer<typeof StrategyPromptRefsSchema>;
 
 export interface StrategyPrompt extends PromptRef {
-  /** The system prompt: the file without its front matter. */
+  /** The system prompt: the file without its front matter and without its parts. */
   text: string;
 }
-export type StrategyPrompts = Record<StrategyPromptName, StrategyPrompt>;
+
+/** Where the quoted sentences and the first answer go in the merger's `asked-again` part. */
+export const SENTENCES_SLOT = '{{sentences}}';
+export const PREVIOUS_SLOT = '{{previous}}';
+
+export interface MergerPrompt extends StrategyPrompt {
+  /** What the merge's user prompt says after the drafts, just before the length sentence. */
+  afterDrafts: string;
+  /**
+   * The second request to a merge that named its drafts, put after `afterDrafts`: it
+   * holds `SENTENCES_SLOT` and `PREVIOUS_SLOT`, once each.
+   */
+  askedAgain: string;
+}
+
+export interface StrategyPrompts {
+  merger: MergerPrompt;
+  critic: StrategyPrompt;
+  reviser: StrategyPrompt;
+}
 
 export const promptRef = (prompt: StrategyPrompt): PromptRef => ({
   version: prompt.version,
@@ -61,8 +86,15 @@ const FRONT_MATTER_OPEN = '---\n';
 const FRONT_MATTER_CLOSE = '\n---\n';
 const FrontMatterSchema = z.object({ version: z.int().min(1) });
 
+const PART_MARK = /^<!-- part: ([a-z][a-z-]*) -->$/gm;
+
+/** A prompt file as read: its system prompt, and the named parts that follow it. */
+export interface ParsedPrompt extends StrategyPrompt {
+  parts: Readonly<Record<string, string>>;
+}
+
 /** Parses one prompt file. The hash is of the whole file, line endings normalised. */
-export const parseStrategyPrompt = (raw: string, name: string): Result<StrategyPrompt, string> => {
+export const parseStrategyPrompt = (raw: string, name: string): Result<ParsedPrompt, string> => {
   const normalised = raw.replace(/\r\n/g, '\n');
   if (!normalised.startsWith(FRONT_MATTER_OPEN)) {
     return err(`${name}: must start with a "---" front matter line`);
@@ -79,20 +111,62 @@ export const parseStrategyPrompt = (raw: string, name: string): Result<StrategyP
   }
   const parsed = FrontMatterSchema.safeParse(front);
   if (!parsed.success) return err(`${name}: the front matter needs \`version: <integer>\``);
-  const text = normalised.slice(close + FRONT_MATTER_CLOSE.length).trim();
+  const body = normalised.slice(close + FRONT_MATTER_CLOSE.length);
+  const marks = [...body.matchAll(PART_MARK)];
+  const text = body.slice(0, marks[0]?.index ?? body.length).trim();
   if (text.length === 0) return err(`${name}: the prompt is empty`);
+  const parts: Record<string, string> = {};
+  for (const [i, mark] of marks.entries()) {
+    const part = mark[1] ?? '';
+    const passage = body.slice(mark.index + mark[0].length, marks[i + 1]?.index).trim();
+    if (part in parts) return err(`${name}: the part "${part}" is there twice`);
+    if (passage.length === 0) return err(`${name}: the part "${part}" is empty`);
+    parts[part] = passage;
+  }
   return ok({
     version: parsed.data.version,
     sha256: createHash('sha256').update(normalised).digest('hex'),
     text,
+    parts,
+  });
+};
+
+const withoutParts = (parsed: ParsedPrompt, name: string): Result<StrategyPrompt, string> => {
+  const extra = Object.keys(parsed.parts);
+  if (extra.length > 0) return err(`${name}: has a part nothing uses ("${extra.join('", "')}")`);
+  return ok({ version: parsed.version, sha256: parsed.sha256, text: parsed.text });
+};
+
+const MERGER_PARTS = ['after-drafts', 'asked-again'];
+
+/** The merger's file: its system prompt and its two parts, the second with both slots. */
+export const mergerPrompt = (parsed: ParsedPrompt, name: string): Result<MergerPrompt, string> => {
+  const afterDrafts = parsed.parts['after-drafts'];
+  const askedAgain = parsed.parts['asked-again'];
+  const extra = Object.keys(parsed.parts).filter((part) => !MERGER_PARTS.includes(part));
+  if (afterDrafts === undefined || askedAgain === undefined || extra.length > 0) {
+    return err(
+      `${name}: needs the parts "after-drafts" and "asked-again" and no other, each after a line <!-- part: name -->`,
+    );
+  }
+  for (const slot of [SENTENCES_SLOT, PREVIOUS_SLOT]) {
+    if (askedAgain.split(slot).length !== 2) {
+      return err(`${name}: the part "asked-again" must hold ${slot} exactly once`);
+    }
+  }
+  return ok({
+    version: parsed.version,
+    sha256: parsed.sha256,
+    text: parsed.text,
+    afterDrafts,
+    askedAgain,
   });
 };
 
 export const loadStrategyPrompts = async (
   dir: string = DEFAULT_STRATEGY_PROMPTS_DIR,
 ): Promise<Result<StrategyPrompts, string>> => {
-  const loaded: Partial<StrategyPrompts> = {};
-  for (const name of STRATEGY_PROMPT_NAMES) {
+  const read = async (name: StrategyPromptName): Promise<Result<ParsedPrompt, string>> => {
     const path = join(dir, `${name}.md`);
     let raw: string;
     try {
@@ -100,13 +174,19 @@ export const loadStrategyPrompts = async (
     } catch {
       return err(`cannot read the prompt file ${path}`);
     }
-    const parsed = parseStrategyPrompt(raw, path);
-    if (!parsed.ok) return parsed;
-    loaded[name] = parsed.value;
-  }
-  const { merger, critic, reviser } = loaded;
-  if (merger === undefined || critic === undefined || reviser === undefined) {
-    return err(`a prompt file is missing under ${dir}`);
-  }
-  return ok({ merger, critic, reviser });
+    return parseStrategyPrompt(raw, path);
+  };
+  const mergerFile = await read('merger');
+  if (!mergerFile.ok) return mergerFile;
+  const merger = mergerPrompt(mergerFile.value, join(dir, 'merger.md'));
+  if (!merger.ok) return merger;
+  const criticFile = await read('critic');
+  if (!criticFile.ok) return criticFile;
+  const critic = withoutParts(criticFile.value, join(dir, 'critic.md'));
+  if (!critic.ok) return critic;
+  const reviserFile = await read('reviser');
+  if (!reviserFile.ok) return reviserFile;
+  const reviser = withoutParts(reviserFile.value, join(dir, 'reviser.md'));
+  if (!reviser.ok) return reviser;
+  return ok({ merger: merger.value, critic: critic.value, reviser: reviser.value });
 };

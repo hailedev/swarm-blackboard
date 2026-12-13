@@ -12,7 +12,7 @@ import {
 } from '@team/core';
 import { z } from 'zod';
 
-import { askForAnswer, type GuardedAnswer } from './answer-call';
+import { askForAnswer, askOnceMore, type GuardedAnswer } from './answer-call';
 import {
   BASELINE_SYSTEM,
   describeBaselineError,
@@ -21,9 +21,11 @@ import {
   sizeBaseline,
   type BaselineError,
 } from './baseline';
+import { findDraftMentions } from './draft-mentions';
 import {
   DRAFTS_PER_RUN,
   FindingSchema,
+  MAX_DRAWS_PER_RUN,
   SEVERITIES,
   type AnswerDetail,
   type AnswerKey,
@@ -39,7 +41,13 @@ import {
   type UsableDraft,
 } from './measure-store';
 import { problemText, type Problem } from './problems';
-import { promptRef, type StrategyPrompts } from './strategy-prompts';
+import {
+  PREVIOUS_SLOT,
+  promptRef,
+  SENTENCES_SLOT,
+  type MergerPrompt,
+  type StrategyPrompts,
+} from './strategy-prompts';
 import { wordCount } from './words';
 
 // The trial strategies of ADR-0017, as arms of a measurement (measure.ts). Three ways of
@@ -50,10 +58,16 @@ import { wordCount } from './words';
 //   refine:<writer>[+<critic>]     a draft, a critique of it, a rewrite; twice at most.
 //
 // A draft is exactly what `call:<alias>` makes: the same function, prompt and guard
-// (baseline.ts). Drafts are kept in a pool on disk, three to a run, so every arm that starts
-// from the same model's drafts starts from the same ones, and what a merger or a critic adds
-// is read against like for like. Every other answer-shaped call goes through answer-call.ts,
+// (baseline.ts). Drafts are kept in a pool on disk, by run, so every arm that starts from
+// the same model's drafts starts from the same ones, and what a merger or a critic adds is
+// read against like for like. Every other answer-shaped call goes through answer-call.ts,
 // and so is asked for the same words in the same sentence and falls under the same void rule.
+//
+// Three rules were added after the tuning rounds (ADR-0018). A draft that is void after its
+// retry is drawn again, until the run has three that are not void or eight were drawn. A
+// merge that names its drafts is asked for once more, as the swarm's write-up is for a
+// leak. And a rewrite that is void or cut off does not become the answer: the version
+// before it stands, and the refinement ends there.
 //
 // Nothing here reads a file or a clock of its own: models, the store and the stage's ledger
 // come in through the context. Budgets are kept in code (CLAUDE.md rule 4): each call is
@@ -84,7 +98,7 @@ export type PooledDraft =
   | { kind: 'not_run'; why: string };
 
 export interface DraftPool {
-  /** Draft `index` (1 to 3) of run `run`: read from disk, or made now and kept. */
+  /** Draw `index` (1 to `MAX_DRAWS_PER_RUN`) of run `run`: read from disk, or made now and kept. */
   draft(
     problem: Problem,
     alias: string,
@@ -210,7 +224,7 @@ export const createDraftPool = (deps: DraftPoolDeps): DraftPool => ({
   },
 });
 
-/** A draft as an answer that used it accounts for it. */
+/** A draw as an answer that looked at it accounts for it. */
 export const draftUse = (record: UsableDraft): DraftUse => ({
   index: record.index,
   outcome: record.outcome,
@@ -220,15 +234,19 @@ export const draftUse = (record: UsableDraft): DraftUse => ({
   calls: record.detail.attempts,
 });
 
+const costOfDraws = (uses: readonly DraftUse[]): number =>
+  uses.reduce((sum, use) => sum + use.costUsd, 0);
+
 /**
- * The starting draft of a run: its first draft that is not void, provided every draft
- * before it is known to be void. `undefined` while that is not yet known (a draft is
- * missing or failed); `null` when all of the run's drafts are void.
+ * The starting draft of a run: its first draw that is not void, provided every draw
+ * before it is known to be void. `undefined` while that is not yet known (a draw is
+ * missing or failed); `null` when all of the run's draws, `MAX_DRAWS_PER_RUN` of them,
+ * are void.
  */
 export const startingDraft = (
   drafts: readonly (DraftRecord | undefined)[],
 ): Extract<DraftRecord, { outcome: 'answered' }> | null | undefined => {
-  for (let index = 1; index <= DRAFTS_PER_RUN; index += 1) {
+  for (let index = 1; index <= MAX_DRAWS_PER_RUN; index += 1) {
     const record = drafts.find((d) => d?.index === index);
     if (record === undefined || record.outcome === 'failed') return undefined;
     if (record.outcome === 'answered') return record;
@@ -248,7 +266,7 @@ export const draftArms = (arms: readonly Arm[]): Arm[] => {
   return [...new Set(aliases)].map((alias) => ({ kind: 'draft', alias }));
 };
 
-/** The drafts of one run, in the order of their index, each present or not. */
+/** The draws of one run, in the order of their index, each present or not. */
 export const readRunDrafts = (
   store: Pick<MeasureStore, 'readDraft'>,
   problemId: string,
@@ -256,7 +274,7 @@ export const readRunDrafts = (
   run: number,
 ): Promise<(DraftRecord | undefined)[]> =>
   Promise.all(
-    Array.from({ length: DRAFTS_PER_RUN }, (_, i) =>
+    Array.from({ length: MAX_DRAWS_PER_RUN }, (_, i) =>
       store.readDraft({ problemId, alias, run, index: i + 1 }),
     ),
   );
@@ -287,7 +305,7 @@ export const draftAnswer = (
       detail: start.detail,
     };
   }
-  const last = drafts.find((d) => d?.index === DRAFTS_PER_RUN);
+  const last = drafts.find((d) => d?.index === MAX_DRAWS_PER_RUN);
   if (last === undefined || last.outcome === 'failed') return undefined;
   return {
     problemId: key.problemId,
@@ -298,7 +316,7 @@ export const draftAnswer = (
     spentUsd: 0,
     tries: last.tries,
     outcome: 'void',
-    why: 'every draft of the run is void',
+    why: `all ${String(MAX_DRAWS_PER_RUN)} draws of the run are void`,
     text: null,
     words: 0,
     wordBudget: last.wordBudget,
@@ -335,8 +353,9 @@ export const draftAnswers = (drafts: readonly DraftRecord[]): MeasuredAnswer[] =
 
 /**
  * The answer whose scores stand for this one, when it is not scored itself. A refine answer
- * that no rewrite changed is its starting draft, word for word: scoring the same text again
- * would only add the judge's noise to a difference that is exactly zero.
+ * that no rewrite changed (none was made, or the one that was did not become the answer)
+ * is its starting draft, word for word: scoring the same text again would only add the
+ * judge's noise to a difference that is exactly zero.
  */
 export const scoredAs = (answer: MeasuredAnswer): AnswerKey | null =>
   answer.outcome === 'answered' &&
@@ -462,22 +481,58 @@ export const runThinkingCall = async (
 
 const problemSection = (problem: Problem): string => `# Problem\n\n${problemText(problem)}`;
 
-/** What the merger reads before the length sentence: the problem, then the drafts. */
-export const renderMergeBody = (problem: Problem, drafts: readonly string[]): string =>
+/**
+ * What the merger reads before the length sentence: the problem, the drafts, then the
+ * rule once more (the `after-drafts` part of its prompt file), closest to the writing.
+ */
+export const renderMergeBody = (
+  problem: Problem,
+  drafts: readonly string[],
+  afterDrafts: string,
+): string =>
   [
     problemSection(problem),
     ...drafts.map((draft, i) => `# Draft ${String(i + 1)} of ${String(drafts.length)}\n\n${draft}`),
+    afterDrafts,
   ].join('\n\n');
 
+const SLOTS = /(\{\{sentences\}\}|\{\{previous\}\})/;
+
+/**
+ * The second request to a merge that named its drafts: the same prompt, then the
+ * sentences quoted and the first answer to build on (the `asked-again` part of the
+ * prompt file), as the swarm's write-up is asked again (ADR-0016).
+ */
+export const renderMergeAgainBody = (
+  problem: Problem,
+  drafts: readonly string[],
+  prompt: Pick<MergerPrompt, 'afterDrafts' | 'askedAgain'>,
+  previous: string,
+  sentences: readonly string[],
+): string => {
+  const quoted = sentences.map((sentence) => `- "${sentence}"`).join('\n');
+  const again = prompt.askedAgain
+    .split(SLOTS)
+    .map((piece) =>
+      piece === SENTENCES_SLOT ? quoted : piece === PREVIOUS_SLOT ? previous : piece,
+    )
+    .join('');
+  return [renderMergeBody(problem, drafts, prompt.afterDrafts), again].join('\n\n');
+};
+
 type SampleArm = Extract<Arm, { kind: 'sample' }>;
+type SampleDetail = Extract<AnswerDetail, { kind: 'sample' }>;
 
 export const runSample = async (
   arm: SampleArm,
   context: StrategyContext,
 ): Promise<StrategyOutcome> => {
+  // The run's first three draws that are not void: a void one is drawn again, eight
+  // draws at most, and only while the draws so far leave something of the answer's cap.
   const uses: DraftUse[] = [];
   const texts: string[] = [];
-  for (let index = 1; index <= DRAFTS_PER_RUN; index += 1) {
+  for (let index = 1; index <= MAX_DRAWS_PER_RUN && texts.length < DRAFTS_PER_RUN; index += 1) {
+    if (index > 1 && costOfDraws(uses) >= context.answerCapUsd) break;
     const pooled = await context.pool.draft(
       context.problem,
       arm.alias,
@@ -490,21 +545,33 @@ export const runSample = async (
     uses.push(draftUse(pooled.record));
     if (pooled.record.outcome === 'answered') texts.push(pooled.record.text);
   }
-  const draftsCost = uses.reduce((sum, use) => sum + use.costUsd, 0);
-  const detail = (merge: AnswerStep | null): StrategyDetail => ({
+  const draftsCost = costOfDraws(uses);
+  const detail = (
+    merge: AnswerStep | null,
+    again: SampleDetail['again'] = null,
+    naming: readonly string[] = [],
+  ): StrategyDetail => ({
     kind: 'sample',
     drafts: uses,
     merged: merge === null ? 0 : texts.length,
     merge,
-    calls: uses.reduce((sum, use) => sum + use.calls, 0) + (merge?.attempts ?? 0),
-    costUsd: draftsCost + (merge?.costUsd ?? 0),
-    elapsedMs: uses.reduce((sum, use) => sum + use.latencyMs, 0) + (merge?.latencyMs ?? 0),
+    again,
+    naming: [...naming],
+    calls:
+      uses.reduce((sum, use) => sum + use.calls, 0) +
+      (merge?.attempts ?? 0) +
+      (again?.step?.attempts ?? 0),
+    costUsd: draftsCost + (merge?.costUsd ?? 0) + (again?.step?.costUsd ?? 0),
+    elapsedMs:
+      uses.reduce((sum, use) => sum + use.latencyMs, 0) +
+      (merge?.latencyMs ?? 0) +
+      (again?.step?.latencyMs ?? 0),
     prompt: promptRef(context.prompts.merger),
   });
   if (texts.length < 2) {
     return {
       outcome: 'void',
-      why: `${String(texts.length)} of ${String(DRAFTS_PER_RUN)} drafts are not void: nothing to merge`,
+      why: `${String(texts.length)} of ${String(uses.length)} draws are not void: nothing to merge`,
       text: null,
       detail: detail(null),
     };
@@ -512,14 +579,17 @@ export const runSample = async (
   const merger = context.stepModel(arm.merger);
   if (!merger.ok) return failed(merger.error);
   const left = context.answerCapUsd - draftsCost;
+  const request = {
+    model: merger.value,
+    system: context.prompts.merger.text,
+    wordBudget: context.wordBudget,
+    maxOutputTokens: context.allowance,
+    thinkingRoomTokens: 0,
+  };
   const merged = await askForAnswer(
     {
-      model: merger.value,
-      system: context.prompts.merger.text,
-      body: renderMergeBody(context.problem, texts),
-      wordBudget: context.wordBudget,
-      maxOutputTokens: context.allowance,
-      thinkingRoomTokens: 0,
+      ...request,
+      body: renderMergeBody(context.problem, texts, context.prompts.merger.afterDrafts),
       capUsd: capFor(merger.value, left, context.budget),
     },
     context.tags('eval-merge'),
@@ -536,14 +606,62 @@ export const runSample = async (
     };
   }
   const step = stepOf(merged);
-  return merged.outcome === 'void'
-    ? {
-        outcome: 'void',
-        why: `merge: ${merged.why}`,
-        text: merged.reply?.text ?? null,
-        detail: detail(step),
-      }
-    : { outcome: 'answered', text: merged.reply.text, detail: detail(step) };
+  if (merged.outcome === 'void') {
+    return {
+      outcome: 'void',
+      why: `merge: ${merged.why}`,
+      text: merged.reply?.text ?? null,
+      detail: detail(step),
+    };
+  }
+  const first = merged.reply;
+  const mentionsOf = (text: string): string[] =>
+    findDraftMentions(text, problemText(context.problem));
+  const sentences = mentionsOf(first.text);
+  if (sentences.length === 0) {
+    return { outcome: 'answered', text: first.text, detail: detail(step) };
+  }
+
+  // It names its drafts: asked for once more, with the sentences quoted and the first
+  // answer to build on. The first stands when no second comes that is an answer.
+  const firstStands = (again: AnswerStep | null, discarded: string | null): StrategyOutcome => ({
+    outcome: 'answered',
+    text: first.text,
+    detail: detail(step, { sentences, step: again, kept: false, discarded }, sentences),
+  });
+  const leftNow = left - merged.costUsd;
+  const second = await askOnceMore(
+    {
+      ...request,
+      body: renderMergeAgainBody(
+        context.problem,
+        texts,
+        context.prompts.merger,
+        first.text,
+        sentences,
+      ),
+      capUsd: capFor(merger.value, leftNow, context.budget),
+    },
+    context.tags('eval-merge'),
+  );
+  context.budget.charge(second.costUsd);
+  if (second.outcome === 'failed') {
+    return failed(`merge, asked again: ${second.why}`, second.errorKind);
+  }
+  if (second.outcome === 'not_run') return firstStands(null, null);
+  const againStep = stepOf(second);
+  if (second.outcome === 'void') return firstStands(againStep, second.reply?.text ?? null);
+  // Two answers, neither short: the one with fewer such sentences, then the longer.
+  const still = mentionsOf(second.reply.text);
+  const better =
+    still.length < sentences.length ||
+    (still.length === sentences.length && second.reply.words > first.words);
+  if (!better) return firstStands(againStep, second.reply.text);
+  return {
+    outcome: 'answered',
+    text: second.reply.text,
+    detail: detail(step, { sentences, step: againStep, kept: true, discarded: first.text }, still),
+  };
 };
 
 // ── c) Draft, critique, revise ───────────────────────────────────────────────────────────
@@ -735,10 +853,12 @@ export const runRefine = async (
   arm: RefineArm,
   context: StrategyContext,
 ): Promise<StrategyOutcome> => {
-  // The starting draft: the run's first that is not void.
+  // The starting draft: the run's first draw that is not void. A void one is drawn again,
+  // eight draws at most, and only while the draws so far leave something of the answer's cap.
   const uses: DraftUse[] = [];
   let answer: string | null = null;
-  for (let index = 1; index <= DRAFTS_PER_RUN && answer === null; index += 1) {
+  for (let index = 1; index <= MAX_DRAWS_PER_RUN && answer === null; index += 1) {
+    if (index > 1 && costOfDraws(uses) >= context.answerCapUsd) break;
     const pooled = await context.pool.draft(
       context.problem,
       arm.writer,
@@ -774,7 +894,7 @@ export const runRefine = async (
       kind: 'refine',
       drafts: uses,
       rounds,
-      revisions: rounds.filter((round) => round.revision !== null).length,
+      revisions: rounds.filter((round) => round.revision?.kept === true).length,
       stopped,
       calls: all.reduce((sum, item) => sum + item.calls, 0),
       costUsd: all.reduce((sum, item) => sum + item.costUsd, 0),
@@ -788,7 +908,7 @@ export const runRefine = async (
   if (answer === null) {
     return {
       outcome: 'void',
-      why: `every draft of the run is void: nothing to start from`,
+      why: `all ${String(uses.length)} draws of the run are void: nothing to start from`,
       text: null,
       detail: detail('no_draft'),
     };
@@ -797,7 +917,7 @@ export const runRefine = async (
   if (!writer.ok) return failed(writer.error);
   const critic = context.stepModel(arm.critic);
   if (!critic.ok) return failed(critic.error);
-  const draftsCost = uses.reduce((sum, use) => sum + use.costUsd, 0);
+  const draftsCost = costOfDraws(uses);
   const left = (): number => context.answerCapUsd - draftsCost - context.ownSpentUsd();
 
   for (let round = 1; round <= MAX_REFINE_ROUNDS; round += 1) {
@@ -850,17 +970,18 @@ export const runRefine = async (
       return { outcome: 'answered', text: answer, detail: detail('cap') };
     }
     const step = stepOf(revised);
+    // A rewrite that is void, or was cut off at its allowance, does not become the
+    // answer: the version before it stands, and the refinement ends there.
+    const rejected = revised.outcome === 'void' || step.truncated;
     const current = rounds[rounds.length - 1];
     if (current !== undefined) {
-      current.revision = { ...step, text: revised.reply?.text ?? '' };
+      current.revision = { ...step, text: revised.reply?.text ?? '', kept: !rejected };
     }
     if (revised.outcome === 'void') {
-      return {
-        outcome: 'void',
-        why: `revision ${String(round)}: ${revised.why}`,
-        text: revised.reply?.text ?? null,
-        detail: detail('void'),
-      };
+      return { outcome: 'answered', text: answer, detail: detail('rewrite_void') };
+    }
+    if (step.truncated) {
+      return { outcome: 'answered', text: answer, detail: detail('rewrite_cut_off') };
     }
     answer = revised.reply.text;
   }

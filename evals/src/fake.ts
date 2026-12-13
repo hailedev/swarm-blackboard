@@ -116,11 +116,17 @@ const FAKE_FINDINGS = [
   ],
 ] as const;
 
+/** What a scripted merge says when it names its drafts (draft-mentions.ts finds both sentences). */
+const FAKE_NAMING = 'Draft 2 has the better figure. Both drafts agree on the order of the steps.';
+
 /**
  * The model behind the calls of a trial strategy that are not drafts (strategies.ts,
  * ADR-0017). A merge, a rewrite and a thinking call are answered as the scripted baseline
  * answers; a critique with findings drawn from a hash of the answer it reviews, so a
  * scripted measurement walks the paths of a refine arm: clean at once, one rewrite, two.
+ * And the paths of ADR-0018, each by a hash of the prompt: one merge in three names its
+ * drafts, and half of those still do when asked again; about one rewrite in seven uses
+ * its whole allowance, and so is not kept.
  */
 export const createFakeStep = (pricing: ModelPricing | null): FakeModel =>
   createFakeModel({
@@ -131,8 +137,26 @@ export const createFakeStep = (pricing: ModelPricing | null): FakeModel =>
         const findings = FAKE_FINDINGS[hash(reviewedAnswerIn(request.prompt)) % 3] ?? [];
         return { object: { findings }, usage: FAKE_CRITIQUE_USAGE };
       }
+      const answer = fakeAnswer(request.prompt);
+      const draw = hash(request.prompt);
+      if (request.tags.role === 'eval-merge') {
+        const names = request.prompt.includes('Previous answer:') ? draw % 2 === 0 : draw % 3 === 0;
+        return {
+          object: names ? { paragraphs: [...answer.paragraphs, FAKE_NAMING] } : answer,
+          usage: FAKE_BASELINE_USAGE,
+        };
+      }
+      if (request.tags.role === 'eval-revise' && draw % 7 === 3) {
+        return {
+          object: answer,
+          usage: {
+            ...FAKE_BASELINE_USAGE,
+            outputTokens: request.maxOutputTokens ?? FAKE_BASELINE_USAGE.outputTokens,
+          },
+        };
+      }
       return {
-        object: fakeAnswer(request.prompt),
+        object: answer,
         usage: request.tags.role === 'eval-think' ? FAKE_THINKING_USAGE : FAKE_BASELINE_USAGE,
       };
     },

@@ -589,7 +589,11 @@ const describeAnswered = (detail: AnswerDetail): string => {
     return `${detail.attempts > 1 ? ', on the second attempt' : ''}${detail.truncated ? ', TRUNCATED' : ''}${detail.thinkingRoomTokens > 0 ? `, ${String(detail.usage.reasoningTokens)} thinking tokens` : ''}`;
   }
   if (detail.kind === 'sample') {
-    return `, ${String(detail.merged)} drafts merged${(detail.merge?.attempts ?? 1) > 1 ? ' on the second attempt' : ''}${detail.merge?.truncated === true ? ', TRUNCATED' : ''}, ${String(detail.calls)} calls and $${detail.costUsd.toFixed(4)} with its drafts`;
+    const again =
+      detail.again === null
+        ? ''
+        : `, asked again for naming its drafts (${detail.again.kept ? 'the second answer kept' : 'the first stands'})${detail.naming.length > 0 ? ', STILL NAMES THEM' : ''}`;
+    return `, ${String(detail.merged)} drafts merged of ${String(detail.drafts.length)} drawn${(detail.merge?.attempts ?? 1) > 1 ? ' on the second attempt' : ''}${detail.merge?.truncated === true ? ', TRUNCATED' : ''}${again}, ${String(detail.calls)} calls and $${detail.costUsd.toFixed(4)} with its drafts`;
   }
   if (detail.kind === 'refine') {
     const findings = detail.rounds
@@ -597,7 +601,7 @@ const describeAnswered = (detail: AnswerDetail): string => {
         round.critique.failed ? 'unreadable' : String(round.critique.findings.length),
       )
       .join(' then ');
-    return `, ${String(detail.revisions)} rewrite(s) after ${findings === '' ? 'no critique' : `${findings} finding(s)`}, stopped: ${detail.stopped}, ${String(detail.calls)} calls and $${detail.costUsd.toFixed(4)} with its draft`;
+    return `, started from draw ${String(detail.drafts[detail.drafts.length - 1]?.index ?? 1)}, ${String(detail.revisions)} rewrite(s) kept after ${findings === '' ? 'no critique' : `${findings} finding(s)`}, stopped: ${detail.stopped}, ${String(detail.calls)} calls and $${detail.costUsd.toFixed(4)} with its draft`;
   }
   const notes = [`${detail.reason} after ${String(detail.rounds)} rounds`];
   if (detail.stage !== 'final') notes.push(`a DRAFT (${detail.writeUpFailure ?? 'no write-up'})`);

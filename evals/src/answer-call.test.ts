@@ -2,7 +2,7 @@ import { createFakeModel, lengthInstruction, type FakeResponse } from '@team/cor
 import { SCENARIO_PRICING } from '@team/core/testing';
 import { describe, expect, it } from 'vitest';
 
-import { answerPrompt, askForAnswer, type AnswerRequest } from './answer-call';
+import { answerPrompt, askForAnswer, askOnceMore, type AnswerRequest } from './answer-call';
 import { BASELINE_SYSTEM, baselinePrompt } from './baseline';
 import { problemText, type Problem } from './problems';
 
@@ -217,6 +217,56 @@ describe('askForAnswer', () => {
         reply: null,
         why: 'it used its whole allowance of 1100 output tokens, on the second attempt too',
       });
+    });
+  });
+});
+
+describe('askOnceMore', () => {
+  it('is one call, and an answer when the reply is not short', async () => {
+    const { model, asked } = request([reply(60, 200), reply(90)]);
+    const answer = await askOnceMore(asked, tags);
+    expect(answer).toMatchObject({ outcome: 'answered', calls: 1, latencyMs: 1_000 });
+    expect(answer.outcome === 'answered' && answer.reply.words).toBe(60);
+    expect(answer.costUsd).toBeCloseTo(0.0015, 10);
+    expect(model.calls).toHaveLength(1);
+    expect(model.calls[0]?.request.prompt).toBe(answerPrompt(problemText(problem), 100));
+  });
+
+  it('is not repeated when the reply is short or unusable: the caller keeps what it had', async () => {
+    const short = request([reply(40), reply(90)]);
+    const brief = await askOnceMore(short.asked, tags);
+    expect(brief).toMatchObject({
+      outcome: 'void',
+      why: '40 words of about 100 asked for',
+      calls: 1,
+    });
+    expect(brief.outcome === 'void' && brief.reply?.words).toBe(40);
+    expect(brief.costUsd).toBeCloseTo(REPLY_COST, 10);
+    expect(short.model.calls).toHaveLength(1);
+
+    const broken = request([{ object: {}, usage: { inputTokens: 500, outputTokens: 100 } }]);
+    const unusable = await askOnceMore(broken.asked, tags);
+    expect(unusable).toMatchObject({ outcome: 'void', reply: null, calls: 1 });
+    expect(unusable.costUsd).toBeCloseTo(0.001, 10);
+  });
+
+  it('is not made when its cap does not cover it, and fails with the provider', async () => {
+    const poor = request([reply(60)], { capUsd: 0.001 });
+    expect(await askOnceMore(poor.asked, tags)).toMatchObject({
+      outcome: 'not_run',
+      calls: 0,
+      costUsd: 0,
+    });
+    expect(poor.model.calls).toHaveLength(0);
+
+    const down = request([{ error: { kind: 'network', message: 'unreachable', attempts: 3 } }]);
+    expect(await askOnceMore(down.asked, tags)).toEqual({
+      outcome: 'failed',
+      why: 'network: unreachable',
+      errorKind: 'network',
+      calls: 1,
+      costUsd: 0,
+      latencyMs: 0,
     });
   });
 });

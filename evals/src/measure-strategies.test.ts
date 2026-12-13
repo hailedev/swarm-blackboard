@@ -72,7 +72,13 @@ const CRITIQUE_COST = cost(FAKE_CRITIQUE_USAGE);
 const THINK_COST = cost(FAKE_THINKING_USAGE);
 
 const prompts: StrategyPrompts = {
-  merger: { version: 1, sha256: 'a'.repeat(64), text: 'MERGER SYSTEM' },
+  merger: {
+    version: 1,
+    sha256: 'a'.repeat(64),
+    text: 'MERGER SYSTEM',
+    afterDrafts: 'AFTER DRAFTS',
+    askedAgain: 'ASKED AGAIN {{sentences}} PREVIOUS {{previous}}',
+  },
   critic: { version: 1, sha256: 'b'.repeat(64), text: 'CRITIC SYSTEM' },
   reviser: { version: 1, sha256: 'c'.repeat(64), text: 'REVISER SYSTEM' },
 };
@@ -295,9 +301,11 @@ describe('stage 1 with strategy arms', () => {
     const log = s.lines.join('\n');
     expect(log).toContain('one/w run 1 draft 1: ');
     expect(log).toContain(
-      'two/sample-w--r2: 600 words of about 900, 3 drafts merged, 4 calls and $0.0126 with its drafts',
+      'two/sample-w--r2: 600 words of about 900, 3 drafts merged of 3 drawn, 4 calls and $0.0126 with its drafts',
     );
-    expect(log).toContain('1 rewrite(s) after 1 then 0 finding(s), stopped: clean');
+    expect(log).toContain(
+      'started from draw 1, 1 rewrite(s) kept after 1 then 0 finding(s), stopped: clean',
+    );
 
     // A second invocation has nothing to make, calls nothing and spends nothing.
     const again = await generated(s);
@@ -610,6 +618,9 @@ describe('pnpm eval:measure --fake with strategy arms', () => {
       '- Derived, not asked for: `draft:haiku`, `draft:local-fast`',
       '- Beside it: the arms of `ref` (`call:haiku`, `swarm:cheap`, `call:local-fast`)',
       '## Stage 1: the answers',
+      'Drafts drawn',
+      'Asked again for naming its drafts',
+      'not kept: cut off',
       '## Stage 2: the scores',
       '## Per arm',
       '| `call:haiku` · ref |',

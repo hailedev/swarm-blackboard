@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 import {
   createFakeModel,
   err,
@@ -14,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BASELINE_SYSTEM, baselinePrompt } from './baseline';
 import {
+  MAX_DRAWS_PER_RUN,
   memoryMeasureStore,
   type Arm,
   type DraftRecord,
@@ -30,6 +33,7 @@ import {
   findingsToFix,
   MAX_FINDINGS,
   renderCritiquePrompt,
+  renderMergeAgainBody,
   renderMergeBody,
   renderReviseBody,
   runRefine,
@@ -44,7 +48,7 @@ import {
   type StrategyContext,
   type StrategyOutcome,
 } from './strategies';
-import type { StrategyPrompts } from './strategy-prompts';
+import { loadStrategyPrompts, type StrategyPrompts } from './strategy-prompts';
 
 const problem: Problem = {
   id: 'demo',
@@ -57,7 +61,13 @@ const problem: Problem = {
 };
 
 const prompts: StrategyPrompts = {
-  merger: { version: 1, sha256: 'a'.repeat(64), text: 'MERGER SYSTEM' },
+  merger: {
+    version: 1,
+    sha256: 'a'.repeat(64),
+    text: 'MERGER SYSTEM',
+    afterDrafts: 'AFTER DRAFTS',
+    askedAgain: 'ASKED AGAIN\n{{sentences}}\nPREVIOUS:\n{{previous}}\nEND',
+  },
   critic: { version: 2, sha256: 'b'.repeat(64), text: 'CRITIC SYSTEM' },
   reviser: { version: 3, sha256: 'c'.repeat(64), text: 'REVISER SYSTEM' },
 };
@@ -326,12 +336,23 @@ describe('the starting draft of a run', () => {
     ).toBe(3);
   });
 
-  it('is not known while an earlier draft is missing or failed, and is none when all are void', () => {
+  const voids = (count: number): DraftRecord[] =>
+    Array.from({ length: count }, (_, i) => record(i + 1, 'void'));
+
+  it('is a later draw when the ones before it are void', () => {
+    expect(startingDraft([...voids(4), record(5, 'answered'), record(6, 'answered')])?.index).toBe(
+      5,
+    );
+    expect(startingDraft([...voids(7), record(8, 'answered')])?.index).toBe(8);
+  });
+
+  it('is not known while an earlier draw is missing or failed, and is none when all eight are void', () => {
     expect(startingDraft([])).toBeUndefined();
     expect(startingDraft([undefined, record(2, 'answered')])).toBeUndefined();
     expect(startingDraft([record(1, 'void'), record(2, 'failed')])).toBeUndefined();
-    expect(startingDraft([record(1, 'void'), record(2, 'void')])).toBeUndefined();
-    expect(startingDraft([record(1, 'void'), record(2, 'void'), record(3, 'void')])).toBeNull();
+    expect(startingDraft(voids(3))).toBeUndefined();
+    expect(startingDraft(voids(7))).toBeUndefined();
+    expect(startingDraft(voids(MAX_DRAWS_PER_RUN))).toBeNull();
   });
 
   it('stands as the answer of the derived arm draft:<alias>', () => {
@@ -347,9 +368,12 @@ describe('the starting draft of a run', () => {
       detail: { kind: 'call', modelId: 'w-model' },
     });
     expect(draftAnswer(key, [record(1, 'void')])).toBeUndefined();
-    expect(
-      draftAnswer(key, [record(1, 'void'), record(2, 'void'), record(3, 'void')]),
-    ).toMatchObject({ outcome: 'void', why: 'every draft of the run is void', text: null });
+    expect(draftAnswer(key, voids(3))).toBeUndefined();
+    expect(draftAnswer(key, voids(MAX_DRAWS_PER_RUN))).toMatchObject({
+      outcome: 'void',
+      why: 'all 8 draws of the run are void',
+      text: null,
+    });
   });
 
   it('has one derived arm for each model that drafts', () => {
@@ -447,7 +471,10 @@ describe('sample:<alias>', () => {
     expect(merge?.prompt).toContain('# Draft 1 of 3\n\nD1 word');
     expect(merge?.prompt).toContain('# Draft 2 of 3\n\nD2 word');
     expect(merge?.prompt).toContain('# Draft 3 of 3\n\nD3 word');
-    expect(merge?.prompt.endsWith(`\n\n${lengthInstruction(WORDS)}`)).toBe(true);
+    // The rule once more after the drafts, then the sentence every arm's prompt ends with.
+    expect(merge?.prompt.endsWith(`word\n\nAFTER DRAFTS\n\n${lengthInstruction(WORDS)}`)).toBe(
+      true,
+    );
     expect(merge?.prompt).not.toContain('RUBRIC-ONLY');
 
     expect(outcome.outcome === 'answered' && outcome.text.startsWith('MERGED word')).toBe(true);
@@ -460,6 +487,8 @@ describe('sample:<alias>', () => {
       ],
       merged: 3,
       merge: { modelId: 'w-model', attempts: 1, words: 700, truncated: false },
+      again: null,
+      naming: [],
       calls: 4,
       elapsedMs: 8_000,
       prompt: { version: 1, sha256: 'a'.repeat(64) },
@@ -469,38 +498,108 @@ describe('sample:<alias>', () => {
     expect(h.stageSpentUsd()).toBeCloseTo(4 * ANSWER_COST, 10);
   });
 
-  it('merges the other two when a draft is void, numbered as the merger sees them', async () => {
+  /** A draw that is void: short, and short again on its retry. */
+  const short = (tag: string): FakeResponse[] => [answer(tag, 50), answer(`${tag}b`, 60)];
+
+  it('draws again when a draft is void, and merges the first three that are not', async () => {
     const w = scripted('w-model', null, {
-      'eval-draft': [answer('D1'), answer('D2', 50), answer('D2b', 60), answer('D3')],
+      'eval-draft': [answer('D1'), ...short('D2'), answer('D3'), answer('D4'), answer('D5')],
       'eval-merge': [answer('MERGED')],
     });
-    const outcome = await runSample(SAMPLE, harness({ w }).context());
-    const prompt = w.calls[4]?.request.prompt ?? '';
-    expect(prompt).toContain('# Draft 1 of 2\n\nD1 word');
-    expect(prompt).toContain('# Draft 2 of 2\n\nD3 word');
+    const h = harness({ w });
+    const outcome = await runSample(SAMPLE, h.context());
+    const prompt = w.calls[5]?.request.prompt ?? '';
+    expect(prompt).toContain('# Draft 1 of 3\n\nD1 word');
+    expect(prompt).toContain('# Draft 2 of 3\n\nD3 word');
+    expect(prompt).toContain('# Draft 3 of 3\n\nD4 word');
     expect(prompt).not.toContain('D2');
     expect(detailOf(outcome, 'sample')).toMatchObject({
-      drafts: [{ outcome: 'answered' }, { outcome: 'void', calls: 2 }, { outcome: 'answered' }],
-      merged: 2,
-      calls: 5,
+      drafts: [
+        { index: 1, outcome: 'answered' },
+        { index: 2, outcome: 'void', calls: 2 },
+        { index: 3, outcome: 'answered' },
+        { index: 4, outcome: 'answered' },
+      ],
+      merged: 3,
+      calls: 6,
     });
     expect(outcome.outcome).toBe('answered');
+    // Every draw stays on record, the void one too, and no fifth was made.
+    expect((await h.store.listDrafts()).map((d) => d.outcome)).toEqual([
+      'answered',
+      'void',
+      'answered',
+      'answered',
+    ]);
+    // A refine arm on the same run starts from the first, and makes no call for it.
+    const refined = scripted('w-model', null, { 'eval-critique': [critique([])] });
+    const later = harness({ w: refined }, { store: h.store });
+    const start = await runRefine(REFINE, later.context());
+    expect(start.outcome === 'answered' && start.text.startsWith('D1 word')).toBe(true);
+    expect(rolesOf(refined)).toEqual(['eval-critique']);
   });
 
-  it('is void, with no merge call, when fewer than two drafts are left', async () => {
-    const short = (tag: string): FakeResponse[] => [answer(tag, 50), answer(tag, 50)];
+  it('merges two when eight draws give no third, numbered as the merger sees them', async () => {
     const w = scripted('w-model', null, {
-      'eval-draft': [...short('D1'), answer('D2'), ...short('D3')],
+      'eval-draft': [
+        ...short('D1'),
+        answer('D2'),
+        ...short('D3'),
+        ...short('D4'),
+        answer('D5'),
+        ...short('D6'),
+        ...short('D7'),
+        ...short('D8'),
+        answer('D9'),
+      ],
+      'eval-merge': [answer('MERGED')],
+    });
+    const h = harness({ w });
+    const outcome = await runSample(SAMPLE, h.context());
+    const prompt = w.calls[14]?.request.prompt ?? '';
+    expect(prompt).toContain('# Draft 1 of 2\n\nD2 word');
+    expect(prompt).toContain('# Draft 2 of 2\n\nD5 word');
+    expect(detailOf(outcome, 'sample')).toMatchObject({ merged: 2, calls: 15 });
+    expect(detailOf(outcome, 'sample').drafts).toHaveLength(MAX_DRAWS_PER_RUN);
+    expect(outcome.outcome).toBe('answered');
+    // Eight draws and no ninth.
+    expect(await h.store.listDrafts()).toHaveLength(MAX_DRAWS_PER_RUN);
+    expect(rolesOf(w).filter((role) => role === 'eval-draft')).toHaveLength(14);
+  });
+
+  it('is void, with no merge call, when eight draws leave fewer than two', async () => {
+    const w = scripted('w-model', null, {
+      'eval-draft': [
+        ...short('D1'),
+        answer('D2'),
+        ...['D3', 'D4', 'D5', 'D6', 'D7', 'D8'].flatMap(short),
+        answer('D9'),
+      ],
       'eval-merge': [answer('MERGED')],
     });
     const outcome = await runSample(SAMPLE, harness({ w }).context());
     expect(outcome).toMatchObject({
       outcome: 'void',
-      why: '1 of 3 drafts are not void: nothing to merge',
+      why: '1 of 8 draws are not void: nothing to merge',
       text: null,
     });
     expect(rolesOf(w)).not.toContain('eval-merge');
-    expect(detailOf(outcome, 'sample')).toMatchObject({ merged: 0, merge: null, calls: 5 });
+    expect(detailOf(outcome, 'sample')).toMatchObject({ merged: 0, merge: null, calls: 15 });
+  });
+
+  it('draws no further once its draws have used up the answer’s cap', async () => {
+    // Each void draw is two calls, $0.0070: after two of them a cap of $0.01 is spent.
+    const w = scripted('w-model', SCENARIO_PRICING, {
+      'eval-draft': [...short('D1'), ...short('D2'), answer('D3'), answer('D4'), answer('D5')],
+    });
+    const h = harness({ w }, { answerCapUsd: 0.01 });
+    const outcome = await runSample(SAMPLE, h.context());
+    expect(outcome).toMatchObject({
+      outcome: 'void',
+      why: '0 of 2 draws are not void: nothing to merge',
+    });
+    expect(w.calls).toHaveLength(4);
+    expect(detailOf(outcome, 'sample').costUsd).toBeCloseTo(4 * ANSWER_COST, 10);
   });
 
   it('lets another model merge, and starts every arm on a model from the same drafts', async () => {
@@ -566,6 +665,145 @@ describe('sample:<alias>', () => {
     const later = harness({ w }, { store: h.store });
     expect(await runSample(SAMPLE, later.context())).toMatchObject({ outcome: 'answered' });
     expect(rolesOf(w)).toEqual(['eval-draft', 'eval-draft', 'eval-draft', 'eval-merge']);
+  });
+
+  describe('when the merge names its drafts', () => {
+    /** A merge of `count` words whose first sentences name the drafts. */
+    const naming = (sentences: string, count = 700): FakeResponse => ({
+      object: {
+        paragraphs: [sentences, Array.from({ length: count }, () => 'word').join(' ')],
+      },
+      usage: { inputTokens: 500, outputTokens: 600 },
+      latencyMs: 2_000,
+    });
+    const run = async (merges: FakeResponse[], over: { answerCapUsd?: number } = {}) => {
+      const w = scripted('w-model', SCENARIO_PRICING, {
+        'eval-draft': drafts(),
+        'eval-merge': merges,
+      });
+      const h = harness({ w }, { answerCapUsd: 0.1, ...over });
+      const outcome = await runSample(SAMPLE, h.context());
+      return { w, h, outcome };
+    };
+
+    it('asks once more, quoting the sentences and giving the first answer to build on', async () => {
+      const { w, h, outcome } = await run([
+        naming('Draft 2 is right about the order. Start with the pilot.'),
+        answer('CLEAN', 750),
+      ]);
+      expect(rolesOf(w).slice(3)).toEqual(['eval-merge', 'eval-merge']);
+      const first = w.calls[3]?.request;
+      const second = w.calls[4]?.request;
+      expect(second).toMatchObject({ system: 'MERGER SYSTEM', maxOutputTokens: ALLOWANCE });
+      // The same prompt, then what was wrong and the answer, then the same last sentence.
+      const body = first?.prompt.slice(0, -lengthInstruction(WORDS).length) ?? '';
+      expect(second?.prompt.startsWith(body)).toBe(true);
+      expect(second?.prompt).toContain(
+        'AFTER DRAFTS\n\nASKED AGAIN\n- "Draft 2 is right about the order."\nPREVIOUS:\nDraft 2 is right about the order. Start with the pilot.\n\nword word',
+      );
+      expect(second?.prompt.endsWith(`word\nEND\n\n${lengthInstruction(WORDS)}`)).toBe(true);
+
+      expect(outcome.outcome === 'answered' && outcome.text.startsWith('CLEAN word')).toBe(true);
+      const detail = detailOf(outcome, 'sample');
+      expect(detail).toMatchObject({
+        merged: 3,
+        merge: { attempts: 1 },
+        again: {
+          sentences: ['Draft 2 is right about the order.'],
+          step: { modelId: 'w-model', attempts: 1, words: 750 },
+          kept: true,
+        },
+        naming: [],
+        calls: 5,
+        elapsedMs: 10_000,
+      });
+      expect(detail.again?.discarded?.startsWith('Draft 2 is right')).toBe(true);
+      expect(detail.costUsd).toBeCloseTo(5 * ANSWER_COST, 10);
+      expect(h.stageSpentUsd()).toBeCloseTo(5 * ANSWER_COST, 10);
+    });
+
+    it('keeps the answer with fewer such sentences, and flags what it still says', async () => {
+      const { outcome } = await run([
+        naming('Draft 1 is too slow. Both drafts miss the audit.'),
+        naming('Neither draft covers the audit.'),
+      ]);
+      expect(outcome.outcome === 'answered' && outcome.text.startsWith('Neither draft')).toBe(true);
+      expect(detailOf(outcome, 'sample')).toMatchObject({
+        again: { sentences: ['Draft 1 is too slow.', 'Both drafts miss the audit.'], kept: true },
+        naming: ['Neither draft covers the audit.'],
+      });
+    });
+
+    it('lets the first stand, flagged, when the second is no better or no answer', async () => {
+      // As many such sentences and no longer: the first stands.
+      const same = await run([naming('Draft 2 is right.', 700), naming('Draft 3 is right.', 700)]);
+      expect(same.outcome.outcome === 'answered' && same.outcome.text).toMatch(/^Draft 2 is right/);
+      expect(detailOf(same.outcome, 'sample')).toMatchObject({
+        again: { kept: false, step: { attempts: 1 } },
+        naming: ['Draft 2 is right.'],
+        calls: 5,
+      });
+      expect(detailOf(same.outcome, 'sample').again?.discarded).toMatch(/^Draft 3 is right/);
+
+      // As many and longer: the second.
+      const longer = await run([
+        naming('Draft 2 is right.', 700),
+        naming('Draft 3 is right.', 800),
+      ]);
+      expect(detailOf(longer.outcome, 'sample')).toMatchObject({
+        again: { kept: true },
+        naming: ['Draft 3 is right.'],
+      });
+
+      // Short: not an answer. It is asked for once, not twice.
+      const brief = await run([
+        naming('Draft 2 is right.'),
+        answer('BRIEF', 100),
+        answer('NEVER', 700),
+      ]);
+      expect(rolesOf(brief.w).slice(3)).toEqual(['eval-merge', 'eval-merge']);
+      expect(brief.outcome.outcome === 'answered' && brief.outcome.text).toMatch(/^Draft 2/);
+      const detail = detailOf(brief.outcome, 'sample');
+      expect(detail).toMatchObject({
+        again: { kept: false, step: { words: 100 } },
+        naming: ['Draft 2 is right.'],
+      });
+      // What the second cost is the answer's all the same.
+      expect(detail.costUsd).toBeCloseTo(5 * ANSWER_COST, 10);
+    });
+
+    it('lets the first stand when the answer’s cap does not cover a second request', async () => {
+      // Three drafts and the merge leave $0.016 of $0.03: not a call at its whole allowance.
+      const { w, outcome } = await run([naming('Draft 2 is right.'), answer('NEVER')], {
+        answerCapUsd: 0.03,
+      });
+      expect(rolesOf(w).slice(3)).toEqual(['eval-merge']);
+      expect(detailOf(outcome, 'sample')).toMatchObject({
+        again: { sentences: ['Draft 2 is right.'], step: null, kept: false, discarded: null },
+        naming: ['Draft 2 is right.'],
+        calls: 4,
+      });
+    });
+
+    it('fails, to be tried again, when the provider fails the second request', async () => {
+      const { outcome } = await run([
+        naming('Draft 2 is right.'),
+        { error: { kind: 'network', message: 'unreachable', attempts: 3 } },
+      ]);
+      expect(outcome).toEqual({
+        outcome: 'failed',
+        why: 'merge, asked again: network: unreachable',
+        refusal: null,
+      });
+    });
+
+    it('does not ask again for a word the problem itself uses, or for an honest one', async () => {
+      const honest = await run([
+        naming('The headers follow the IETF draft. Draft a policy first.'),
+      ]);
+      expect(rolesOf(honest.w).slice(3)).toEqual(['eval-merge']);
+      expect(detailOf(honest.outcome, 'sample')).toMatchObject({ again: null, naming: [] });
+    });
   });
 
   it('fails when a draft or the merge fails, and names a refusal', async () => {
@@ -810,7 +1048,7 @@ describe('refine:<writer>', () => {
           critique: {
             findings: [{ severity: 'blocking' }, { severity: 'major' }, { severity: 'minor' }],
           },
-          revision: { words: 650, attempts: 1 },
+          revision: { words: 650, attempts: 1, kept: true },
         },
         { critique: { findings: [] }, revision: null },
       ],
@@ -903,38 +1141,105 @@ describe('refine:<writer>', () => {
       ],
       calls: 4,
     });
-    // The third draft of the run was not needed, and was not made.
+    // No further draw of the run was needed, and none was made.
     expect(await h.store.listDrafts()).toHaveLength(2);
   });
 
-  it('is void when every draft of the run is, and when its last rewrite is', async () => {
+  it('draws up to eight times for a start, and is void when all eight are', async () => {
     const short = (tag: string): FakeResponse[] => [answer(tag, 50), answer(tag, 50)];
+    const tags = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8'];
+    const late = scripted('w-model', null, {
+      'eval-draft': [...tags.slice(0, 5).flatMap(short), answer('D6')],
+      'eval-critique': [critique([])],
+    });
+    const started = await runRefine(REFINE, harness({ w: late }).context());
+    expect(started.outcome === 'answered' && started.text.startsWith('D6 word')).toBe(true);
+    expect(detailOf(started, 'refine').drafts.map((d) => d.index)).toEqual([1, 2, 3, 4, 5, 6]);
+
     const none = scripted('w-model', null, {
-      'eval-draft': [...short('D1'), ...short('D2'), ...short('D3')],
+      'eval-draft': [...tags.flatMap(short), answer('D9')],
     });
     const nothing = await runRefine(REFINE, harness({ w: none }).context());
     expect(nothing).toMatchObject({
       outcome: 'void',
-      why: 'every draft of the run is void: nothing to start from',
+      why: 'all 8 draws of the run are void: nothing to start from',
       text: null,
     });
     expect(detailOf(nothing, 'refine')).toMatchObject({
       stopped: 'no_draft',
       rounds: [],
-      calls: 6,
+      calls: 16,
     });
+  });
 
+  it('lets the draft stand when its rewrite is void, and takes the draft’s scores', async () => {
     const w = scripted('w-model', null, {
       'eval-draft': [answer('D1')],
+      'eval-critique': [critique([finding('major', 1)]), critique([])],
+      'eval-revise': [answer('R1', 100), answer('R1b', 120), answer('NEVER')],
+    });
+    const outcome = await runRefine(REFINE, harness({ w }).context());
+    // The refinement ends there: no second critique.
+    expect(rolesOf(w)).toEqual(['eval-draft', 'eval-critique', 'eval-revise', 'eval-revise']);
+    expect(outcome.outcome === 'answered' && outcome.text.startsWith('D1 word')).toBe(true);
+    const detail = detailOf(outcome, 'refine');
+    expect(detail).toMatchObject({
+      stopped: 'rewrite_void',
+      revisions: 0,
+      rounds: [{ revision: { kept: false, words: 120, attempts: 2 } }],
+      calls: 4,
+    });
+    expect(detail.rounds[0]?.revision?.text.startsWith('R1b word')).toBe(true);
+    expect(
+      scoredAs({
+        problemId: 'demo',
+        arm: REFINE,
+        run: 1,
+        at: 'now',
+        commit: null,
+        spentUsd: 0,
+        tries: 1,
+        outcome: 'answered',
+        text: 'D1',
+        words: 600,
+        wordBudget: WORDS,
+        detail,
+      }),
+    ).toEqual({ problemId: 'demo', arm: { kind: 'draft', alias: 'w' }, run: 1 });
+  });
+
+  it('lets the version before stand when a rewrite is cut off at its allowance', async () => {
+    const w = scripted('w-model', null, {
+      'eval-draft': [answer('D1')],
+      'eval-critique': [
+        critique([finding('major', 1)]),
+        critique([finding('blocking', 2)]),
+        critique([]),
+      ],
+      // The second rewrite uses its whole allowance: its end is probably missing.
+      'eval-revise': [answer('R1', 650), answer('R2', 1_900, ALLOWANCE)],
+    });
+    const outcome = await runRefine(REFINE, harness({ w }).context());
+    expect(outcome.outcome === 'answered' && outcome.text.startsWith('R1 word')).toBe(true);
+    expect(detailOf(outcome, 'refine')).toMatchObject({
+      stopped: 'rewrite_cut_off',
+      revisions: 1,
+      rounds: [
+        { revision: { kept: true, words: 650, truncated: false } },
+        { revision: { kept: false, words: 1_900, truncated: true, attempts: 1 } },
+      ],
+      calls: 5,
+    });
+
+    // Cut off at the first rewrite: the draft stands.
+    const first = scripted('w-model', null, {
+      'eval-draft': [answer('D1')],
       'eval-critique': [critique([finding('major', 1)])],
-      'eval-revise': [answer('R1', 100), answer('R1b', 120)],
+      'eval-revise': [answer('R1', 1_900, ALLOWANCE)],
     });
-    const short2 = await runRefine(REFINE, harness({ w }).context());
-    expect(short2).toMatchObject({
-      outcome: 'void',
-      why: 'revision 1: 120 words of about 900 asked for, after a second attempt',
-    });
-    expect(detailOf(short2, 'refine')).toMatchObject({ stopped: 'void', revisions: 1, calls: 4 });
+    const kept = await runRefine(REFINE, harness({ w: first }).context());
+    expect(kept.outcome === 'answered' && kept.text.startsWith('D1 word')).toBe(true);
+    expect(detailOf(kept, 'refine')).toMatchObject({ stopped: 'rewrite_cut_off', revisions: 0 });
   });
 
   it('keeps the answer it has when a critique cannot be read twice', async () => {
@@ -1014,8 +1319,41 @@ describe('refine:<writer>', () => {
 });
 
 describe('what the models are sent', () => {
-  it('for a merge: the problem, then the drafts, numbered', () => {
-    expect(renderMergeBody(problem, ['First draft.', 'Second draft.'])).toMatchInlineSnapshot(`
+  it('for a merge: the problem, the drafts, numbered, then the rule once more', () => {
+    expect(renderMergeBody(problem, ['First draft.', 'Second draft.'], prompts.merger.afterDrafts))
+      .toMatchInlineSnapshot(`
+        "# Problem
+
+        Decide how to do the thing.
+
+        ## Constraints
+        - Two engineers for six weeks.
+
+        ## Success criteria
+        - Names the first step.
+
+        # Draft 1 of 2
+
+        First draft.
+
+        # Draft 2 of 2
+
+        Second draft.
+
+        AFTER DRAFTS"
+      `);
+  });
+
+  it('for a merge asked again: the same, then the sentences quoted and the first answer', () => {
+    expect(
+      renderMergeAgainBody(
+        problem,
+        ['First draft.', 'Second draft.'],
+        prompts.merger,
+        'Draft 2 is right. It costs $500 in all.\n\nStart with the pilot, as both drafts say.',
+        ['Draft 2 is right.', 'Start with the pilot, as both drafts say.'],
+      ),
+    ).toMatchInlineSnapshot(`
       "# Problem
 
       Decide how to do the thing.
@@ -1032,8 +1370,38 @@ describe('what the models are sent', () => {
 
       # Draft 2 of 2
 
-      Second draft."
+      Second draft.
+
+      AFTER DRAFTS
+
+      ASKED AGAIN
+      - "Draft 2 is right."
+      - "Start with the pilot, as both drafts say."
+      PREVIOUS:
+      Draft 2 is right. It costs $500 in all.
+
+      Start with the pilot, as both drafts say.
+      END"
     `);
+  });
+
+  it('for a merge, from the prompt file itself: both passages, and no slot left open', async () => {
+    const loaded = await loadStrategyPrompts(fileURLToPath(new URL('../prompts', import.meta.url)));
+    if (!loaded.ok) throw new Error(loaded.error);
+    const first = renderMergeBody(problem, ['First draft.'], loaded.value.merger.afterDrafts);
+    expect(first.endsWith(loaded.value.merger.afterDrafts)).toBe(true);
+    expect(first).toContain('First draft.\n\n# Now write the answer\n\n');
+    // A first answer with dollar signs and a slot's own name in it comes through untouched.
+    const previous = 'It costs $500, or $1 a pass: $& and $$ and {{sentences}} stay as written.';
+    const again = renderMergeAgainBody(problem, ['First draft.'], loaded.value.merger, previous, [
+      'Draft 2 is right.',
+    ]);
+    expect(again.startsWith(`${first}\n\n# Your previous answer referred to the drafts\n\n`)).toBe(
+      true,
+    );
+    expect(again).toContain('These sentences break that:\n\n- "Draft 2 is right."\n\n');
+    expect(again).toContain(`Previous answer:\n\n${previous}\n\nWrite the whole answer again`);
+    expect(again.split('{{')).toHaveLength(2);
   });
 
   it('for a critique: the problem, then the answer', () => {

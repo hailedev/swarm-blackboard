@@ -5,8 +5,11 @@ import { describe, expect, it } from 'vitest';
 import {
   changedPrompts,
   loadStrategyPrompts,
+  mergerPrompt,
   parseStrategyPrompt,
+  PREVIOUS_SLOT,
   promptRefs,
+  SENTENCES_SLOT,
   STRATEGY_PROMPT_NAMES,
   type StrategyPromptRefs,
 } from './strategy-prompts';
@@ -23,8 +26,8 @@ const PROMPTS_DIR = fileURLToPath(new URL('../prompts', import.meta.url));
  */
 const PINNED: StrategyPromptRefs = {
   merger: {
-    version: 2,
-    sha256: '9cd1dcf10ccabd6c65af9b4e9f60af32b878779b3a02c62f3d1ae34d317b2612',
+    version: 3,
+    sha256: 'c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9',
   },
   critic: {
     version: 1,
@@ -51,8 +54,25 @@ describe('the strategy prompt files', () => {
       const text = loaded.value[name].text;
       expect(text.startsWith('# ')).toBe(true);
       expect(text).not.toMatch(/^(---|version:)/m);
+      expect(text).not.toContain('<!-- part:');
       expect(text.endsWith('\n')).toBe(false);
     }
+  });
+
+  it('give the merger its two passages for the user prompt, and the others none', async () => {
+    const loaded = await loadStrategyPrompts(PROMPTS_DIR);
+    if (!loaded.ok) throw new Error(loaded.error);
+    const { merger } = loaded.value;
+    expect(merger.text).toContain('## What you return');
+    expect(merger.text).not.toContain('Now write the answer');
+    expect(merger.afterDrafts.startsWith('# Now write the answer')).toBe(true);
+    expect(merger.afterDrafts).toContain('do not refer to a draft');
+    expect(merger.askedAgain.startsWith('# Your previous answer referred to the drafts')).toBe(
+      true,
+    );
+    expect(merger.askedAgain.split(SENTENCES_SLOT)).toHaveLength(2);
+    expect(merger.askedAgain.split(PREVIOUS_SLOT)).toHaveLength(2);
+    expect(loaded.value.critic).not.toHaveProperty('parts');
   });
 
   it('say that the file is missing, by its path', async () => {
@@ -99,6 +119,81 @@ describe('parseStrategyPrompt', () => {
       ok: false,
     });
     expect(parseStrategyPrompt('---\nversion: 3\n---\n\n', 'p.md')).toMatchObject({ ok: false });
+  });
+
+  it('reads the parts that follow the system prompt, each under its name', () => {
+    const parsed = parseStrategyPrompt(
+      `${file}\n<!-- part: after-drafts -->\n\nWrite now.\n\n<!-- part: asked-again -->\n\n${SENTENCES_SLOT}\n\n${PREVIOUS_SLOT}\n`,
+      'p.md',
+    );
+    expect(parsed).toMatchObject({
+      ok: true,
+      value: {
+        text: '# A prompt\n\nDo this.',
+        parts: {
+          'after-drafts': 'Write now.',
+          'asked-again': `${SENTENCES_SLOT}\n\n${PREVIOUS_SLOT}`,
+        },
+      },
+    });
+    expect(parseStrategyPrompt(file, 'p.md')).toMatchObject({ ok: true, value: { parts: {} } });
+  });
+
+  it('refuses a part that is empty or there twice', () => {
+    expect(parseStrategyPrompt(`${file}\n<!-- part: a -->\n\n`, 'p.md')).toMatchObject({
+      ok: false,
+      error: 'p.md: the part "a" is empty',
+    });
+    expect(
+      parseStrategyPrompt(`${file}\n<!-- part: a -->\nx\n<!-- part: a -->\ny\n`, 'p.md'),
+    ).toMatchObject({ ok: false, error: 'p.md: the part "a" is there twice' });
+  });
+});
+
+describe('mergerPrompt', () => {
+  const parsed = (parts: Record<string, string>) => ({
+    version: 3,
+    sha256: 'a'.repeat(64),
+    text: '# Merging',
+    parts,
+  });
+  const both = {
+    'after-drafts': 'Write now.',
+    'asked-again': `${SENTENCES_SLOT} ${PREVIOUS_SLOT}`,
+  };
+
+  it('takes its two parts', () => {
+    expect(mergerPrompt(parsed(both), 'merger.md')).toEqual({
+      ok: true,
+      value: {
+        version: 3,
+        sha256: 'a'.repeat(64),
+        text: '# Merging',
+        afterDrafts: 'Write now.',
+        askedAgain: `${SENTENCES_SLOT} ${PREVIOUS_SLOT}`,
+      },
+    });
+  });
+
+  it('refuses a file without them, with another, or with a slot missing or doubled', () => {
+    expect(mergerPrompt(parsed({ 'after-drafts': 'Write now.' }), 'merger.md')).toMatchObject({
+      ok: false,
+    });
+    expect(mergerPrompt(parsed({ ...both, other: 'x' }), 'merger.md')).toMatchObject({
+      ok: false,
+    });
+    expect(
+      mergerPrompt(parsed({ ...both, 'asked-again': SENTENCES_SLOT }), 'merger.md'),
+    ).toMatchObject({
+      ok: false,
+      error: `merger.md: the part "asked-again" must hold ${PREVIOUS_SLOT} exactly once`,
+    });
+    expect(
+      mergerPrompt(
+        parsed({ ...both, 'asked-again': `${SENTENCES_SLOT} ${SENTENCES_SLOT} ${PREVIOUS_SLOT}` }),
+        'merger.md',
+      ),
+    ).toMatchObject({ ok: false });
   });
 });
 
