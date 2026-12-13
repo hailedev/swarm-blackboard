@@ -1,0 +1,70 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:25:34.095Z",
+  "spentUsd": 0.001443,
+  "outcome": "answered",
+  "text": "Recommendation: enforce each customer's limit with a token bucket whose capacity equals the per-minute allowance and whose refill rate is that allowance divided by sixty per second. Each region keeps its own bucket per customer in process memory so the per-request decision is a local arithmetic operation with no network hop, and regions reconcile consumption against a shared counter store asynchronously. The limiter fails open when its state is slow or unavailable, so the API keeps serving. A paying customer on a 600-per-minute plan gets 600 tokens refilling at 10 per second; a free client gets 60 tokens refilling at one per second.\n\nWhy a token bucket fits bursty clients: a fixed-window counter resets at the minute boundary, so a client can send 600 requests at 00:59 and 600 more at 01:00, delivering 1,200 in two seconds, and the boundary is arbitrary to the client. A sliding-window log is accurate but stores a timestamp per request, which is memory-heavy at 6,000 requests per minute across many customers. A leaky bucket smooths output to a constant rate and would queue or reject the scheduled job's burst even though its average is within plan. The token bucket accumulates unused allowance up to a full minute's capacity, so an idle job can spend 600 requests immediately and then waits for refill. Its state is a token count and a last-refill timestamp, constant per customer, with an O(1) update that fits the five-millisecond budget.\n\nState and cross-region sharing: a client's consecutive requests can land in any of the three regions, so each region sees only part of the customer's traffic. Each region is allotted a share of the plan, one third by default, and every 250 milliseconds publishes its consumed count to a regional replica set of a low-latency key-value store and reads back its peers' totals. It then rebalances its share in proportion to recent usage, so a region with no traffic does not strand tokens. A small shared overflow pool lets a region draw spare global capacity when the others are idle. Cross-region reads and writes never sit on the request path; they happen in a background loop with timeouts of a few milliseconds.\n\nWhat this gets wrong, and by how much: the global limit is approximate. Worst case, a fast client can admit up to roughly one sync interval's worth of requests in every region before peers learn of them, so with three regions and a 250-millisecond interval the overshoot is on the order of a few percent of the per-minute allowance. For the 6,000-per-minute plan that is tens of requests in a bad case. A customer whose traffic is concentrated in one region is conservatively throttled to that region's share until rebalancing catches up, so the effective limit can be tighter than advertised for a short time. The Remaining header is a regional estimate and may be slightly optimistic. These errors are acceptable for abuse protection but not for metered billing, which must be counted separately.\n\nStorage failure: the request path never waits on the shared store. Store calls run asynchronously with timeouts under about 20 milliseconds, and a circuit breaker opens after a few consecutive failures. While it is open, each region enforces its local bucket against its own share, so enforcement degrades to a conservative per-region cap rather than disappearing. If the store is unreachable beyond a grace period, regions fall back to dividing the plan evenly and stop borrowing. If the local bucket computation itself fails, the limiter admits the request, logs the event and emits a metric so operators are alerted. Failing open is deliberate: an outage of the limiter should not become an outage of the API, and the cost is briefly exceeding quota during a store failure, which the admitted-over-limit metric makes visible. Whether free accounts should instead fail closed under store loss is a product decision still open.\n\nWhat clients see and how they learn limits: every response carries RateLimit-Limit with the plan allowance, RateLimit-Remaining with tokens left in the local bucket, and RateLimit-Reset with seconds until the bucket is full again, following the IETF rate-limit header draft. Because remaining counts are regional, clients should treat them as advisory. A rejected request receives HTTP 429 with a Retry-After value equal to the time until one token is available, about 0.1 seconds for a drained 600-per-minute bucket and one second for a free account. Clients should honour Retry-After, back off with jittered exponential backoff bounded by that hint, and avoid tight retry loops, which waste their own quota and synchronise into retry storms.\n\nOpen items before rollout: the overshoot figures depend on the sync interval, share policy and request rates, so the team should load-test with bursts landing in all three regions at once. The sizing of per-region shares and the overflow pool needs the same validation. Fail-open versus fail-closed for free accounts, and whether a single hot customer should be pinned to one region for tighter accuracy at the cost of latency for distant clients, should be settled with product and finance owners. Billing should be metered from a separate, precise counter rather than from enforcement state.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 792,
+        "costUsd": 0.0008244,
+        "latencyMs": 9163,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 863,
+        "costUsd": 0.0009004,
+        "latencyMs": 9446,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 807,
+        "costUsd": 0.0008499,
+        "latencyMs": 9020,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5115,
+        "outputTokens": 1632,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 924,
+        "reasoningTokens": 0,
+        "costUsd": 0.001443
+      },
+      "latencyMs": 7394,
+      "attempts": 1,
+      "truncated": false,
+      "words": 854,
+      "costUsd": 0.001443
+    },
+    "calls": 4,
+    "costUsd": 0.0040177,
+    "elapsedMs": 35023,
+    "prompt": {
+      "version": 1,
+      "sha256": "2cdfaf1a4c4c6021144a5807e612aa6f877f96914bdca9f6d218de43fc4d1dd3"
+    }
+  },
+  "words": 854,
+  "wordBudget": 900
+}

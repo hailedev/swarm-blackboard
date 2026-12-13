@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku",
+  "run": 1,
+  "index": 3,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:44:59.654Z",
+  "spentUsd": 0.000992,
+  "text": "Recommendation: migrate in a strangler pattern with the identity provider (IdP) as a shadow-then-primary system, using a lazy, login-time credential migration via the provider's hook, and make the point of no return a single, deliberately late flag flip that removes the monolith as the authority for passwords. Do not attempt a bulk export of hashes followed by a cutover; keep every step additive and flag-gated so any failure rolls back within minutes by toggling a feature flag and, if needed, restoring the previous config.\n\nWeek 1–2 (foundations, no user impact): Stand up the IdP tenant, configure an OIDC client for the monolith in a non-production environment, and wire the hook endpoint that the IdP calls during login to verify a username and password against the monolith's bcrypt hash. Deploy the hook behind a flag that is off. After this step the monolith behaves exactly as before; the IdP exists but is unused. Rollback: delete the unused tenant config, nothing in production changed.\n\nWeek 3–4 (login delegation for a canary): Add a login path in the monolith that, for a small allow-listed set of internal and beta accounts, redirects to the IdP via the OIDC authorization code flow with PKCE, receives the ID token, and maps the subject claim to the existing user row. The monolith still creates its own server-side session after validating the token. Rollback: turn the flag off; all users return to the local form. Truth afterwards: canary users authenticate through the IdP, everyone else is unchanged, and the user table has a new nullable column for the IdP subject identifier.\n\nWeek 5–7 (lazy credential migration for everyone who logs in): Enable the migration hook for all users. When a user submits a password, the IdP calls the hook; the monolith verifies the bcrypt hash, and on success returns the credential to the IdP, which stores its own hash and marks the account migrated. The monolith records migrated=true and the subject mapping. The hook must be idempotent and must never log plaintext passwords. Users are never asked to reset anything. Rollback: disable the hook flag; users already migrated keep working in the IdP, so this step is reversible only for routing, not for credentials, which is why it must remain additive. Truth afterwards: roughly the active share of users has migrated, while the monolith still holds the authoritative hashes and remains the fallback.\n\nWeek 8–9 (dual-running sessions and observability): Route all logins through the IdP by default with the local form as an emergency path behind a flag. Monolith sessions are created from validated ID tokens, so there are two session stores: the IdP's SSO session and the monolith's server-side session. Set the IdP session lifetime at or above the monolith's so that a user logged in via SSO does not get a surprise prompt, and make monolith session expiry the stricter bound. Logout must revoke both: the monolith deletes its session and calls the IdP's end-session endpoint. Add dashboards for hook failure rate, migration count, token validation errors and duplicate-account detection. Rollback: flip routing back to local login; existing monolith sessions remain valid.\n\nWeek 10–11 (the sweep for dormant users): Users who do not log in during the quarter still have bcrypt hashes only in the monolith. Do not force them to reset. Instead, keep the hook live indefinitely as the lazy path, and add a separate, optional bulk migration job that, for each unmigrated account, calls the IdP's import API with the bcrypt hash in the format the provider accepts, if the provider supports importing bcrypt hashes directly. Verify on a sample first; if the provider cannot import bcrypt, the lazy hook is the only path and dormant accounts simply migrate on their next login. Dormant accounts are then a tail of known size, tracked by a query on migrated=false. Rollback: stop the job; it writes only to the IdP and is idempotent.\n\nWeek 12 (point of no return and cleanup): Only after the tail is small and accepted, and after a full rehearsal in staging of restoring from backup, make the point of no return: stop accepting local password checks in the monolith, which removes the monolith as the authority for passwords. This is the one step that is hard to undo, because new password changes will occur only in the IdP and the local hashes will drift. Reach it safely by first setting the local form to read-only for a soak period, keeping the hook live so any remaining user still logs in, and retaining the hashes for a defined retention window. After the window, cleanup: delete the local password hash column, remove the local login code path and the hook, revoke monolith-only session tokens, remove the feature flags, and archive the migration logs. Keep a dated, encrypted snapshot of the hash table for the agreed retention period so that a legal or audit request can still be answered.\n\nCaveats and open questions: confirm that the provider can accept bcrypt hashes at import, since that determines whether the dormant tail can be migrated in bulk; confirm the hook's timeout and retry behaviour so a slow monolith does not lock users out; decide the session lifetime policy and whether SSO-wide logout is required; check that email or username normalisation matches between the systems to avoid duplicate accounts; and confirm with product and support that a quarter of part-time effort covers the on-call load of dual-running. Remaining open risk is mostly the dormant tail and the exact date of the point of no return, which should be a go/no-go decision made by the team, not a calendar event.",
+  "words": 932,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1015,
+      "outputTokens": 1781,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.000992
+    },
+    "latencyMs": 10019,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

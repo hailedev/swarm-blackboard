@@ -1,0 +1,70 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:38:16.844Z",
+  "spentUsd": 0.0018094,
+  "outcome": "answered",
+  "text": "I recommend a token bucket per customer, enforced locally in each region with a refill rate derived from the plan limit, and a shared global view reconciled asynchronously through a regional store. For a 600-per-minute plan the bucket refills at 10 tokens per second with a capacity of 600, so a scheduled job can spend its entire minute's allowance in two seconds and then wait for tokens to accumulate. That is why it fits bursty clients better than the alternatives: a fixed-window counter lets a client double its quota by straddling the minute boundary and gives no sense of recovery, while a sliding window log stores every timestamp, which costs memory and time per request that a 5 ms budget cannot easily absorb. A leaky bucket smooths output but is awkward when the goal is to let a full burst through immediately. The token bucket evaluates in O(1) against a small state record, which is what keeps the added latency inside roughly 5 ms.\n\nState lives in two places. Each region holds an in-process bucket per customer, so the admission decision is a memory operation with no network call on the critical path. A regional Redis (or similar) store holds each customer's bucket state and is the only place the three regions can meet. Regions push their consumption deltas to a shared store asynchronously, in batches of a few hundred milliseconds, and pull back the aggregate so each local bucket is periodically rescaled toward its share of the global quota. A reasonable split is to give each region an equal share of the refill rate, with a rebalancing step that moves unused share toward regions seeing traffic. Because a customer's requests may land anywhere, the local buckets will disagree between sync rounds.\n\nThat disagreement is the design's main inaccuracy, and it should be stated plainly. Between synchronisation rounds, a customer can consume up to the full bucket capacity in each of three regions at once, so a worst-case burst can reach roughly three times the per-minute limit before reconciliation catches up. The sync interval bounds how long this lasts: with a 300 ms interval and a 600-request plan, the typical overshoot is a small fraction of the quota, but a fully synchronised concurrent burst across all regions can still exceed the plan by up to 200 percent. For free accounts at 60 per minute the absolute overshoot is small, but the relative error is the same. If the business needs a hard guarantee, this design does not provide it; it trades strictness for latency and availability.\n\nWhen the state store is slow or unreachable, the limiter must not block or fail the request. Each region bounds every store call with a short timeout, on the order of a millisecond, and wraps it in a circuit breaker. While the breaker is open, the region keeps enforcing its local bucket using its last-known share of the quota, so customers are still limited, just not globally. The local bucket is the fallback, and it is designed to be safe on its own: if a region has been cut off, its share can be set conservatively so that the sum of regional shares never exceeds the plan. Requests are never rejected merely because the store is down, and the API keeps serving. When the breaker closes, the region resumes syncing and rebalances. Operators should alert on breaker-open time, since prolonged isolation increases the overshoot described above.\n\nClients learn their limits from response headers on every request: X-RateLimit-Limit gives the plan ceiling, X-RateLimit-Remaining gives the tokens left in the answering region's bucket, and X-RateLimit-Reset gives the time until the bucket is full again. Because Remaining is a regional view, it can understate or overstate the global position, and the documentation should say so. When a request is refused, the API returns 429 Too Many Requests with a Retry-After header giving the number of seconds until one token is available, computed from the refill rate. Clients should honour Retry-After exactly and add random jitter on top of it, so that many clients recovering from the same limit do not retry in lockstep. Clients should not retry immediately on a 429 and should not assume the next request will land in a particular region.\n\nThe design is wrong in three measurable ways. First, the global quota is approximate: expect overshoot of a few percent under normal sync intervals and up to roughly 200 percent in adversarial concurrent bursts across all three regions. Second, during store outages the fallback enforces only per-region shares, so a customer can exceed the plan by up to the number of regions that remain active, and the API prefers serving that overshoot over rejecting legitimate traffic. Third, a customer's regional view depends on DNS and routing, so the Remaining header can jump between values. These are accepted costs: a strict global limiter would require cross-region coordination that cannot finish within 5 ms, and failing closed when the store is down would take the API offline. Where tighter enforcement is needed, the right tool is post-hoc reconciliation and billing-level correction rather than stricter real-time admission.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1109,
+        "costUsd": 0,
+        "latencyMs": 24872,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1048,
+        "costUsd": 0,
+        "latencyMs": 18925,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 2047,
+        "costUsd": 0,
+        "latencyMs": 0,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 9044,
+        "outputTokens": 1579,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 924,
+        "reasoningTokens": 0,
+        "costUsd": 0.0018094
+      },
+      "latencyMs": 9404,
+      "attempts": 1,
+      "truncated": false,
+      "words": 851,
+      "costUsd": 0.0018094
+    },
+    "calls": 4,
+    "costUsd": 0.0018094,
+    "elapsedMs": 53201,
+    "prompt": {
+      "version": 1,
+      "sha256": "2cdfaf1a4c4c6021144a5807e612aa6f877f96914bdca9f6d218de43fc4d1dd3"
+    }
+  },
+  "words": 851,
+  "wordBudget": 900
+}

@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku",
+  "run": 1,
+  "index": 3,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:26:05.770Z",
+  "spentUsd": 0.000956,
+  "text": "Recommendation: migrate in a strangler pattern, using the identity provider's just-in-time credential migration hook as the mechanism that moves each user's password without a reset, behind a feature flag that routes login per user. Keep the monolith's password table and session store intact until the very end, so that every step up to the point of no return can be rolled back by flipping a flag or redeploying the previous build within the hour. The quarter has three phases: weeks 1 to 3 build and shadow, weeks 4 to 9 migrate users gradually with both systems live, and weeks 10 to 13 take the point of no return and clean up.\n\nOrdered steps and state after each. Step 1 (week 1): configure the identity provider with an OIDC client for the monolith, a custom password-import hook that accepts a username and password and verifies it against bcrypt, and a staging tenant. After this, nothing in production has changed. Step 2 (weeks 1 to 2): add an OIDC login path to the monolith behind a per-user flag, defaulting to off, with the legacy login form untouched. Still no user is affected. Step 3 (week 2): deploy the import hook to production, verified against a test account set; the hook only runs when the provider asks for a user it does not yet know, so it is inert until a flagged user logs in. Step 4 (weeks 3 to 4): enable the flag for internal staff, then 1 percent of users, watching login error rates and latency. A failed flag is reversed by turning it off, which takes effect within minutes. Step 5 (weeks 5 to 9): ramp the flag through 10, 25, 50 and 100 percent over several weeks, with each ramp gated on clean metrics. At every stage a user is either on the legacy path or the OIDC path, and both verify against the same bcrypt hash.\n\nMoving users. When a flagged user logs in through OIDC, the provider calls the import hook with the submitted password; the hook checks it against the stored bcrypt hash in the monolith's database, and on success the provider creates the identity and stores a copy of the credential in its own system. Subsequent logins are served by the provider directly. The monolith does not need to know the password changed, because it never changes. Users who never log in during the migration are handled by a backfill job rather than by forcing anything: for the dormant cohort we can run the import in bulk using a service account that has read access to the hashes and writes them to the provider, since bcrypt hashes can be imported as-is with their cost factor intact. The bulk import is run in batches and verified by comparing counts and sampling logins, and it is reversible because the source hashes are never modified. A user who never logs in and whose hash is imported in bulk still keeps the same password, so nothing is forced on them.\n\nSessions while both systems are live. The monolith keeps its server-side session store for legacy logins, and OIDC logins create a session in the monolith as well, from the verified ID token, so the rest of the application sees one session model. The two sessions are independent: logging out through the provider must end the monolith session via back-channel logout or a short token introspection check, and logging out of the monolith should revoke the provider session where the hosted product supports it. Session lifetime is kept deliberately short during the overlap, and a user who is on the legacy path and then flips to OIDC mid-session keeps the existing session until it expires. We accept that a small number of users may need to log in twice during the window; this is documented rather than engineered away.\n\nPoint of no return. The irreversible act is removing the monolith as the authority for credentials: deleting or freezing the bcrypt column and turning off the legacy login form and password-change endpoints. We do not reach it until every active user has been migrated, the dormant cohort is confirmed imported, and the provider has been the sole source of login for at least two weeks with zero rollback events. Before crossing, we take a full backup of the user table and the hash column, keep it for the retention period, and rehearse restoring it in staging. Crossing is done as a two-step change: first the monolith stops accepting password verification locally and routes every login to the provider, then the hash column is dropped in a later release, so that the first step is reversible by redeploying the old build within the hour.\n\nCleanup afterwards. Remove the legacy login form, the local password verification code, the password-change and reset endpoints in the monolith, and the feature flags, then delete the bcrypt column once the backup is verified. Reconcile session tables, remove the back-channel logout shims that are no longer needed, and update runbooks, dashboards and the support process so that password issues are handled by the provider's recovery flow.\n\nCaveats and open questions. The hosted provider's import hook must accept bcrypt hashes with their original cost factor and must not rehash or truncate long passwords; this needs confirming with the vendor before week 2. Dormant-user bulk import raises questions about data protection: hashes leaving the monolith must be covered by the vendor's contract and transfer terms. Three part-time engineers with product work is tight, so the ramp schedule may stretch, and the plan should slip the ramp rather than the rollback guarantees. Open questions for the team: how many services besides the monolith validate sessions today, whether mobile clients embed the password flow directly, and who owns the rollback decision during the ramp.",
+  "words": 962,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1015,
+      "outputTokens": 1709,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.000956
+    },
+    "latencyMs": 9989,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

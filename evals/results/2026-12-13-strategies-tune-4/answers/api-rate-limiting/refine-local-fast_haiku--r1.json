@@ -1,0 +1,209 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:56:55.003Z",
+  "spentUsd": 0.0021376,
+  "outcome": "answered",
+  "text": "We recommend a Local Fixed Window Counter with an eventual consistency model enforced via asynchronous event queues. This design places the primary state in local memory within each of the three regions, ensuring that the core decision logic operates independently of network latency. By decoupling the hot path from global state checks, we guarantee that rate limiting adds approximately one millisecond to a request, well below the five-millisecond constraint. The system serves bursty traffic efficiently because it allows clients to consume their entire minute’s quota in a single burst without waiting for remote confirmation, prioritizing availability and low latency over immediate global accuracy.\n\nThe algorithm is explicitly a Fixed Window Counter, not a sliding window. Each region maintains an atomic integer counter for the current 60-second window. When a request arrives, the system increments this local counter and checks if it exceeds the plan limit (e.g., 600 requests per minute). If under the limit, the request proceeds; otherwise, it is rejected with a 429 status. This fixed-window approach is superior to sliding windows for bursty clients because it avoids complex mathematical calculations of fractional refills or overlapping intervals. It allows a scheduled job to send its full allowance in two seconds and then stop, absorbing the burst instantly. The trade-off is that limits reset sharply at window boundaries, but this precision is acceptable given the latency requirements.\n\nState management relies on three layers: local memory for immediate decisions, a distributed key-value store like Redis for authoritative tracking, and an async event queue for reconciliation. The primary state is the local counter; the secondary state is the global count in Redis; and the tertiary layer is the event log. Crucially, the Redis store is NOT read during the hot path. Instead, when a request succeeds locally, an event is pushed to a lightweight message broker (e.g., Kafka or Redis Pub/Sub) to update the global count asynchronously. Regions share a customer’s quota by aggregating these local events. Since there is no synchronous lock on the global counter, the system is eventually consistent. This creates a synchronization gap where Region A and Region B do not immediately see each other’s consumption, leading to potential over-counting.\n\nThe design inherently allows for significant over-limiting due to this eventual consistency model. Because each region enforces the full plan limit locally without checking others in real-time, a single client can trigger their limit in all three regions simultaneously. The worst-case inaccuracy is N times the plan limit, where N is the number of regions (3). For a paying plan of 600 requests per minute, a bursty client can send up to 1,800 requests in one minute if they distribute traffic evenly across all regions before any reconciliation occurs. For free accounts limited to 60 requests, the worst-case overage is 180 requests. This 200% overage (3x the limit) is the accepted cost for maintaining sub-millisecond latency and high availability.\n\nWhen the state store is slow or unavailable, the system fails open by design. Since the hot path does not interact with Redis or the event queue during the decision process, network latency or storage outages do not block requests. If the store is down, local counters continue to function, and requests are served as long as they fall within the local window limit. The event queue buffers these updates; if the queue becomes full due to slowness, new events are dropped, but existing local enforcement remains tight. This ensures that the API never goes down due to limiter failure. However, during an outage, global analytics lag significantly, and the risk of over-limiting increases because reconciliation is stalled.\n\nClients learn their limits via HTTP headers included in every response: X-RateLimit-Limit defines the plan cap (e.g., 600), X-RateLimit-Remaining reflects the local count minus current usage, and X-RateLimit-Reset indicates the time until the window rolls over. These headers are derived from local state, so X-RateLimit-Remaining is optimistic; it does not account for usage in other regions. A client moving between regions may see different remaining values for the same minute. If the local limit is reached, the API returns a 429 Too Many Requests error. Clients must implement exponential backoff with jitter on these errors. They should treat the 429 as a hard stop for that window and not retry immediately, understanding that the global limit may already be exhausted even if their local counter allows it.\n\nIn summary, this design prioritizes low latency and availability by using local fixed-window counters that ignore global state during the hot path. It accepts up to 3x over-limiting (1,800 requests for a 600-min plan) as the cost of eventual consistency. State is stored locally with async reconciliation to Redis. Failures in the store do not impact availability, though they stall global accuracy. Clients must interpret local remaining counts as optimistic and respect 429 responses strictly.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "void",
+        "words": 125,
+        "costUsd": 0,
+        "latencyMs": 5563,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1062,
+        "costUsd": 0,
+        "latencyMs": 19389,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2673,
+            "outputTokens": 1281,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1320,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010728
+          },
+          "latencyMs": 6836,
+          "attempts": 1,
+          "costUsd": 0.0010728,
+          "findings": [
+            {
+              "where": "Algorithm Selection and Burst Handling: \"The core algorithm should be a local Token Bucket with a capacity equal to the customer's per-minute rate limit (e.g., 600 tokens)\"",
+              "problem": "A bucket of capacity 600 refilled at 10/s lets a client exceed the plan by a lot: a fresh bucket allows 600 in two seconds and then 10/s, but the answer also says the design is per region, so each of three regions grants its own full 600-token bucket, allowing up to 1,800 requests in the first burst against a 600/min plan. The answer never computes this.",
+              "severity": "blocking",
+              "fix": "State the per-region multiplication of the bucket and either divide the global allowance across regions, or shrink per-region capacity, and show the worst-case burst against the plan limit for each tier."
+            },
+            {
+              "where": "Critical Inaccuracies and Trade-offs: \"potentially rejecting up to 100% of legitimate traffic from a second region\"",
+              "problem": "Contradicts the local-only design: if each region checks a local bucket and the counter is only reconciled asynchronously, a region should not be blocked by another region's unsynced tokens. The answer asserts a failure mode its own mechanism does not produce, and never resolves whether global counts feed back into local decisions.",
+              "severity": "major",
+              "fix": "Specify exactly whether a region's admission decision ever reads global state, and if not, correct the over-limiting claim; if so, explain the read path and its latency."
+            },
+            {
+              "where": "Refining the Inaccuracy Bounds: \"If the sync delay is 2 seconds and the rate is 600/min, the error window could allow roughly 20 extra requests per minute\"",
+              "problem": "Arithmetic is unsupported: 600/min is 10 req/s, so 2 s of unsynced traffic is about 20 requests in one region but up to 20 per region across three regions, i.e. ~40-60 extra, and a burst from a full bucket is far larger than the steady-state rate. The bound is not derived.",
+              "severity": "major",
+              "fix": "Derive the overage from sync delay, number of regions and bucket capacity together, and state the resulting maximum overage as a percentage of the plan limit."
+            },
+            {
+              "where": "Handling State Store Failures: \"a conservative circuit breaker reduces the local bucket capacity by 50% after detecting failures\" and \"Monitor the latency of these async calls closely; if they exceed 10ms, trigger the circuit breaker\"",
+              "problem": "The answer is internally inconsistent: it says the store is updated asynchronously and off the hot path, yet uses store latency as the breaker trigger and says that store contention can feed back into the critical path. It also gives 5ms as the latency budget and 10ms as the breaker threshold without reconciling them.",
+              "severity": "major",
+              "fix": "Decide whether store calls are on or off the request path, make the breaker trigger consistent with that choice, and state the thresholds that apply to the 5ms budget."
+            },
+            {
+              "where": "Algorithm Selection and Burst Handling: \"Unlike a strict Fixed Window counter, which might reject bursts ... due to synchronization delays\" and Client Awareness: \"Retry-After ... typically based on the local refill rate\"",
+              "problem": "The answer never compares the chosen algorithm against sliding window log or sliding window counter on the required criteria, and the Retry-After logic is unspecified: at 600/min refill, a client with an empty bucket waits about 100 ms per token, but the answer does not say how this interacts with the per-region bucket or with headers reporting the global limit.",
+              "severity": "minor",
+              "fix": "Briefly contrast the chosen algorithm with sliding window counter and log on burst accuracy and memory, and define Retry-After as the time until one token is available in the region the client is routed to."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3048,
+            "outputTokens": 989,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 16203,
+          "attempts": 1,
+          "truncated": false,
+          "words": 722,
+          "costUsd": 0,
+          "text": "Recommendation: Implement a local Sliding Window Counter backed by an eventually consistent distributed ledger. This design serves bursty traffic at sub-millisecond latency while ensuring global quota enforcement through asynchronous reconciliation. The algorithm uses a fixed window of 60 seconds with atomic counting, allowing clients to consume their entire monthly allowance in a single burst without blocking on network I/O.\n\nAlgorithm Selection and Burst Handling: The core logic is a local Sliding Window Counter where each region maintains its own count of requests for the current minute. When a request arrives, the system checks if the local count for that customer’s plan tier is below the limit (e.g., 600). This check occurs in memory using an atomic counter, adding approximately 1 millisecond. This fits bursty clients because it allows a scheduled job to send all 600 requests in two seconds without waiting for remote confirmation. Unlike token buckets which refill continuously, the fixed window naturally absorbs bursts up to the limit, preventing the complex math of fractional refills while strictly capping the minute’s total.\n\nState Management and Regional Coordination: State lives in three layers. The primary state is the local counter in memory. The secondary state is a distributed key-value store (e.g., Redis) holding the authoritative global count. The tertiary layer is an async event queue. When a request succeeds locally, an event is pushed to the queue for asynchronous updating of the global store. To ensure consistency, regions share a customer’s quota by aggregating local counts during reconciliation cycles. The inaccuracy arises because Region A and B do not see each other’s updates instantly. This creates a synchronization gap where legitimate traffic might be over-counted or under-counted briefly.\n\nAddressing the Contradiction on Over-limiting: A critical correction to the previous analysis is that this design does NOT reject requests based on global state during the hot path. Since decisions are local, Region B cannot block traffic from Region A’s synced tokens. The risk of 'over-limiting' (rejecting valid traffic) is zero in the steady state. However, a 'burst mismatch' exists: if a client sends 600 requests to Region A and then 600 to Region B within the same minute, both regions accept them because they don’t see each other’s counts yet. This results in up to 2x the plan limit (1,200 requests) during high-concurrency bursts, which is an acceptable trade-off for availability.\n\nHandling State Store Failures: The system fails open. If the distributed store is slow or unavailable, the local counters continue to function normally. The API serves requests as long as the local count is under the limit. There is no circuit breaker that reduces capacity because the hot path does not contact the store. This ensures availability. During an outage, the global ledger becomes stale, but local enforcement remains tight. Once connectivity returns, async events sync the counts. The client sees no error; requests proceed normally, though global analytics may lag.\n\nInaccuracy Bounds and Math: The maximum overage occurs when a burst hits all regions simultaneously before any sync happens. With three regions and a 600/min limit, a client can theoretically send 1,800 requests (3 x 600) in one minute if the sync delay exceeds the window. For the standard 600/min plan, this is a 200% overage. For the free tier (60/min), the absolute overage is 180 requests. This error is bounded by N * Limit, where N=3 regions. The design accepts this imprecision to meet the 5ms latency constraint.\n\nClient Awareness and Retry Logic: Clients learn limits via HTTP headers: X-RateLimit-Limit (e.g., 600), X-RateLimit-Remaining (local count minus current usage), and X-RateLimit-Reset (timestamp for window rollover). If the local limit is reached, the API returns 429 Too Many Requests. The client must implement exponential backoff with jitter. Since the store is async, the Remaining count might be optimistic (higher than true global remaining). Clients should treat 429 responses as definitive stops and not retry immediately.\n\nFinal Implementation Details: Use a local hash map of atomic integers for counters, clearing them every 60 seconds via a rolling window. The async update path uses a lightweight message broker (e.g., Kafka or simple Redis PUB/SUB) to ensure at-least-once delivery. Monitor store latency strictly; if the queue backs up, alert ops but do not slow the API. This design guarantees <2ms local latency, handles bursts perfectly, and ensures uptime even if the global database is down."
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2046,
+            "outputTokens": 1694,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010647999999999999
+          },
+          "latencyMs": 8617,
+          "attempts": 1,
+          "costUsd": 0.0010647999999999999,
+          "findings": [
+            {
+              "where": "\"allowing clients to consume their entire monthly allowance in a single burst\"",
+              "problem": "The plans are defined per minute (600 or 6,000 requests per minute, 60 for free), not monthly; the recommendation misstates the limit's unit, which changes the whole quota model.",
+              "severity": "blocking",
+              "fix": "Describe the limit as requests per minute per customer and remove the monthly framing everywhere it appears."
+            },
+            {
+              "where": "\"Addressing the Contradiction on Over-limiting ... The risk of 'over-limiting' ... is zero in the steady state\"",
+              "problem": "Each region enforces the full plan limit locally, so the aggregate limit across three regions is up to 3x the plan. The answer also contradicts itself: the 'Inaccuracy Bounds' section says overage is up to 1,800 requests (200% over for the 600 plan), while the earlier text says 1,200 (2x). The 2x figure assumes only two regions burst; with three it is 3x.",
+              "severity": "blocking",
+              "fix": "Use one consistent worst-case figure: with N regions each enforcing the full limit, a customer can reach N x plan limit in a minute (1,800 for the 600 plan, 180 for free in the case of 3 regions), and state that bound once and correctly."
+            },
+            {
+              "where": "\"regions share a customer's quota by aggregating local counts during reconciliation cycles\" and \"The primary state is the local counter in memory ... The secondary state is a distributed key-value store (e.g., Redis) holding the authoritative global count\"",
+              "problem": "The answer calls the Redis store 'authoritative' yet the design never reads it on the hot path, and it never says how a region's local counter is initialised or divided among regions. There is therefore no mechanism to enforce the plan limit globally at all, so the 'global quota enforcement' in the recommendation is not delivered.",
+              "severity": "blocking",
+              "fix": "Specify how each customer's quota is split across regions (for example fixed per-region shares or a periodically refreshed lease) and how a region's allowance changes as other regions consume, with the resulting worst-case error stated."
+            },
+            {
+              "where": "Recommendation: \"Implement a local Sliding Window Counter ... The algorithm uses a fixed window of 60 seconds\" and \"Algorithm Selection and Burst Handling: The core logic is a local Sliding Window Counter\"",
+              "problem": "The answer names two different algorithms (sliding window counter vs fixed window) and uses them interchangeably; a fixed window with a per-minute counter is not a sliding window, and the answer never states which one is actually built.",
+              "severity": "major",
+              "fix": "Name one algorithm (fixed window counter or sliding window) consistently, and state its exact window boundaries and how it differs from the alternatives in its burst behaviour."
+            },
+            {
+              "where": "\"Since the store is async, the Remaining count might be optimistic\" and \"X-RateLimit-Remaining (local count minus current usage)\"",
+              "problem": "Remaining is defined as a purely local figure, so a client moving between regions sees a different Remaining on each request; the header therefore does not tell the client its true remaining quota, which the success criterion asks it to learn.",
+              "severity": "major",
+              "fix": "Define Remaining and Reset precisely for the design, state which region's view they reflect, and state how far they can be wrong relative to the global limit."
+            },
+            {
+              "where": "\"The system fails open ... There is no circuit breaker\" and \"ensures uptime even if the global database is down\"",
+              "problem": "Failing open with no bound on the unsynced queue means a store outage removes all global enforcement with no ceiling beyond per-region limits; the answer does not say what happens to the event queue's backlog or memory, nor whether the store being slow (not down) stalls the async path.",
+              "severity": "major",
+              "fix": "Describe the behaviour when the store is slow versus down, the queue's bounded size or drop policy, and the maximum overage during an outage, stated as a number."
+            },
+            {
+              "where": "\"clearing them every 60 seconds via a rolling window\" and \"a client can theoretically send 1,800 requests (3 x 600) in one minute if the sync delay exceeds the window\"",
+              "problem": "Clearing local counters on a fixed 60-second timer is not a rolling window, and it allows up to 2 x limit within any 60-second span straddling a reset; this boundary effect is not acknowledged and the 'rolling' label is wrong.",
+              "severity": "minor",
+              "fix": "Correct the description of the reset mechanism and state the boundary-burst bound (up to 2x limit across a window edge) alongside the regional bound."
+            },
+            {
+              "where": "\"This design guarantees <2ms local latency\" versus \"adds approximately 1 millisecond\"",
+              "problem": "The latency figures are asserted without support and differ between sections (1 ms vs under 2 ms); no measurement or budget breakdown is given for the five-millisecond requirement, including the cost of the message broker publish on the request path if done synchronously.",
+              "severity": "minor",
+              "fix": "Give one latency budget with the per-step costs (local check, event publish) and confirm the publish is off the request path."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2924,
+            "outputTokens": 1033,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 15235,
+          "attempts": 2,
+          "truncated": false,
+          "words": 801,
+          "costUsd": 0,
+          "text": "We recommend a Local Fixed Window Counter with an eventual consistency model enforced via asynchronous event queues. This design places the primary state in local memory within each of the three regions, ensuring that the core decision logic operates independently of network latency. By decoupling the hot path from global state checks, we guarantee that rate limiting adds approximately one millisecond to a request, well below the five-millisecond constraint. The system serves bursty traffic efficiently because it allows clients to consume their entire minute’s quota in a single burst without waiting for remote confirmation, prioritizing availability and low latency over immediate global accuracy.\n\nThe algorithm is explicitly a Fixed Window Counter, not a sliding window. Each region maintains an atomic integer counter for the current 60-second window. When a request arrives, the system increments this local counter and checks if it exceeds the plan limit (e.g., 600 requests per minute). If under the limit, the request proceeds; otherwise, it is rejected with a 429 status. This fixed-window approach is superior to sliding windows for bursty clients because it avoids complex mathematical calculations of fractional refills or overlapping intervals. It allows a scheduled job to send its full allowance in two seconds and then stop, absorbing the burst instantly. The trade-off is that limits reset sharply at window boundaries, but this precision is acceptable given the latency requirements.\n\nState management relies on three layers: local memory for immediate decisions, a distributed key-value store like Redis for authoritative tracking, and an async event queue for reconciliation. The primary state is the local counter; the secondary state is the global count in Redis; and the tertiary layer is the event log. Crucially, the Redis store is NOT read during the hot path. Instead, when a request succeeds locally, an event is pushed to a lightweight message broker (e.g., Kafka or Redis Pub/Sub) to update the global count asynchronously. Regions share a customer’s quota by aggregating these local events. Since there is no synchronous lock on the global counter, the system is eventually consistent. This creates a synchronization gap where Region A and Region B do not immediately see each other’s consumption, leading to potential over-counting.\n\nThe design inherently allows for significant over-limiting due to this eventual consistency model. Because each region enforces the full plan limit locally without checking others in real-time, a single client can trigger their limit in all three regions simultaneously. The worst-case inaccuracy is N times the plan limit, where N is the number of regions (3). For a paying plan of 600 requests per minute, a bursty client can send up to 1,800 requests in one minute if they distribute traffic evenly across all regions before any reconciliation occurs. For free accounts limited to 60 requests, the worst-case overage is 180 requests. This 200% overage (3x the limit) is the accepted cost for maintaining sub-millisecond latency and high availability.\n\nWhen the state store is slow or unavailable, the system fails open by design. Since the hot path does not interact with Redis or the event queue during the decision process, network latency or storage outages do not block requests. If the store is down, local counters continue to function, and requests are served as long as they fall within the local window limit. The event queue buffers these updates; if the queue becomes full due to slowness, new events are dropped, but existing local enforcement remains tight. This ensures that the API never goes down due to limiter failure. However, during an outage, global analytics lag significantly, and the risk of over-limiting increases because reconciliation is stalled.\n\nClients learn their limits via HTTP headers included in every response: X-RateLimit-Limit defines the plan cap (e.g., 600), X-RateLimit-Remaining reflects the local count minus current usage, and X-RateLimit-Reset indicates the time until the window rolls over. These headers are derived from local state, so X-RateLimit-Remaining is optimistic; it does not account for usage in other regions. A client moving between regions may see different remaining values for the same minute. If the local limit is reached, the API returns a 429 Too Many Requests error. Clients must implement exponential backoff with jitter on these errors. They should treat the 429 as a hard stop for that window and not retry immediately, understanding that the global limit may already be exhausted even if their local counter allows it.\n\nIn summary, this design prioritizes low latency and availability by using local fixed-window counters that ignore global state during the hot path. It accepts up to 3x over-limiting (1,800 requests for a 600-min plan) as the cost of eventual consistency. State is stored locally with async reconciliation to Redis. Failures in the store do not impact availability, though they stall global accuracy. Clients must interpret local remaining counts as optimistic and respect 429 responses strictly."
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 8,
+    "costUsd": 0.0021376,
+    "elapsedMs": 71843,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 801,
+  "wordBudget": 900
+}

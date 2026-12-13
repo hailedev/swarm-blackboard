@@ -1,0 +1,33 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:24:04.509Z",
+  "spentUsd": 0.002823,
+  "outcome": "answered",
+  "text": "Recommendation: enforce a token bucket per customer, with capacity equal to the plan's per-minute allowance (600 for a paying tier, 6,000 at the top, 60 free) and a refill rate of allowance divided by 60 per second (10, 100 and 1 tokens per second). Each region checks an in-memory bucket on the request path and reconciles quota with the other regions asynchronously, off that path. The hot path is then a local memory operation, far inside the 5 ms budget, and the API keeps serving when shared storage fails.\n\nWhy a token bucket fits bursty clients: a scheduled job on a 600-per-minute plan that sends its whole allowance in two seconds finds a full bucket, so all 600 requests pass. The bucket then refills at 10 tokens per second and is ready for the next run without any manual reset. A fixed window also admits that burst but has a boundary flaw: 600 requests at the end of one window and 600 at the start of the next yield 1,200 in a few seconds. A sliding log is exact but stores a timestamp per request, which is too costly across three regions at 6,000 per minute. A leaky bucket smooths output by queueing, which adds latency and would delay or reject the job's legitimate burst.\n\nState location and regional sharing: each region keeps a local bucket per customer. A shared allocator (a small regional-replicated key-value store) hands each region a lease of tokens, sized at about one second of the customer's rate, and the region spends that lease locally. Unspent tokens expire or are returned at the next renewal. Lease shares follow each region's recent demand, with a floor so no region gets zero. Renewal happens in the background, so a customer's requests never wait on a cross-region round trip.\n\nResulting inaccuracy, stated plainly: the design does not enforce the plan exactly. In normal operation, leases in flight in three regions can overshoot the plan by roughly one lease per region, about 5 percent of a minute's allowance for either paying size (30 extra on a 600 plan, 300 on a 6,000 plan), and the overshoot is bounded because leases expire. A bucket that is full after an idle period also permits up to about twice the plan in any rolling 60-second span (600 stored plus 600 refilled), which is the price of allowing the two-second burst. If a hard cap per hour or day is needed, it should be a separate counter, not a larger bucket.\n\nBehaviour when the state store is slow or down: the request path never waits on the store. A renewal call has a hard timeout of about 2 ms and runs off the request path anyway. If renewal fails, the region spends its last lease until it runs out, then falls back to a fixed local floor equal to the plan divided by three, with the floors summing to the plan so the fallback does not over-admit in aggregate. A circuit breaker stops calling the store for a backoff interval after repeated failures and retries it gently. The client sees ordinary 200 responses for admitted requests, and 429s only when its local floor is empty. The cost is unfairness: a client whose traffic reaches a single region can be held to one third of its plan until storage recovers.\n\nHow clients learn their limits: every response carries RateLimit-Limit (the plan's per-minute allowance), RateLimit-Remaining (the region's current estimate) and RateLimit-Reset (seconds until the bucket is full again). When a request is refused, the 429 carries Retry-After, the seconds until at least one token exists, rounded up. In steady state that is 1 second on every plan, because a token takes 0.1 seconds on the top tier and 1 second on the free tier. Clients should honour Retry-After as a floor, add jitter, and back off exponentially on repeated 429s rather than retry in a loop. These headers are advisory: during degradation Remaining reflects local state and may be stale by up to a lease.\n\nSummary of what the design gets wrong, and by how much: up to about 2x the plan in a rolling minute after an idle period; about 5 percent cross-region overshoot in normal operation; during storage degradation, a region-concentrated client can be under-admitted by up to two thirds; and Remaining and Retry-After are per region, so a client can be refused in one region while another would admit it, for up to one lease period.\n\nOpen questions for the team: whether paying customers need an hourly or daily cap in addition to the per-minute bucket; whether the allocator should share infrastructure with billing so that plan changes propagate quickly; how large the lease should be, since longer leases reduce store load but widen overshoot; and whether the degraded floor for paying tiers should be raised, trading a little overshoot risk for fewer false 429s during an outage.",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1055,
+      "outputTokens": 5435,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 3906,
+      "costUsd": 0.002823
+    },
+    "latencyMs": 29284,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "words": 815,
+  "wordBudget": 900
+}

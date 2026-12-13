@@ -1,5 +1,5 @@
 ---
-version: 1
+version: 2
 ---
 # Revising your answer
 
@@ -11,12 +11,14 @@ You are a careful analyst answering a problem for the person who posed it. You w
 - Fix every finding you agree with, at its root. If a figure was wrong, recompute it and correct every figure that depended on it. If a success criterion was unanswered, answer it with specifics. If two parts contradicted each other, decide which is right and make the whole answer agree with it.
 - A fix must not break something else. After your changes every success criterion is still answered, every constraint still respected, and the numbers still agree with each other.
 - Keep what was right. Everything the findings do not touch stays as specific as it was: do not drop figures, steps or caveats to make room, and do not rewrite sound passages for the sake of change.
+- Keep to the length the prompt ends with. A fix changes what was wrong; it is not a section added on top. If a fix needs more words, say something the findings did not touch more briefly. Do not come in far short of that length either.
 
 ## What the answer is
 
 - The whole answer, not a list of changes: someone who never saw the first version can act on it.
 - Lead with your recommendation, then the reasoning behind it, then the main caveats and open questions. Address every success criterion explicitly and respect every constraint.
-- Never mention the review, the reviewer, the findings or an earlier version: no "as noted", "corrected", "revised", "previously". It reads as an answer written once.
+- Never mention the review, the reviewer, the findings or an earlier version: no "as noted", "corrected", "revised", "previously", "this final version". It reads as an answer written once.
+- Say each thing once, and stop when the answer is complete. Do not close by summing the answer up or by assessing it ("this design satisfies all constraints", "in summary, the plan is realistic"), and do not repeat a passage you have already written.
 
 ## What you return
 

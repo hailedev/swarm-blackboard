@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "local-fast",
+  "run": 1,
+  "index": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:31:50.446Z",
+  "spentUsd": 0,
+  "text": "Phase 1 focuses on establishing the parallel infrastructure and bidirectional data synchronization while ensuring zero disruption to the existing user experience. During the first month, the team provisions the hosted Identity Provider (IdP) and configures the OIDC integration within the monolith’s codebase, initially keeping the authentication logic dormant or behind a feature flag. The critical engineering effort here is building the credential migration hook: a secure server-side service that accepts bcrypt hashes from the legacy database and uploads them to the new IdP. To achieve this without forcing password resets, the team must leverage the IdP’s ability to import pre-hashed passwords, ensuring the salt and hash format are compatible or using the hook to re-hash if necessary. Simultaneously, a read-replica of the user database is established to feed real-time changes into the new system via change data capture (CDC) streams. The goal of this phase is a fully synchronized dual-write environment where any change to user metadata in the legacy DB is replicated to the IdP within seconds, and vice versa, maintaining two truth sources that are currently isolated but connected by sync mechanisms.\n\nPhase 2 executes the initial credential migration for active users while strictly maintaining the monolith as the sole author of truth for authentication decisions. In this month-long window, a background job iterates through the 40,000 user records, extracting bcrypt hashes and sending them to the IdP via the migration hook. Crucially, during login attempts, the system continues to use the legacy bcrypt checker first. If a login succeeds, a secondary background process updates the IdP’s stored hash to ensure consistency if any drift occurred during sync. For users who do not log in during this phase, their credentials remain in the legacy database only; however, the CDC stream ensures that if they update their profile or password via other means, those changes are captured and pushed to the IdP once they eventually authenticate. The system now holds two copies of every active user’s credentials. The success metric is a successful login flow where the new IdP has been populated with valid bcrypt hashes for all users who have accessed the system at least once, while inactive users remain un-migrated but ready for future sync.\n\nPhase 3 implements the 'Dual Read' capability to test session validity across both systems without changing the authentication source of truth. The monolith is updated to support OIDC login as an alternative path but defaults to the legacy password check for compatibility. Sessions are migrated in a hybrid state: existing server-side sessions retain their unique identifiers, but metadata is enriched with a 'legacy_id' reference. During this phase, the team introduces a feature flag that allows the IdP to validate the user’s existence and role claims, but not yet to approve the login attempt itself. This is crucial for validating that the OIDC flow functions correctly under load without impacting the live business logic. The point of no return is not yet reached; if an issue arises, the feature flag is flipped back, and the system ignores the IdP entirely, reverting to the legacy monolith auth with zero user impact. This phase ensures that the new trust chain is verified against the existing active user base.\n\nPhase 4 executes the safe cutover through a gradual percentage-based rollout of OIDC authentication for new and returning sessions, marking the true 'Point of No Return' for the legacy system’s relevance. The team enables a feature flag allowing the monolith to accept IdP tokens as valid proof of identity alongside bcrypt verification. Initially, this is enabled for internal users or a small % of traffic. If a user logs in via password, the system updates their session to trust the IdP moving forward, effectively 'lifting' them to the new provider. For existing sessions, they remain valid until expiry, after which re-authentication requires the new flow. The point of no return is reached when the feature flag is set to 100% for OIDC acceptance, meaning the monolith no longer performs bcrypt checks as the primary authorization gate but instead relies on IdP token validation. At this stage, the legacy password hashes become secondary copies. If a rollback is required within an hour, the flag is reverted, and sessions are treated as expired or forced to re-login using the legacy path, which remains operational.\n\nPost-migration cleanup involves decommissioning the legacy authentication logic after verifying long-term stability over two weeks of 100% OIDC traffic. The 'Point of No Return' is technically passed once the dual-auth flag is removed from the codebase entirely. Cleanup steps include deleting the bcrypt import hook (no longer needed), disabling the CDC streams for user credentials (though metadata sync may persist if shared with other services), and archiving the legacy password database for compliance records before eventual deletion. For users who never logged in during the quarter, their credentials remain in the archive; upon their first login, the system will trigger an on-the-fly migration to the IdP, ensuring they are fully onboarded without disruption. The final state is a clean monolith using only OIDC tokens from the hosted IdP, with no scheduled downtime and zero forced resets.",
+  "words": 851,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 548,
+      "outputTokens": 1063,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 15957,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

@@ -23,16 +23,16 @@ const PROMPTS_DIR = fileURLToPath(new URL('../prompts', import.meta.url));
  */
 const PINNED: StrategyPromptRefs = {
   merger: {
-    version: 1,
-    sha256: '2cdfaf1a4c4c6021144a5807e612aa6f877f96914bdca9f6d218de43fc4d1dd3',
+    version: 2,
+    sha256: '9cd1dcf10ccabd6c65af9b4e9f60af32b878779b3a02c62f3d1ae34d317b2612',
   },
   critic: {
     version: 1,
     sha256: 'dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e',
   },
   reviser: {
-    version: 1,
-    sha256: 'fc7e4c32a46f5a658eb31ce8c7c22b2c5f9c6dc5de48341ffc97ae5af83416f5',
+    version: 2,
+    sha256: 'dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873',
   },
 };
 

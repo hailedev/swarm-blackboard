@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "local-fast",
+  "run": 1,
+  "index": 2,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:32:08.059Z",
+  "spentUsd": 0,
+  "text": "The migration plan begins in Month 1 with infrastructure preparation and identity federation establishment. Engineer One configures the OIDC provider to accept authentication requests from the monolith while maintaining a 'dual-write' capability where login events trigger a backend hook to sync bcrypt hashes to the new provider’s database. Engineer Two develops the session migration middleware, ensuring that existing server-side sessions can be validated against the legacy system until explicitly upgraded to OIDC tokens. Engineer Three implements a read-only replica of the user database for the provider to perform initial bulk import of bcrypt hashes without interrupting live traffic. At the end of this phase, both systems are fully capable of authenticating users independently, with the new provider holding a copy of all credentials but not yet being the primary source of truth for session validation.\n\nMonth 2 focuses on gradual roll-out and behavioral observation without disrupting active sessions. The team implements a feature flag that allows the monolith to delegate authentication to the OIDC provider for new logins only, while continuing to validate existing server-side sessions against the local bcrypt hashes. This ensures that users with active sessions are not forced to re-authenticate, addressing the no-password-reset constraint. Engineer One monitors the hook latency and failure rates during this phase, establishing a baseline for performance. Engineer Two tests the session upgrade path by logging in a small cohort of internal users via OIDC and verifying their sessions persist correctly. Engineer Three audits the bulk import process to ensure no data corruption occurred during the initial sync. By the end of Month 2, the system supports hybrid authentication: new logins can be handled by either provider, and existing sessions remain valid under the legacy system, with zero downtime observed.\n\nIn Month 3, the team executes the incremental cutover, shifting the majority of authentication traffic to the OIDC provider while maintaining a fallback mechanism. The feature flag is adjusted so that all new logins default to the OIDC provider, but the monolith retains the ability to verify local passwords as a secondary check if the provider is unavailable or returns an error. Engineer One configures the OIDC provider’s hook to be idempotent, ensuring that re-migration of hashes does not cause conflicts. Engineer Two implements a 'session bridge' where valid OIDC tokens are linked to existing server-side sessions for users who log in during this phase, allowing them to transition smoothly. Engineer Three prepares the cleanup scripts but holds them pending final validation. During this month, inactive users do not migrate their authentication state because they never trigger a login event; their bcrypt hashes remain in the monolith database as a fallback safety net. Active sessions continue to function under the legacy protocol until they expire or are renewed via OIDC.\n\nThe point of no return occurs at the end of Month 3 when the team decides to retire the local password verification capability entirely. This step is reached only after verifying that all active users have successfully migrated at least once and that no critical errors occurred during the hybrid phase. The engineering team disables the 'fallback to local bcrypt' flag, making the OIDC provider the sole source of truth for authentication. Any user attempting to log in with expired sessions must authenticate via OIDC, effectively completing their migration. If this step fails, engineers can revert the code change within an hour by re-enabling the fallback flag, which has no side effects since local hashes remain intact. This reversible architecture ensures that the 'big bang' risk is eliminated.\n\nPost-migration cleanup occurs in the final two weeks of the quarter. Engineer One removes the credential migration hook from the OIDC provider, as all active users now have their primary authentication handled by the provider, and inactive users are no longer part of the active user base. Engineer Two updates the session management code to rely exclusively on OIDC tokens, removing any references to local server-side session validation logic. Engineer Three archives the legacy user database for compliance purposes but deletes the production bcrypt hashes after confirming that the OIDC provider’s data is accurate and backed up. The system now operates with zero planned downtime risk, as all authentication flows are handled by the hosted provider, and no user has been forced to reset their password due to the seamless hash migration and session bridging.\n\nTo address users who did not log in during the quarter, the plan relies on the 'hybrid fallback' strategy. These users retain access via their original bcrypt hashes stored in the monolith until they choose to log in again. When they eventually log in, the system will detect the lack of an OIDC-linked session and prompt for credentials; upon successful validation against local hashes, the hook automatically migrates their credential state to the OIDC provider. This ensures that no user is locked out due to inactivity during the migration window. For active users, sessions are preserved because the monolith continues to validate them against local data until they voluntarily renew via OIDC. Once an active user logs in during Month 3, their session is upgraded to an OIDC-backed state, seamlessly transferring them to the new provider without requiring a password reset.",
+  "words": 861,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 548,
+      "outputTokens": 1039,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 14909,
+    "attempts": 2,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

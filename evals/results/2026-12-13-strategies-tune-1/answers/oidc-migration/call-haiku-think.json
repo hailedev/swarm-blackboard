@@ -1,0 +1,33 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:24:29.172Z",
+  "spentUsd": 0.0025161,
+  "outcome": "answered",
+  "text": "Recommendation: migrate in place as a strangler-style cutover. The monolith keeps authenticating users until the identity provider (IdP) has taken over each cohort, using the IdP's login hook to verify bcrypt hashes lazily, a bulk hash import to clear the stragglers, and the monolith becoming an OIDC relying party that keeps its own server-side sessions. Every stage sits behind a feature flag, so rollback is a flag flip that restores local login in minutes. The one irreversible step is deliberately deferred to the end of the quarter.\n\nReasoning: the company does not need a single switch-over date. If each stage only adds a path or moves a percentage of traffic, then a failure means turning the flag back off, and users who are already on the IdP still have valid credentials in both systems until the final step. Keeping the bcrypt hashes in the monolith until then is what makes the hour-long rollback promise credible.\n\nOrdered steps across the quarter:\n\nWeeks 1-2, discovery spike. Inventory bcrypt cost factors, any non-bcrypt hashes, username versus email identifiers and case rules, MFA usage, session lifetimes and every code path that reads password hashes. Confirm with the vendor whether it can import bcrypt hashes in bulk and exactly what the hook contract is. After this step nothing user-visible has changed; we have a written result on which the rest of the plan depends.\n\nWeeks 3-4, hook and tenant. Build the IdP tenant in staging and an internal hook endpoint in the monolith. It is authenticated with a shared secret and runs the same bcrypt compare as the current login. Nothing in production routes through it yet. After this step the hook is proven against a copy of production data, and the monolith behaves exactly as before.\n\nWeeks 5-6, OIDC login for staff. Add OIDC relying-party login to the monolith behind a flag that defaults to off, and move internal staff accounts first. After the OIDC callback the monolith issues its own session cookie keyed on the IdP subject ID, not the username. End users are unaffected, and local login remains the default.\n\nWeeks 7-8, lazy migration for a growing percentage of users. Turn on IdP login for a percentage of users and configure the IdP to call the hook on first successful login. On success it stores the credential, so later logins never reach the monolith. Local password change is disabled for migrated users so the two stores cannot diverge. After this step a growing cohort is IdP-native, and local login still works for everyone else.\n\nWeeks 9-10, bulk import of remaining hashes. Import the bcrypt hashes of all users not yet migrated, in batches, and sample-test logins after each batch. This covers users who never log in during the quarter. Email all active users beforehand to explain the new login page. No one is asked to reset a password. After this step all 40,000 credentials exist in the IdP and the hook remains as a fallback.\n\nWeeks 11-12, IdP as default and soak. Make IdP login the default for everyone, keep local login only behind an emergency flag, and soak for two weeks. After this step the monolith still stores hashes and can revert within an hour by flipping the flag.\n\nPoint of no return, late in the quarter or just after. Reaching it safely means freezing schema and flag changes, taking an encrypted snapshot of the hash column, confirming zero local-login events for at least two weeks, and then revoking legacy sessions. The irreversible action is dropping the password hash column and the local login path, after which the monolith can no longer verify a password.\n\nCleanup after the point of no return. Destroy the encrypted snapshot once the retention period ends, remove the hook endpoint and rotate or delete its shared secret, remove the migration and emergency flags, delete the password-reset and password-change code, retire the sweep jobs and the session-linking code, update runbooks, and tell support that local login no longer exists. Some of this may slip past the quarter; plan for that explicitly.\n\nUsers who do not log in during the migration: they keep their existing credentials and are covered by the bulk import in weeks 9-10, so they never need a reset. If the vendor cannot import bcrypt hashes, the fallback is to keep the hook and the hashes in the monolith until each dormant account logs in, which means the point of no return slips indefinitely and the cost of the hook is carried for longer than planned. That trade-off should be decided before week 3.\n\nSessions while both systems are live: monolith sessions remain valid throughout, and the monolith stays the authority for its own requests, so request handling does not change. Logout from either side must end both: the monolith's logout calls the IdP end-session endpoint, and IdP logout triggers back-channel logout to kill local sessions. Idle and absolute timeouts should be set to the shorter of the two systems' values. The main risk is identity mismatch, which is why linking uses the stable IdP subject rather than the username.\n\nCaveats: the IdP becomes a login dependency, so its availability and hook latency now govern sign-in, and the local fallback must be tested under IdP outage. bcrypt edge cases such as the 72-byte truncation and the cost factor must match exactly, or valid users will be rejected. Existing MFA enrolments need an explicit mapping. Rate limiting and lockout rules must be restated in the IdP. Three part-time engineers on one quarter is tight, so the bulk import and soak are the most likely places to slip.\n\nOpen questions: Does the vendor import bcrypt directly and at what throughput? What is the hook's timeout and retry behaviour? Are there non-bcrypt hashes or legacy accounts? What retention policy governs the encrypted hash snapshot? Who signs off the point of no return?",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1016,
+      "outputTokens": 4829,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 2948,
+      "costUsd": 0.0025161
+    },
+    "latencyMs": 24659,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "words": 974,
+  "wordBudget": 900
+}

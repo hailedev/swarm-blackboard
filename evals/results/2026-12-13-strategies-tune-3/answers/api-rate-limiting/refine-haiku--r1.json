@@ -1,0 +1,207 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:46:21.833Z",
+  "spentUsd": 0.0042324599999999995,
+  "outcome": "answered",
+  "text": "Recommendation: implement a token bucket per customer and per region, with a per-customer global budget split into regional shares and reconciled asynchronously. The hot-path check is local and in-memory, and the limiter fails open when the shared store is slow or unavailable. Bucket capacity equals the per-minute allowance (600 for a typical paying plan, 60 for free) and refill rate is allowance divided by sixty seconds, so a client may spend its full minute's quota instantly and then wait for refill. This fits the bursty scheduled job that sends its whole minute in two seconds and goes quiet.\n\nWhy token bucket: a fixed-window counter resets at minute boundaries and lets a client send double its quota across a boundary, while a sliding-window log is accurate but stores every timestamp and costs too much at 6,000 requests per minute. A leaky bucket smooths output and would delay or reject the legitimate burst the customer paid for. Token bucket permits bursts up to capacity while enforcing the long-run average, which is exactly the contract a per-minute quota expresses.\n\nState and regions: each region keeps a local bucket per customer in memory, so the check costs microseconds and fits the five-millisecond budget with no network round trip. The global budget is split into regional shares, initially one third of the plan limit each. Every 500 milliseconds each region reports its consumed count for the current window to a replicated store, which computes demand as each region's consumption over the last sync interval. Shares are recomputed proportionally to demand, with a floor of 10 percent of the global limit per region so no region is starved. Partial failure rule: a region that cannot reach the store keeps its last acknowledged share; if peer reports are missing, the reporting region treats each missing peer's last known consumption as its current consumption and keeps shares unchanged for that round, so no region grows its share on silence. Once all reports resume, shares are recomputed from fresh demand within one sync interval, so allocations converge rather than diverge.\n\nOvershoot arithmetic for paying tiers: at 6,000 per minute with a 500 millisecond sync interval, unsynced traffic is at most about 100 requests, roughly 1.7 percent of the quota.\n\nFree tier: 60 per minute across three regions gives each regional bucket 20 tokens at capacity, refilling at 1 token per second per region. Recomputed for a one-second sync gap: each region can admit at most its 20 tokens plus 1 token of refill, so about 21 per region and about 63 in total, close to one allowance. For a ten-second gap: each region admits its 20 tokens plus 10 tokens of refill, so about 30 per region and about 90 in total, which is 1.5 times the allowance. The free tier should therefore use the shorter interval and a tighter floor, and any gap longer than a few seconds pushes overshoot beyond one allowance per window.\n\nSlow or down store: the limiter never blocks a request on the shared store. Store calls run with a timeout of a few milliseconds behind a circuit breaker. While the breaker is open, each region's local bucket is sized to one third of the plan limit with a refill rate of one third of the plan rate, so the regional cap is defined by that single rule. Under a full outage each region independently admits up to its own third, so total admission is bounded at the plan limit, and a client whose traffic lands in a single region is capped at one third of its quota. Failover to a different region during the outage can briefly raise total admission, which is the residual risk of failing open. Availability and local protection are preserved, while global accuracy and cross-region fairness are lost until the store recovers.\n\nClient visibility: every response carries RateLimit-Limit, RateLimit-Remaining, and RateLimit-Reset headers reflecting the local bucket. When a request is rejected, the API returns 429 Too Many Requests with a Retry-After header in seconds, computed from the time until one token refills. Clients should retry after that delay with jitter and should spread scheduled work rather than firing at the reset moment. Because the limit is per customer, a client routed to a different region sees a consistent view only up to sync accuracy, and headers may briefly differ across regions.\n\nWhat the design gets wrong: global quota can be overspent by roughly 1 to 2 percent at steady high load on paying tiers. Free-tier overspend is near one allowance per window only with a one-second sync gap and grows roughly linearly with sync lag beyond that. During a store outage, failover can briefly admit more than the plan allows, and a single-region client is held to a third of its quota. Per-region shares also reject legitimate concentrated traffic earlier than a perfectly global counter would; demand rebalancing mitigates this but does not remove it.\n\nOpen questions for the team: how much overspend the business accepts for paying tiers, whether free-tier accuracy justifies a dedicated synchronous path, and whether billing requires exact counts, which would argue for metering separately from enforcement.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 688,
+        "costUsd": 0.0007693999999999999,
+        "latencyMs": 8126,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 1860,
+            "outputTokens": 1737,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010677
+          },
+          "latencyMs": 8864,
+          "attempts": 1,
+          "costUsd": 0.0010677,
+          "findings": [
+            {
+              "where": "Slow or down store: \"Store calls run with a timeout of a few milliseconds and a circuit breaker\" versus \"Free-tier limits... a one-second sync gap can let a client use several times its allowance\"",
+              "problem": "The free-tier overshoot is asserted (\"several times its allowance\") without computation. With a 60/min allowance split across three regions, each region's bucket holds about 20 tokens; a one-second sync gap lets a client spend roughly 3x20=60 instantly, i.e. about its allowance, not several times. The claim is inconsistent with the stated model and unsupported.",
+              "severity": "major",
+              "fix": "Show the recomputation for free tier (per-region capacity, number of regions, sync interval) and state the actual worst-case overshoot, or correct the claim."
+            },
+            {
+              "where": "Recommendation: \"a per-customer global budget enforced asynchronously\" and \"each region is allotted a share... rebalanced toward regions with recent demand\"",
+              "problem": "The answer never specifies how rebalancing is computed or how it stays consistent with the global cap during outages, nor how a region's share is set when the store is down; the mechanism that prevents permanent under-allocation of a region is missing, which is a success-criterion-level gap for how three regions see one quota.",
+              "severity": "major",
+              "fix": "Specify the rebalancing algorithm (inputs, frequency, minimum share per region) and what each region uses for its share when the sync path is unavailable."
+            },
+            {
+              "where": "Slow or down store: \"Failing open means that during an outage a customer can exceed its global quota\"",
+              "problem": "Failing open is described as acceptable, but the answer does not quantify the worst case during an outage: each region still enforces only its local share, so a customer concentrated in one region could be limited to a third of quota while another region gets none, and nothing bounds total usage across regions. The claim that abuse protection is preserved overstates this.",
+              "severity": "major",
+              "fix": "State the worst-case over-admission during a full store outage as a function of region count and plan limit, and state what a client concentrated in one region experiences."
+            },
+            {
+              "where": "Client visibility: \"Retry-After header in seconds... clients should retry after that delay with jitter\" and \"seconds until the bucket refills enough for one request\"",
+              "problem": "Retry-After and RateLimit-Reset are described as the time until one token refills, but with a per-region local bucket a client routed to a different region, or retrying after the reset, may still be rejected by another region's exhausted share; the advised retry time is not a guarantee of success and the answer does not state this clearly to the client.",
+              "severity": "minor",
+              "fix": "State that Retry-After is a per-region estimate, and that a retry may still be rejected if routed to a region whose local share is exhausted; specify how clients should handle that case."
+            },
+            {
+              "where": "State and regions: \"at 6,000 per minute and a 500 millisecond sync interval the worst-case overshoot is on the order of 100 requests, about 1.7 percent\"",
+              "problem": "The overshoot bound is not derived. At 100 req/s, a 500 ms gap yields about 50 unsynced requests per region, so across three regions the overshoot is plausibly up to around 100, but the answer does not show this, and the 1.7 percent figure (100/6000) ignores that the overshoot is relative to a 1-minute window that may already be partly consumed. The number is stated, not justified.",
+              "severity": "minor",
+              "fix": "Show the calculation (rate times sync interval times number of regions) and state the assumed traffic distribution."
+            },
+            {
+              "where": "Why token bucket: \"a leaky bucket smooths output and would delay or reject the legitimate burst\"",
+              "problem": "Leaky bucket as a meter can be configured with a burst queue; the rejection of the alternatives is asserted loosely. More importantly the answer says a fixed window lets a client send double its quota across a boundary, which is correct, but omits that token bucket with full-quota capacity also permits a full-quota burst at any moment, the exact behavior that may be undesirable for shared-capacity protection. The trade-off is not acknowledged.",
+              "severity": "minor",
+              "fix": "Acknowledge that full-capacity bursts stress the API and state whether a smaller burst capacity is preferred, or justify full capacity explicitly."
+            },
+            {
+              "where": "What the design gets wrong: \"during failover a customer may briefly obtain more than its plan allows\"",
+              "problem": "Failover behavior is named but not described: the answer does not say how a region's share is recomputed when a region fails or is added, so the stated overspend during failover is not bounded.",
+              "severity": "minor",
+              "fix": "Describe share reassignment on region failure and bound the resulting overspend."
+            },
+            {
+              "where": "Recommendation: \"keep the hot-path check local and in-memory... a few microseconds and comfortably fits the five-millisecond budget\"",
+              "problem": "The latency claim is asserted without a basis, and the answer does not address that the per-customer, per-region in-memory state must be kept in sync with billing or be bounded in memory across many customers; the five-millisecond budget is claimed met without evidence beyond the in-memory assertion.",
+              "severity": "minor",
+              "fix": "Support the latency claim with the expected per-check cost and state the memory bound on per-customer buckets."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2623,
+            "outputTokens": 1464,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1076,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011288
+          },
+          "latencyMs": 6612,
+          "attempts": 1,
+          "truncated": false,
+          "words": 778,
+          "costUsd": 0.0011288,
+          "text": "Recommendation: implement a token bucket per customer and per region, with a per-customer global budget enforced asynchronously. Keep the hot-path check local and in-memory, and fail open when the shared store is slow or unavailable. Bucket capacity equals the per-minute allowance (600 for a typical paying plan, 60 for free), and refill rate is allowance divided by sixty seconds, so a client may spend its full minute's quota instantly and then wait for refill. This fits the bursty scheduled job that sends its whole minute in two seconds and goes quiet.\n\nWhy token bucket: a fixed-window counter resets at minute boundaries and lets a client send double its quota across a boundary, while a sliding-window log is accurate but stores every timestamp and costs too much at 6,000 requests per minute. A leaky bucket smooths output and would delay or reject the legitimate burst the customer paid for. Token bucket permits bursts up to capacity while enforcing the long-run average, which is exactly the contract a per-minute quota expresses.\n\nState and regions: each region keeps a local bucket for every customer in memory, so the check costs a few microseconds and fits the five-millisecond budget with no network round trip. The global budget is split into regional shares. Each region's initial share is one third of the plan limit. Every 500 milliseconds each region reports its consumed count for the current window to a replicated store, which computes demand as a region's consumption over the last sync interval. Shares are then recomputed proportionally to demand, with a floor of 10 percent of the global limit per region so no region is starved and an idle region can still absorb a sudden shift. Shares are reset to equal thirds whenever a sync round fails, so a region never relies on a stale allocation that another region may also be spending.\n\nOvershoot arithmetic for paying tiers: at 6,000 per minute with a 500 millisecond sync interval, unsynced traffic is at most about 100 requests, roughly 1.7 percent of the quota. Free tier is different. With 60 per minute split across three regions, each regional bucket holds about 20 tokens. A client can spend up to 20 in each region before any sync occurs, so a one-second gap allows at most about 60 requests, equal to its whole allowance and not several times it. Over a longer sync gap of ten seconds the bound grows to 3 times 20 plus the refill accrued, so the free tier should use the shorter interval and a tighter floor to keep overshoot near one allowance per window.\n\nSlow or down store: the limiter never blocks a request on the shared store. Store calls run with a timeout of a few milliseconds behind a circuit breaker. While the breaker is open, each region enforces its equal-third local share and emits an alarm. Under a full outage, each region independently admits up to its share, so total admission across three regions is bounded by three times the plan limit in the worst case, and a client whose traffic lands in a single region is capped at one third of its quota instead of the full allowance. This is the cost of failing open: availability and local protection are preserved, but global accuracy and fairness across regions are lost until the store recovers.\n\nClient visibility: every response carries RateLimit-Limit, RateLimit-Remaining, and RateLimit-Reset headers reflecting the local bucket. When a request is rejected, the API returns 429 Too Many Requests with a Retry-After header in seconds, computed from the time until one token refills. Clients should retry after that delay with jitter and should spread scheduled work rather than firing at the reset moment. Because the limit is per customer, a client routed to a different region sees a consistent view only up to sync accuracy, and headers may briefly differ across regions.\n\nWhat the design gets wrong: global quota can be overspent by roughly 1 to 2 percent at steady high load on paying tiers. Free-tier overspend is bounded near one allowance per window under the shorter sync interval but grows with sync lag. During a store outage, total admission can reach three times the plan limit and a single-region client is held to a third of its quota. Failover can briefly admit more than the plan allows. Per-region shares also reject legitimate concentrated traffic earlier than a perfectly global counter would; demand rebalancing mitigates this but does not remove it.\n\nOpen questions for the team: how much overspend the business accepts for paying tiers, whether free-tier accuracy justifies a dedicated synchronous path, and whether billing requires exact counts, which would argue for metering separately from enforcement."
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 1996,
+            "outputTokens": 1429,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009273
+          },
+          "latencyMs": 7806,
+          "attempts": 1,
+          "costUsd": 0.0009273,
+          "findings": [
+            {
+              "where": "Slow or down store paragraph: \"each region enforces its equal-third local share\" and \"total admission across three regions is bounded by three times the plan limit\"",
+              "problem": "Under outage each region's bucket is sized to the full plan limit (capacity equals the per-minute allowance), not one third, so the local check is inconsistent with the stated equal-third share. A region enforcing a full-allowance bucket can admit the whole plan limit, making the total up to 3x, while the single-region client is said to be held to one third; the two statements conflict about what the local bucket enforces.",
+              "severity": "blocking",
+              "fix": "Specify the local bucket capacity and refill during outage (one third of the plan limit per region) and make the single-region cap and the 3x worst-case bound follow from that single definition."
+            },
+            {
+              "where": "Free-tier overshoot paragraph: \"Over a longer sync gap of ten seconds the bound grows to 3 times 20 plus the refill accrued\"",
+              "problem": "The bound is stated without arithmetic and the claim that the shorter interval keeps overshoot near one allowance is only asserted. With 20 tokens per region and three regions, a 10-second gap already allows up to 60 initial tokens plus refill (60/60*10 = 10 more), i.e. about 70, and the answer never shows how a one-second interval yields 'about 60' given that per-region buckets are full at 20 each regardless of interval.",
+              "severity": "major",
+              "fix": "Show the recomputation for both interval lengths: initial bucket tokens per region, refill accrued over the gap (allowance/60 per second per region), and the resulting total admitted, so the one-allowance-per-window claim is verifiable."
+            },
+            {
+              "where": "Regional shares paragraph: \"Shares are reset to equal thirds whenever a sync round fails\" versus \"Each region's initial share is one third\" and the 'Slow or down store' section",
+              "problem": "Resetting to equal thirds on sync failure is a fixed allocation that the answer elsewhere treats as a degraded mode, yet it is also described as the normal initial state, so the design never states how a region's share is stored and recovered after a partial sync failure (one region reachable, others not), leaving split-brain allocations possible.",
+              "severity": "major",
+              "fix": "State the rule for partial failure: which share each region uses when some peers' reports are missing, and how shares converge once reporting resumes."
+            },
+            {
+              "where": "State and regions paragraph: \"Every 500 milliseconds each region reports ... to a replicated store\" and the 'What the design gets wrong' line \"global quota can be overspent by roughly 1 to 2 percent\"",
+              "problem": "The 1.7 percent figure (about 100 requests of 6,000) assumes all traffic in the sync gap is unsynced at full rate, but the answer then quotes 1 to 2 percent as a steady-state bound without deriving it, and it ignores that the per-region share caps each region's spend, which is the real constraint in the gap.",
+              "severity": "minor",
+              "fix": "Derive the steady-state overspend from the sync interval, request rate and regional share, and state the bound it produces rather than an unexplained range."
+            },
+            {
+              "where": "Why token bucket paragraph: \"a sliding-window log is accurate but stores every timestamp and costs too much at 6,000 requests per minute\"",
+              "problem": "Claims about cost are asserted without basis; a sliding-window log at 6,000 timestamps per customer is modest in memory and the real reason to reject it is CPU and shared-state cost across regions, so the stated reason is weak and partly wrong.",
+              "severity": "minor",
+              "fix": "Give the actual reason for rejecting the sliding-window log (per-request shared-state cost across regions and memory per customer at scale) with the figure that makes it prohibitive."
+            },
+            {
+              "where": "Client visibility paragraph: \"Retry-After header in seconds, computed from the time until one token refills\"",
+              "problem": "Retry after one token refills means a client can retry after a single token, but for a client that wants its full quota back the guidance is incomplete; and at free-tier rate one token refills every second, so Retry-After values and their relation to the burst pattern are not explained.",
+              "severity": "minor",
+              "fix": "Specify that Retry-After reflects time until the next admissible request and state the refill rate per tier so clients can predict retry timing."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2864,
+            "outputTokens": 1623,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00110866
+          },
+          "latencyMs": 6277,
+          "attempts": 1,
+          "truncated": false,
+          "words": 852,
+          "costUsd": 0.00110866,
+          "text": "Recommendation: implement a token bucket per customer and per region, with a per-customer global budget split into regional shares and reconciled asynchronously. The hot-path check is local and in-memory, and the limiter fails open when the shared store is slow or unavailable. Bucket capacity equals the per-minute allowance (600 for a typical paying plan, 60 for free) and refill rate is allowance divided by sixty seconds, so a client may spend its full minute's quota instantly and then wait for refill. This fits the bursty scheduled job that sends its whole minute in two seconds and goes quiet.\n\nWhy token bucket: a fixed-window counter resets at minute boundaries and lets a client send double its quota across a boundary, while a sliding-window log is accurate but stores every timestamp and costs too much at 6,000 requests per minute. A leaky bucket smooths output and would delay or reject the legitimate burst the customer paid for. Token bucket permits bursts up to capacity while enforcing the long-run average, which is exactly the contract a per-minute quota expresses.\n\nState and regions: each region keeps a local bucket per customer in memory, so the check costs microseconds and fits the five-millisecond budget with no network round trip. The global budget is split into regional shares, initially one third of the plan limit each. Every 500 milliseconds each region reports its consumed count for the current window to a replicated store, which computes demand as each region's consumption over the last sync interval. Shares are recomputed proportionally to demand, with a floor of 10 percent of the global limit per region so no region is starved. Partial failure rule: a region that cannot reach the store keeps its last acknowledged share; if peer reports are missing, the reporting region treats each missing peer's last known consumption as its current consumption and keeps shares unchanged for that round, so no region grows its share on silence. Once all reports resume, shares are recomputed from fresh demand within one sync interval, so allocations converge rather than diverge.\n\nOvershoot arithmetic for paying tiers: at 6,000 per minute with a 500 millisecond sync interval, unsynced traffic is at most about 100 requests, roughly 1.7 percent of the quota.\n\nFree tier: 60 per minute across three regions gives each regional bucket 20 tokens at capacity, refilling at 1 token per second per region. Recomputed for a one-second sync gap: each region can admit at most its 20 tokens plus 1 token of refill, so about 21 per region and about 63 in total, close to one allowance. For a ten-second gap: each region admits its 20 tokens plus 10 tokens of refill, so about 30 per region and about 90 in total, which is 1.5 times the allowance. The free tier should therefore use the shorter interval and a tighter floor, and any gap longer than a few seconds pushes overshoot beyond one allowance per window.\n\nSlow or down store: the limiter never blocks a request on the shared store. Store calls run with a timeout of a few milliseconds behind a circuit breaker. While the breaker is open, each region's local bucket is sized to one third of the plan limit with a refill rate of one third of the plan rate, so the regional cap is defined by that single rule. Under a full outage each region independently admits up to its own third, so total admission is bounded at the plan limit, and a client whose traffic lands in a single region is capped at one third of its quota. Failover to a different region during the outage can briefly raise total admission, which is the residual risk of failing open. Availability and local protection are preserved, while global accuracy and cross-region fairness are lost until the store recovers.\n\nClient visibility: every response carries RateLimit-Limit, RateLimit-Remaining, and RateLimit-Reset headers reflecting the local bucket. When a request is rejected, the API returns 429 Too Many Requests with a Retry-After header in seconds, computed from the time until one token refills. Clients should retry after that delay with jitter and should spread scheduled work rather than firing at the reset moment. Because the limit is per customer, a client routed to a different region sees a consistent view only up to sync accuracy, and headers may briefly differ across regions.\n\nWhat the design gets wrong: global quota can be overspent by roughly 1 to 2 percent at steady high load on paying tiers. Free-tier overspend is near one allowance per window only with a one-second sync gap and grows roughly linearly with sync lag beyond that. During a store outage, failover can briefly admit more than the plan allows, and a single-region client is held to a third of its quota. Per-region shares also reject legitimate concentrated traffic earlier than a perfectly global counter would; demand rebalancing mitigates this but does not remove it.\n\nOpen questions for the team: how much overspend the business accepts for paying tiers, whether free-tier accuracy justifies a dedicated synchronous path, and whether billing requires exact counts, which would argue for metering separately from enforcement."
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.0050018599999999995,
+    "elapsedMs": 37685,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 852,
+  "wordBudget": 900
+}

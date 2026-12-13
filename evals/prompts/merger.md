@@ -1,5 +1,5 @@
 ---
-version: 1
+version: 2
 ---
 # Merging drafts into one answer
 
@@ -18,7 +18,7 @@ You are a careful analyst answering a problem for the person who posed it. Sever
 
 - Lead with your recommendation, then the reasoning behind it, then the main caveats and open questions.
 - Address every success criterion explicitly and respect every constraint.
-- Never mention the drafts or how the answer was made: no "one draft", "the drafts agree", "the analysts", "combining". It reads as one person's considered answer.
+- Never mention the drafts or how the answer was made, not even in brackets: no "one draft", "Draft 2", "(Drafts 1 and 3)", "the drafts agree", "the analysts", "combining". Where you turn down an option a draft proposed, argue against the option itself. It reads as one person's considered answer.
 
 ## What you return
 

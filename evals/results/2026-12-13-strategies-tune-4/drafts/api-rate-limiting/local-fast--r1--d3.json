@@ -1,0 +1,32 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "local-fast",
+  "run": 1,
+  "index": 3,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:48:43.443Z",
+  "spentUsd": 0,
+  "text": "The recommended algorithm is a Sliding Window Log with a hybrid local-remote state model, specifically optimized for low-latency checks via an approximate counter or token bucket variant stored locally, synchronized asynchronously to a central store. For bursty clients, a strict Fixed Window limit fails because it creates hard boundaries that allow double the quota at the reset edge and starves valid bursts crossing windows. A pure Sliding Window Log, while accurate, typically requires storing individual timestamps for every request, which becomes memory-intensive and slow under high throughput, potentially violating the 5ms latency constraint due to I/O waits. Therefore, the optimal fit is a Local Token Bucket or Leaky Bucket implementation per node. This algorithm inherently supports burstiness: tokens are refilled at a constant rate (e.g., 10 tokens/second for a 600/min limit), but clients can consume multiple tokens in a single millisecond if they exist. This matches the behavior of scheduled jobs sending bursts, as long as the bucket has accumulated enough tokens. Unlike a simple counter that rejects after N requests, a token bucket smooths the peak throughput while allowing immediate gratification of bursty demand, provided the global sum of tokens across regions does not exceed the total plan allowance.",
+  "words": 200,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 573,
+      "outputTokens": 262,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 3842,
+    "attempts": 2,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "void",
+  "why": "200 words of about 900 asked for, after a second attempt"
+}

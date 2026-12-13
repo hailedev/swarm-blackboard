@@ -1,0 +1,207 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:47:00.043Z",
+  "spentUsd": 0.00571528,
+  "outcome": "answered",
+  "text": "Recommendation: migrate with a strangler pattern and a shadow-then-flip sequence rather than a cutover. The monolith's login stays the source of truth until late in the quarter. New logins go through the identity provider (IdP) behind a per-user feature flag. Password hashes move lazily at login through the provider's import hook. The irreversible step is narrowly defined: deleting the monolith's authority over sessions and credentials, scheduled only after rehearsed rollbacks have passed. Every step before that is reversible within an hour, and each component has its own rollback time.\n\nWeeks 1-2 (preparation, nothing user-visible): inventory every code path that authenticates or reads a session, including login, password change, reset, API tokens, background jobs and admin tools, plus non-browser clients such as mobile apps and API keys. Stand up the IdP tenant, configure the OIDC client, and build the bcrypt import hook in staging. Gate one: obtain signed data-processing terms covering password material before any credential, including a single staging hash, is sent to the provider. Gate two: confirm with the vendor whether the hook accepts bcrypt hashes as-is and whether it stores them or re-hashes on first verify. If the provider re-hashes or keeps no portable copy, the lazy design changes: the monolith remains the credential verifier and the IdP handles only identity and tokens. No go past week 2 without both gates. Rollback: delete the tenant configuration.\n\nWeeks 3-4 (identity mirror, monolith-authoritative): add an asynchronous, idempotent sync that creates or updates the IdP user record (username, email, stable subject identifier) whenever the monolith changes a user. Backfill all 40,000 users in batches without touching passwords. The IdP now mirrors identities but authenticates nobody in production. Rollback: stop the sync job; the mirror is disposable.\n\nWeeks 5-6 (lazy credential migration, opt-in cohort): enable the OIDC login path behind a flag for an internal and beta cohort of about 1%. On login the monolith checks bcrypt locally as today. On success it also submits the verified credential to the IdP via the import hook. A user whose IdP login fails falls back to the monolith path. Credentials then exist in both systems and either can verify them. Rollback: turn the flag off; the monolith path is unchanged, so this reverts within minutes.\n\nWeeks 7-8 (ramp and session bridging): ramp the flag through 5%, 25%, 50% and 100% of logins, with a health check at each step covering login success rate, latency and error budget. While both systems are live, the monolith keeps its server-side session table as authority for its own requests. On IdP login it mints its own session from the verified OIDC ID token. Access tokens are short-lived and validated by the monolith. Revocation: the IdP publishes back-channel logout and disable events, which the monolith consumes to delete matching sessions. Where that channel is down, the monolith introspects the token on each request, with a maximum staleness window equal to the 5-minute access-token lifetime. Introspection outage behaviour is defined explicitly: the monolith fails closed for IdP-originated sessions after a 2-minute grace period, and sessions it issued itself are unaffected, so a provider outage locks out only IdP-dependent logins rather than admitting revoked sessions. A logout in either system clears both. Rollback: flag off; sessions already issued by the monolith remain valid.\n\nWeeks 9-10 (move the remainder): route password change and reset through the IdP, which writes the new credential there first and mirrors it back to the bcrypt column so the fallback stays current. Dormant users, meaning those who have not logged in during the quarter, cannot be migrated by login alone, and bulk import needs plaintext we do not have. Their credentials remain verifiable against the bcrypt column through a read-only verification service that stays behind the monolith and owns that column until the dormant-user sunset agreed with product. At the sunset, any account still unmigrated moves through a reset-on-next-visit flow that the user may decline, so no reset is forced. Rollback: re-enable the monolith write path.\n\nWeek 11 (rehearsal and go criteria): run a full game-day in staging and a production shadow. Time a rollback of session authority to the monolith and confirm it completes within one hour. Time a rollback of credential authority separately, because the two components have different data at risk. Rehearse the introspection-outage path as well, confirming the fail-closed window holds. Go criteria: under 0.5% of active users on the fallback path, no open Sev-1 for 7 days, and all three rehearsals passed. Non-browser clients need their own approved cutover plan by this point: each either exchanges its credential for an IdP token, keeps a long-lived monolith API key, or is re-authenticated with a stated reason.\n\nWeek 12 (point of no return): the irreversible act is retiring the monolith as session authority, done in a low-traffic window with the rollback runbook staged and a named on-call owner for the following hour. Flipping session authority to the IdP-issued token model is reversible within the hour, but only at a stated cost: users who hold only IdP-issued sessions are forced to log in again on rollback. The point of no return is therefore the deletion of the monolith session table and the revocation of its signing material, which are taken only after the one-hour rollback window has closed without a rollback. Order: stop writing new bcrypt-only credentials, flip session authority to the IdP token model, hold for the rollback window, then mark the bcrypt column read-only only once the dormant-user sunset has passed. Credential data stays recoverable from backup throughout the retention window.\n\nAfter the point of no return: after a 30-day retention window, delete the bcrypt column and the monolith session table, remove the feature flag and fallback code, delete the dual-write sync and the read-only verification service, and revoke the migration service credentials. Keep an audit log of every credential migration for compliance. Open items to close before week 2: the import hook's bcrypt handling, the signed data-processing terms, the dormant-user sunset date with product, and the non-browser client inventory. If the vendor will not store a portable bcrypt copy, the point of no return moves to the point at which the monolith is no longer needed as verifier, and this plan must be revised before week 5.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 855,
+        "costUsd": 0.000942,
+        "latencyMs": 10216,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2174,
+            "outputTokens": 2000,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0012306
+          },
+          "latencyMs": 0,
+          "attempts": 1,
+          "costUsd": 0.0012306,
+          "findings": [
+            {
+              "where": "Week 9-10: \"for those that do not, it keeps the bcrypt fallback for another 30 days rather than forcing a reset\" and \"Users who never return are migrated only when they next log in\"",
+              "problem": "The plan never defines how dormant users (who never log in during the quarter) are actually migrated: the lazy import hook only runs on login, so a dormant user's credential never reaches the IdP and the bcrypt column cannot be dropped at week 12 without either a reset or a permanent dual-system fallback. The success criterion for non-logging-in users is therefore not met concretely.",
+              "severity": "blocking",
+              "fix": "Specify a concrete path for dormant users: e.g. a bulk verify-and-import is impossible without plaintext, so state the chosen mechanism (keep bcrypt verification in a read-only fallback service with a sunset date, or a reset-on-next-visit flow that is explicitly not a forced reset), and say what happens to accounts still unmigrated at point of no return, with counts and a deadline agreed with product."
+            },
+            {
+              "where": "Week 12: \"Only the session authority flip is truly one-way in practice... the password column can be restored from backup\" and \"Reach it safely by a final flag flip\"",
+              "problem": "Calling the session flip the only irreversible step while also saying it is reversible within an hour is inconsistent; and the plan says the point of no return is retiring credential authority, then describes the session flip as the thing that is one-way. Also the 'within one hour' rollback criterion is tested at week 11 only against the session store, not against credentials, so the stated rollback guarantee is not shown for the step labelled irreversible.",
+              "severity": "major",
+              "fix": "Pick one point of no return, define precisely what state is destroyed by it, and state the rollback for each component of that step separately, with the rehearsed time for each. Remove the contradiction between 'irreversible' and 'rollback within an hour'."
+            },
+            {
+              "where": "Week 5-6: \"on login, the monolith still checks bcrypt locally; on success it also pushes the plaintext-verified credential to the IdP via the import hook\"",
+              "problem": "The plan assumes the IdP import hook can accept a credential at login time, but the caveats admit it is unconfirmed whether the provider accepts bcrypt or re-hashes on first verify. The entire lazy-migration design and the 'port away' property depend on this, yet it is treated as settled in the week-by-week plan.",
+              "severity": "major",
+              "fix": "Make confirmation of the hook's bcrypt acceptance and storage behaviour a gating step in weeks 1-2 with an explicit go/no-go; if the provider re-hashes or does not store a portable copy, state the alternative (e.g. retain the monolith as verifier) and how the plan changes."
+            },
+            {
+              "where": "Week 7-8: \"Access tokens are short-lived and the monolith validates them, so revoking a monolith session invalidates access immediately\"",
+              "problem": "Access tokens are issued by the IdP but validated by the monolith, yet the plan never says how the monolith sees IdP-side revocation (password change, account disable in the IdP) or how it reconciles two session lifetimes. Revocation is asserted, not designed; an IdP-disabled user keeps a valid monolith session until it expires.",
+              "severity": "major",
+              "fix": "Describe the revocation path: IdP logout/disable propagated to the monolith session table (back-channel logout or introspection), the maximum staleness window, and how the single logout actually reaches the IdP session."
+            },
+            {
+              "where": "Caveats and open questions: \"verify whether any non-web clients (mobile, API keys) need their own migration path\"",
+              "problem": "Non-browser clients are left as an open question, yet the success criteria require how existing users move over and how sessions behave for all access; the plan's session bridging and flag rollout only describe browser sessions, so the criteria are unanswered for these clients.",
+              "severity": "major",
+              "fix": "Inventory non-web clients in weeks 1-2 and specify a migration or coexistence path for each (token exchange, long-lived API keys kept on the monolith, or forced re-auth with a stated justification), and include their cutover in the point-of-no-return criteria."
+            },
+            {
+              "where": "Week 3-4: \"add an asynchronous, idempotent sync that creates or updates the IdP user record\"",
+              "problem": "The sync is one-way from monolith to IdP while the design later makes the IdP authoritative for password change and reset (week 9-10). No plan is given for conflict resolution when a user is changed in both systems during the overlap, so the 'dual-write' is actually an unresolved split-brain risk.",
+              "severity": "minor",
+              "fix": "State which system owns each attribute at each phase and the conflict rule (e.g. last-writer-wins with a named authority per field) and how divergence is detected."
+            },
+            {
+              "where": "Week 11: \"under 0.5% of active users stuck on fallback\"",
+              "problem": "With roughly 40,000 active users, 0.5% is 200 users; the plan's own dormant-user policy (week 9-10) means any user not logged in by then is on fallback, so this threshold is unlikely to be reachable without a concrete dormant-user mechanism, and the criterion is not tied to any measured population.",
+              "severity": "minor",
+              "fix": "Define the stuck-user population precisely (active in last N days, not yet verified in IdP), give its current count from the data, and set the threshold against that figure with the date by which it must be met."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": true,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3647,
+            "outputTokens": 1904,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0013274600000000001
+          },
+          "latencyMs": 8459,
+          "attempts": 2,
+          "truncated": false,
+          "words": 965,
+          "costUsd": 0.00182642,
+          "text": "Recommendation: migrate with a strangler pattern and a shadow-then-flip sequence rather than a cutover. The monolith's login stays the source of truth until late in the quarter. New logins go through the identity provider (IdP) behind a per-user feature flag. Password hashes move lazily at login through the provider's import hook. The only irreversible step is retiring the monolith as the authority for sessions and credentials, scheduled for the final two weeks after a rehearsed rollback has passed. Its component parts are split out so each has its own rollback time.\n\nWeeks 1-2 (preparation, nothing user-visible): inventory every code path that authenticates or reads a session, including login, password change, reset, API tokens, background jobs and admin tools, and inventory non-browser clients such as mobile apps and API keys. Stand up the IdP tenant, configure the OIDC client, and build the bcrypt import hook in staging. This phase has a gating decision: confirm with the vendor whether the hook accepts bcrypt hashes as-is, and whether it stores them or re-hashes on first verify. If the provider re-hashes or keeps no portable copy, the lazy-migration design changes: the monolith remains the verifier for credentials and the IdP handles only identity and tokens. Do not proceed past week 2 without a go/no-go on this point. Rollback is deleting the tenant configuration.\n\nWeeks 3-4 (identity mirror, still monolith-authoritative): add an asynchronous, idempotent sync that creates or updates the IdP user record (username, email, stable subject identifier) whenever the monolith changes a user. Backfill all 40,000 users in batches without touching passwords. After this the IdP mirrors identities but authenticates nobody in production. Rollback: stop the sync job; the mirror is disposable.\n\nWeeks 5-6 (lazy credential migration, opt-in cohort): enable the OIDC login path behind a flag for an internal and beta cohort of about 1%. On login the monolith checks bcrypt locally as today. On success it also submits the verified credential to the IdP via the import hook, so the IdP can verify it next time. A user whose IdP login fails falls back to the monolith path. After this, a growing subset of users holds credentials in both systems and either can verify them. Rollback: turn the flag off; the monolith path is unchanged, so this reverts within minutes.\n\nWeeks 7-8 (ramp and session bridging): ramp the flag through 5%, 25%, 50% and 100% of logins, with a health check at each step covering login success rate, latency and error budget. While both systems are live, the monolith keeps its server-side session table as the authority for its own requests. On IdP login it mints its own session from the verified OIDC ID token. Access tokens are short-lived and validated by the monolith. Revocation is designed explicitly: the IdP publishes back-channel logout and disable events, which the monolith consumes to delete matching sessions. Where that channel is down, the monolith introspects the token on each request, with a maximum staleness window of the access-token lifetime, set to 5 minutes. A logout in either system clears both. Rollback: flag off; sessions already issued by the monolith remain valid.\n\nWeeks 9-10 (move the remainder): route password change and reset through the IdP, which writes the new credential there first and mirrors it back to the bcrypt column so the fallback stays current. Dormant users, meaning those who have not logged in during the quarter, cannot be migrated by login alone, and bulk import needs plaintext we do not have. The chosen mechanism is therefore a read-only bcrypt verification service kept behind the monolith, with a sunset date agreed with product. Any account still unmigrated at the sunset is moved by a reset-on-next-visit flow that the user may decline, so no reset is forced. Rollback: re-enable the monolith write path.\n\nWeek 11 (rehearsal and preparation for the point of no return): run a full game-day in staging and a production shadow. Time a rollback of the session authority to the monolith and confirm it completes within one hour. Time a rollback of the credential authority separately, because the two components have different data at risk. Set the go criteria: under 0.5% of active users on the fallback path, no open Sev-1 for 7 days, and both rollback rehearsals passed. Non-browser clients must have their own cutover plan approved by this point. Each one either exchanges its credential for an IdP token, keeps a long-lived monolith API key, or is re-authenticated with a stated reason.\n\nWeek 12 (point of no return): the irreversible act is retiring the monolith as session authority and credential authority, done in a low-traffic window with the rollback runbook staged and a named on-call owner for the following hour. The order is: stop writing new bcrypt-only credentials, flip session authority to the IdP-issued token model, then mark the bcrypt column read-only. Session authority is the step that cannot be undone without logging out users who have only IdP sessions, so it is the true point of no return. Credential data is recoverable from backup throughout the retention window.\n\nAfter the point of no return: after a 30-day retention window, delete the bcrypt column and the monolith session table, remove the feature flag and fallback code, delete the dual-write sync and the read-only verification service, and revoke the migration service credentials. Keep an audit log of every credential migration for compliance.\n\nOpen items to close before week 2: confirm the import hook's handling of bcrypt, and the data-processing terms for sending password material to a third party. Decide the dormant-user sunset date with product. Confirm the non-browser client inventory. If the vendor will not store a portable bcrypt copy, the point of no return moves to the point at which the monolith is no longer needed as verifier, and this plan must be revised before week 5."
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2397,
+            "outputTokens": 2000,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0012529000000000002
+          },
+          "latencyMs": 0,
+          "attempts": 1,
+          "costUsd": 0.0012529000000000002,
+          "findings": [
+            {
+              "where": "Weeks 1-2 and Open items: \"confirm ... data-processing terms for sending password material to a third party\"",
+              "problem": "Password hashes are sent to a third party via the import hook, and the plan treats legal terms as an open item rather than a gate. Sending credential material before data-processing terms are signed is a blocking compliance risk for the whole lazy-migration design.",
+              "severity": "blocking",
+              "fix": "Make signed data-processing terms covering credential material an explicit gate before any credential is sent to the provider, including in staging with real hashes."
+            },
+            {
+              "where": "Week 12: \"Session authority is the step that cannot be undone without logging out users who have only IdP sessions, so it is the true point of no return.\" and Week 11 rollback of session authority \"within one hour\"",
+              "problem": "The plan calls session-authority flip the point of no return but also promises a rehearsed one-hour rollback of that same step. Rolling back means users with IdP-only sessions are logged out, which is a reversible-in-hour action only in a narrow sense and conflicts with the constraint that the irreversible step must be clearly separated from reversible ones. The stated point of no return and the stated rollback guarantee contradict each other.",
+              "severity": "major",
+              "fix": "Define precisely what becomes irreversible (e.g. deletion of the monolith session table or bcrypt column write-lock) and state the rollback cost of the session flip explicitly as forced re-login for affected users, separate from the one-hour rollback guarantee."
+            },
+            {
+              "where": "Week 12 ordering: \"stop writing new bcrypt-only credentials, flip session authority to the IdP-issued token model, then mark the bcrypt column read-only\"",
+              "problem": "The plan says the bcrypt column stays recoverable from backup throughout retention, yet it is marked read-only before the retention window ends and before dormant users are migrated (Weeks 9-10 keep a read-only verifier behind the monolith with a sunset date). Dormant users who never logged in still depend on the bcrypt column, so the step ordering leaves the only verifier for them without a stated safe state.",
+              "severity": "major",
+              "fix": "State that dormant users' credentials remain verifiable against the bcrypt column (or a verification service) until their sunset, and sequence the read-only flip after the dormant-user sunset or make the read-only verifier explicitly the owner of that column."
+            },
+            {
+              "where": "Week 8: \"Access tokens are short-lived and validated by the monolith... maximum staleness window of the access-token lifetime, set to 5 minutes\"",
+              "problem": "Introspection on each request is the fallback when back-channel logout is down, but the plan does not address the case where the introspection endpoint itself is unavailable; the monolith then has no defined behaviour (fail-open would allow revoked sessions, fail-closed would lock out valid users), which is a gap in the revocation guarantee.",
+              "severity": "major",
+              "fix": "Define the failure mode explicitly for introspection outages (fail-closed or bounded fail-open with a stated maximum window) and include it in the Week 11 rehearsal."
+            },
+            {
+              "where": "Week 5-6: \"On login the monolith checks bcrypt locally as today... a user whose IdP login fails falls back to the monolith path\" and Week 2 gating on import hook",
+              "problem": "The lazy migration design depends on the IdP storing or accepting bcrypt hashes portably, which the plan itself flags as unknown until week 2. Yet weeks 3-4 proceed on the assumption of a mirror and backfill that do not depend on the answer, and the go/no-go is stated as a hard gate without saying what the fallback timeline looks like if the answer is no, beyond a vague revision before week 5.",
+              "severity": "minor",
+              "fix": "Specify the concrete alternative plan (monolith remains credential verifier, IdP handles only identity/tokens) with its own week-by-week schedule and its own point of no return, so the gate has a defined outcome rather than an open revision."
+            },
+            {
+              "where": "Week 9-10: \"Dormant users... a read-only bcrypt verification service... with a sunset date agreed with product\"",
+              "problem": "The sunset date is not chosen, and the plan's own open items list defers it to before week 2, yet the Week 11 go criteria and the Week 12 retirement depend on whether dormant accounts are migrated. Without a number the reset-on-next-visit flow cannot be sized or its effect on the 40,000 users estimated.",
+              "severity": "minor",
+              "fix": "Propose a concrete sunset date and an estimated count of dormant accounts, and state the expected reset-on-visit volume so the decision can be checked against support capacity."
+            },
+            {
+              "where": "Week 11: \"Set the go criteria: under 0.5% of active users on the fallback path\" and Week 5-6 ramp to 1% cohort",
+              "problem": "0.5% of 40,000 is 200 users, but the plan does not say how fallback-path users are counted or whether the threshold is measured against active or total users, and the 1% cohort in weeks 5-6 already exceeds the go threshold if sustained, so the criterion's meaning during the ramp is unclear.",
+              "severity": "minor",
+              "fix": "Define the fallback-path metric (logins per day or distinct users) and state whether the 0.5% threshold applies at the 100% ramp only, with the number of users it corresponds to."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": true,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3501,
+            "outputTokens": 2089,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0014053599999999998
+          },
+          "latencyMs": 7950,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1035,
+          "costUsd": 0.0014053599999999998,
+          "text": "Recommendation: migrate with a strangler pattern and a shadow-then-flip sequence rather than a cutover. The monolith's login stays the source of truth until late in the quarter. New logins go through the identity provider (IdP) behind a per-user feature flag. Password hashes move lazily at login through the provider's import hook. The irreversible step is narrowly defined: deleting the monolith's authority over sessions and credentials, scheduled only after rehearsed rollbacks have passed. Every step before that is reversible within an hour, and each component has its own rollback time.\n\nWeeks 1-2 (preparation, nothing user-visible): inventory every code path that authenticates or reads a session, including login, password change, reset, API tokens, background jobs and admin tools, plus non-browser clients such as mobile apps and API keys. Stand up the IdP tenant, configure the OIDC client, and build the bcrypt import hook in staging. Gate one: obtain signed data-processing terms covering password material before any credential, including a single staging hash, is sent to the provider. Gate two: confirm with the vendor whether the hook accepts bcrypt hashes as-is and whether it stores them or re-hashes on first verify. If the provider re-hashes or keeps no portable copy, the lazy design changes: the monolith remains the credential verifier and the IdP handles only identity and tokens. No go past week 2 without both gates. Rollback: delete the tenant configuration.\n\nWeeks 3-4 (identity mirror, monolith-authoritative): add an asynchronous, idempotent sync that creates or updates the IdP user record (username, email, stable subject identifier) whenever the monolith changes a user. Backfill all 40,000 users in batches without touching passwords. The IdP now mirrors identities but authenticates nobody in production. Rollback: stop the sync job; the mirror is disposable.\n\nWeeks 5-6 (lazy credential migration, opt-in cohort): enable the OIDC login path behind a flag for an internal and beta cohort of about 1%. On login the monolith checks bcrypt locally as today. On success it also submits the verified credential to the IdP via the import hook. A user whose IdP login fails falls back to the monolith path. Credentials then exist in both systems and either can verify them. Rollback: turn the flag off; the monolith path is unchanged, so this reverts within minutes.\n\nWeeks 7-8 (ramp and session bridging): ramp the flag through 5%, 25%, 50% and 100% of logins, with a health check at each step covering login success rate, latency and error budget. While both systems are live, the monolith keeps its server-side session table as authority for its own requests. On IdP login it mints its own session from the verified OIDC ID token. Access tokens are short-lived and validated by the monolith. Revocation: the IdP publishes back-channel logout and disable events, which the monolith consumes to delete matching sessions. Where that channel is down, the monolith introspects the token on each request, with a maximum staleness window equal to the 5-minute access-token lifetime. Introspection outage behaviour is defined explicitly: the monolith fails closed for IdP-originated sessions after a 2-minute grace period, and sessions it issued itself are unaffected, so a provider outage locks out only IdP-dependent logins rather than admitting revoked sessions. A logout in either system clears both. Rollback: flag off; sessions already issued by the monolith remain valid.\n\nWeeks 9-10 (move the remainder): route password change and reset through the IdP, which writes the new credential there first and mirrors it back to the bcrypt column so the fallback stays current. Dormant users, meaning those who have not logged in during the quarter, cannot be migrated by login alone, and bulk import needs plaintext we do not have. Their credentials remain verifiable against the bcrypt column through a read-only verification service that stays behind the monolith and owns that column until the dormant-user sunset agreed with product. At the sunset, any account still unmigrated moves through a reset-on-next-visit flow that the user may decline, so no reset is forced. Rollback: re-enable the monolith write path.\n\nWeek 11 (rehearsal and go criteria): run a full game-day in staging and a production shadow. Time a rollback of session authority to the monolith and confirm it completes within one hour. Time a rollback of credential authority separately, because the two components have different data at risk. Rehearse the introspection-outage path as well, confirming the fail-closed window holds. Go criteria: under 0.5% of active users on the fallback path, no open Sev-1 for 7 days, and all three rehearsals passed. Non-browser clients need their own approved cutover plan by this point: each either exchanges its credential for an IdP token, keeps a long-lived monolith API key, or is re-authenticated with a stated reason.\n\nWeek 12 (point of no return): the irreversible act is retiring the monolith as session authority, done in a low-traffic window with the rollback runbook staged and a named on-call owner for the following hour. Flipping session authority to the IdP-issued token model is reversible within the hour, but only at a stated cost: users who hold only IdP-issued sessions are forced to log in again on rollback. The point of no return is therefore the deletion of the monolith session table and the revocation of its signing material, which are taken only after the one-hour rollback window has closed without a rollback. Order: stop writing new bcrypt-only credentials, flip session authority to the IdP token model, hold for the rollback window, then mark the bcrypt column read-only only once the dormant-user sunset has passed. Credential data stays recoverable from backup throughout the retention window.\n\nAfter the point of no return: after a 30-day retention window, delete the bcrypt column and the monolith session table, remove the feature flag and fallback code, delete the dual-write sync and the read-only verification service, and revoke the migration service credentials. Keep an audit log of every credential migration for compliance. Open items to close before week 2: the import hook's bcrypt handling, the signed data-processing terms, the dormant-user sunset date with product, and the non-browser client inventory. If the vendor will not store a portable bcrypt copy, the point of no return moves to the point at which the monolith is no longer needed as verifier, and this plan must be revised before week 5."
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.006657280000000001,
+    "elapsedMs": 26625,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1035,
+  "wordBudget": 900
+}

@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku",
+  "run": 1,
+  "index": 2,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:25:55.778Z",
+  "spentUsd": 0.000904,
+  "text": "Recommendation: run a strangler-style migration in which the identity provider (IdP) becomes the authority for login through a staged cutover, with the monolith's password table kept intact as the fallback until the final quarter-end decommission. The guiding idea is that every step is a flag or a routing change that can be flipped back within an hour, and the only irreversible action (deleting the legacy password store and sessions) is deliberately deferred until the last week and gated on evidence. Credentials move lazily at login time via the IdP's migration hook, so no password reset is ever required.\n\nWeek 1-2: prepare and observe. Stand up the IdP tenant, configure an OIDC client for the monolith, and build an adapter layer inside the monolith that can authenticate either locally or via OIDC, controlled by a per-user or percentage feature flag defaulting to local. Add a read-only shadow mode that logs what the IdP would decide. At the end of this phase: nothing user-visible has changed, the flag is off for everyone, and the migration hook is deployed in the IdP but unused. Rollback is a flag flip.\n\nWeek 3-4: implement the credential hook. The IdP calls a monolith endpoint with username and plaintext password on first login; the endpoint verifies against the existing bcrypt hash using the constant-time comparison library, returns the profile claims on success, and the IdP stores its own hash. Mirror the hook in staging with a copy of production data, and test failure modes: wrong password, locked accounts, usernames with unusual characters, and hash-cost variance. The hook must never write to the legacy table, so it is trivially reversible. After this phase, the IdP can authenticate users but no user is routed there yet.\n\nWeek 5-6: dark launch and canary. Enable the OIDC path for internal staff, then for 1 percent, 10 percent and 50 percent of users, watching error rates, login latency, and hook failures. Each percentage step is a flag change reversible in under an hour. Users who log in through the IdP get their credential migrated; users on the local path are untouched. At the end of this phase, a mixed population authenticates through both paths and the IdP holds an increasing share of credentials.\n\nWeek 7-8: full routing and consent-free cutover. Route all logins through OIDC, keeping the local path behind a flag as a break-glass fallback. Users never need to reset passwords because the hook covers any credential the IdP has not yet imported. Monitor for stragglers still hitting the local path.\n\nUsers who do not log in during the migration: this is the central risk, since roughly some fraction of 40,000 accounts will be dormant. Their bcrypt hashes stay in the monolith's table, untouched, so they remain valid under the fallback. Two complementary measures cover them: a scheduled bulk import that pushes hashes to the IdP for accounts with recent activity (the IdP's bulk import API accepts bcrypt hashes directly, so no plaintext is needed), and lazy migration via the hook for the rest. Dormant users simply keep their existing password and are migrated when they next sign in. No account is forced to reset.\n\nSessions while both systems are live: the monolith keeps its server-side sessions for users authenticated locally, and OIDC-authenticated users receive a monolith session created from the validated ID token, so the rest of the application is unchanged. Logout must be propagated in both directions; a session revoked in the IdP must end the local session, which means subscribing to the IdP's logout or back-channel notifications and checking token validity on sensitive requests. Set the session lifetime on the monolith to match or undercut the IdP's refresh policy, and accept that during overlap a user may hold a local session and an IdP session simultaneously, which is safe as long as revocation flows through both.\n\nThe point of no return is the decommission of the legacy password store and the local login path, not any earlier step. Reach it only after: 100 percent of active accounts have authenticated via the IdP at least once; the bulk import has covered recent-activity accounts; shadow-mode logs show no divergent decisions for a full week; and the break-glass path has been exercised. Take a full encrypted backup of the password table and session store first, retain it for a defined period, and only then drop the password column and the local login code. Before that moment every step is reversible within an hour; after it, recovery of a single user requires either the IdP reset flow or the backup.\n\nCleanup after the point of no return: remove the feature flags and adapter code, delete the monolith's session-creation path for local passwords, revoke leftover legacy API keys or service credentials that assumed the old login, update documentation and runbooks, and schedule deletion of the backup on its retention date. Remaining caveats are the unknown count of dormant accounts with weak or legacy hashes, IdP rate limits during the bulk import, and the need for a product decision on how accounts with no IdP match are handled, which should be settled before week 5.",
+  "words": 851,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1015,
+      "outputTokens": 1605,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.000904
+    },
+    "latencyMs": 9363,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

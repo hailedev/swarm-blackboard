@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku",
+  "run": 1,
+  "index": 2,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:44:49.632Z",
+  "spentUsd": 0.0009125,
+  "text": "Recommendation: migrate in a strangler pattern over the quarter, keeping the monolith as the system of record for credentials and sessions until the final cutover phase, and moving users to the identity provider (IdP) through a lazy, login-time credential migration. Do not bulk-export password hashes to the IdP on day one; instead, let the IdP's migration hook verify a user's password against the existing bcrypt hash on first login and then store its own hash. This avoids any forced reset and keeps every early step reversible, because the monolith's own login path remains fully functional until the point of no return.\n\nWeeks 1-2: Put the IdP in front of nothing yet. Configure the OIDC client, tenant, and branding, and build the migration hook: an endpoint the IdP calls with username and password, which the monolith validates with bcrypt and returns the profile claims. Ship the hook behind a flag, unused. True after this step: the monolith is unchanged for users; the IdP is configured but receives no traffic. Rollback is trivial because nothing points at it.\n\nWeeks 3-4: Add an OIDC login option to the monolith alongside the existing form, gated to internal staff and a small beta cohort. The monolith acts as an OIDC relying party, and its existing session layer creates the local session after a successful OIDC callback, so downstream code is untouched. True after this step: two login paths exist; the password form still works for everyone; the IdP path works for the beta group. Rollback: disable the flag, which takes effect within minutes, well inside the one-hour requirement.\n\nWeeks 5-7: Ramp the IdP login option to all users in stages (1%, 10%, 50%, 100%) with the password form still visible. Each login through the IdP that succeeds triggers the IdP's credential import, so the IdP now holds a native hash for that user and the monolith hash is no longer needed for them. Monitor error rates, latency of the hook, and lockout counts. True at the end: most active users are migrated lazily, and the monolith still holds all hashes as the authoritative copy. Rollback is to lower the percentage; users already imported remain valid because the monolith still has their hash.\n\nHow users who never log in are handled: they are not migrated during the quarter, and that is acceptable because their monolith hash remains valid. The password form stays available, so a dormant user who returns can still log in, and the hook path imports them at that moment. Do not run a mass export or a reset campaign. Users who never return simply stay on the monolith credential store until the cleanup phase, when you decide, as a product matter, whether to retire or archive them.\n\nSessions while both systems are live: the monolith keeps its server-side session store, and an IdP login creates a local session tied to the IdP's subject identifier. Logout must propagate both ways: logging out of the IdP should end the monolith session via back-channel logout where supported, and vice versa, with a short token lifetime and periodic revalidation as a fallback. Store the mapping from IdP subject to internal user ID explicitly, because a session created by one path must be recognisable by the other. Test session fixation and concurrent-login behaviour before ramping past 10%.\n\nWeeks 8-10: Make the IdP the authority for identity claims while the monolith still validates passwords for users not yet imported. Route all new account creation through the IdP so no new monolith-only accounts are created; this is a one-way change, so keep it behind a flag and reversible until the next step. True after this: new users exist only in the IdP; existing users are split between migrated and not-yet-migrated.\n\nPoint of no return: the cutover in weeks 11-12 is when the monolith stops accepting password logins, the password form is removed, and remaining unmigrated users are handled through a password-reset-by-email path initiated only at their next login attempt, not forced in bulk. Removing the password form and deleting or freezing the hash column is the irreversible act. Reach it safely by first confirming, with a dry-run report, that every active user has either been imported or has a recent login path, and by keeping a full encrypted backup of the users table and hash column for at least 90 days. Only after a clean soak period of a week at 100% IdP login should the password form be removed.\n\nCleanup after the point of no return: delete the password form and login handlers, drop or archive the bcrypt hash column under the retention policy, remove the migration hook once no unmigrated users remain, and retire the old session-validation code paths. Keep the IdP as the single source of identity and the monolith as an OIDC client only.\n\nCaveats and open questions: confirm with the IdP vendor that the credential import hook supports bcrypt verification and does not require hashes to be re-stored in a particular format; confirm the data-residency and retention implications of holding credentials in a third party; decide what to do with dormant accounts that never return; and agree a rollback owner and an on-call rota for the ramp weeks, since the one-hour reversibility guarantee depends on someone being able to flip the flags immediately.",
+  "words": 878,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1015,
+      "outputTokens": 1622,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0009125
+    },
+    "latencyMs": 9819,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

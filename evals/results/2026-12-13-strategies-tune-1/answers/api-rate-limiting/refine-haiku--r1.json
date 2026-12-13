@@ -1,0 +1,189 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:27:24.874Z",
+  "spentUsd": 0.004135069999999999,
+  "outcome": "answered",
+  "text": "Recommendation: enforce each customer's limit with a token bucket whose refill rate is the allowance divided by sixty per second, keep the bucket state in a regional in-memory cache backed by an asynchronously replicated counter store, and fail open for every tier when that store is unavailable. A token bucket fits bursty clients because an idle customer accumulates tokens up to a bucket capacity and can spend them quickly, which matches the scheduled-job pattern the team described. A fixed window counter also permits a full burst but allows up to double the limit across a window boundary and resets abruptly. A sliding window log is accurate but stores a timestamp per request, which is costly at 6,000 requests per minute. A leaky bucket smooths output and would reject the legitimate burst the business wants to serve, so it is the wrong shape here.\n\n, Placement: the request path cannot wait on a cross-region round trip, which is typically far more than five milliseconds. Each region therefore keeps its own bucket per customer in local memory, consulted in microseconds. Each region holds a share of the customer's total allowance, one third of the per-minute limit by default, and reports consumption to the shared counter store every few hundred milliseconds, borrowing unused allowance from peers when its own share is exhausted. The static share has a real cost for bursts: a free-plan burst of 60 landing in one region would be truncated to 20 until borrowing catches up. Borrowing is the mechanism that recovers that capacity, and it is bounded by the sync interval rather than by any per-region capacity.\n\n, Capacity and worst case: per-region bucket capacity is set to the region's share, not to the full allowance, so that no region can admit a full minute on its own. Under a 600-per-minute plan each region's capacity is 200 tokens, refilling at 10 per second. Under a 6,000-per-minute plan each region's capacity is 2,000 tokens, refilling at 100 per second. With a sync interval of 300 milliseconds, a region that has borrowed heavily can overspend by roughly its refill over the gap, about 30 requests at the 6,000 plan and 3 at the 600 plan, plus any tokens it borrowed from peers that peers have not yet reconciled. The worst case is bounded by the sum of borrowed tokens not yet reported, which the borrowing policy caps at one share per region per sync interval. A concentrated burst on the 6,000 plan can therefore admit at most roughly the limit plus about 30 to 60 requests before borrowing and sync converge, an overshoot near one percent. These figures are derived from the chosen parameters and must be confirmed by load testing.\n\n, Accuracy: the consequence is that a customer's global total can exceed its limit by the bounded amount above, and can also fall short when traffic is concentrated and rebalancing lags. That is acceptable for abuse protection but not for metered billing, which must be counted separately from enforcement. Operators should expect the effective limit to be slightly looser than advertised in bad cases and tighter than advertised under concentration.\n\n, Failure behaviour: the limiter must never be on the critical path in a way that can stop the API. Every limiter call has a hard timeout of a few milliseconds against the local cache, which is answered from memory, so a slow counter store affects only the background sync and never the request. If the counter store is unreachable, each region keeps enforcing its local share from its local bucket and simply stops borrowing, so the global overshoot becomes the static share rather than the borrowed amount. If the local bucket cannot be computed at all, the limiter admits the request, logs the event and emits a metric so operators are alerted. Fail open is the single default for every tier, including free accounts; the cost of a few unlimited minutes is far lower than an outage caused by the limiter. Clients see no difference on fail open. If the business later wants free accounts to fail closed under store loss, that is a separate decision and would return 503 with Retry-After, but it is not part of this design.\n\n, Client visibility and retry: every response carries RateLimit-Limit with the plan allowance, RateLimit-Remaining with the tokens left in the local bucket, and RateLimit-Reset with the seconds until the bucket is full again. Because remaining counts are regional and approximate, the header is documented as a best estimate. A rejected request receives 429 Too Many Requests with a Retry-After value equal to the time until one token is available, about sixty divided by the allowance: 0.1 seconds at 600 per minute and one second at 60 per minute. Clients should retry with jittered exponential backoff bounded by that hint and should not retry in a tight loop, which would waste their own quota and load the edge.\n\n, Caveats and open questions: the design trades global precision for latency and availability, so it is unsuitable for billing and usage must be counted separately. The sync interval, share rebalancing policy, borrowing cap and per-region capacities need load testing to confirm the overshoot figures above and the burst truncation behaviour. Whether a single hot customer should be pinned to one region to tighten accuracy, at the cost of added latency for distant clients, should be decided with the product and finance owners before rollout.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 792,
+        "costUsd": 0.0008244,
+        "latencyMs": 9163,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 1970,
+            "outputTokens": 1390,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1320,
+            "reasoningTokens": 0,
+            "costUsd": 0.001057
+          },
+          "latencyMs": 8590,
+          "attempts": 1,
+          "costUsd": 0.001057,
+          "findings": [
+            {
+              "where": "Failure behaviour: \"Every limiter call has a hard timeout of a few milliseconds against the local cache\" and \"if the local bucket cannot be computed at all, the limiter fails open\"",
+              "problem": "The answer says the store being slow only affects background sync, yet it also specifies fail-open and a fail-closed option for free accounts that is decided on store loss. Failing closed for free tier under store loss contradicts 'the API must keep serving if the limiter's storage is unavailable' only partially and is left unresolved; the answer never states which behaviour applies when the store is down, leaving the stated fail-open default inconsistent with the open question about free accounts.",
+              "severity": "major",
+              "fix": "State one unambiguous behaviour for store unavailability per tier (fail open for all tiers, or explicitly justify closed for free tier) and make the failure section consistent with the caveat that this is undecided."
+            },
+            {
+              "where": "Reasoning on placement: \"each region is allotted a share of the total, for example one third\" with \"borrows unused allowance from peers\"",
+              "problem": "Under a 60 per minute free plan, a one-third share is 20 per minute per region; a client landing evenly across regions and bursting 60 in two seconds gets only 20 admitted per region, so the advertised burst capacity is not delivered. The answer does not compute how much a burst is truncated by static shares, though the requirement is explicitly about bursty clients.",
+              "severity": "major",
+              "fix": "Quantify the effective burst per region under the share policy for both the 60 and 600 plans, and state whether shares are rebalanced fast enough to serve a two-second burst spread across regions, or change the design so the burst is not truncated."
+            },
+            {
+              "where": "\"Under the 6,000 per minute plan that overshoot is on the order of tens of requests in a bad case\"",
+              "problem": "The overshoot figure is asserted, not derived. Overshoot is bounded by sync interval times aggregate rate: at 6,000 per minute (100 per second) and a few-hundred-millisecond sync (say 0.3 s), that is roughly 30 requests per interval, but a bursty client draining buckets could exceed that, and the answer gives no basis for 'tens' in the worst case.",
+              "severity": "minor",
+              "fix": "Show the arithmetic: overshoot ≈ sync interval × per-region admitted rate, using the chosen interval, and state the worst-case bound explicitly for each plan."
+            },
+            {
+              "where": "\"Each region therefore keeps its own bucket... consulted in microseconds\" versus \"Shares can be rebalanced\" and \"borrows\"",
+              "problem": "Borrowing and rebalancing require the local node to know peers' consumption, which the design only obtains from the sync store. The claim that a region can borrow from peers while the store is slow is not reconciled with the stated 5 ms budget and the 'store only affects background sync' claim, since borrowed allowance depends on data that may be stale for seconds.",
+              "severity": "minor",
+              "fix": "Specify how stale peer data is handled when sync lags and state whether borrowing stops after a staleness threshold."
+            },
+            {
+              "where": "Client visibility: \"RateLimit-Remaining with the tokens left in the local bucket\"",
+              "problem": "Remaining reports only the regional bucket, not the customer's global remaining quota, so a client hitting region A may see Remaining 0 while the global quota remains. This is acknowledged only as 'approximate' and the 429 hint of 0.1 s at 600/min is then misleading when the limit is per-region share.",
+              "severity": "minor",
+              "fix": "State that Retry-After and Remaining reflect the regional share, and either report the regional share as the limit or document that clients may be rejected while the global limit is not reached."
+            },
+            {
+              "where": "Retry-After: \"0.1 seconds at 600 per minute and one second at 60 per minute\"",
+              "problem": "Retry-After is an integer number of seconds in the HTTP specification (delta-seconds); 0.1 is not a valid value and would be ignored or rejected by standard clients.",
+              "severity": "minor",
+              "fix": "Round Retry-After up to whole seconds, or use a separate sub-second header and document it, so the advertised value is valid HTTP."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2601,
+            "outputTokens": 1594,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 922,
+            "reasoningTokens": 0,
+            "costUsd": 0.00117235
+          },
+          "latencyMs": 6976,
+          "attempts": 1,
+          "truncated": false,
+          "words": 868,
+          "costUsd": 0.00117235,
+          "text": "Recommendation: enforce each customer's limit with a token bucket whose capacity equals the per-minute allowance and whose refill rate is the allowance divided by sixty per second. Keep the bucket in a regional in-memory cache, backed by an asynchronously replicated counter store, and fail open for every tier when that store is unavailable. A token bucket fits bursty clients because an idle customer accumulates up to a full minute's worth of tokens and can spend them all in two seconds, which is exactly the scheduled-job pattern the team described. A fixed window counter also permits a full burst but allows up to double the limit across a window boundary and resets abruptly. A sliding window log is accurate but stores a timestamp per request, which is costly at 6,000 requests per minute. A leaky bucket smooths output and would reject the legitimate burst the business wants to serve, so it is the wrong shape here.\n\nPlacement: the request path cannot wait on a cross-region round trip, which is typically far more than five milliseconds. Each region therefore keeps its own bucket per customer in local memory, consulted in microseconds. To share one customer's quota across three regions without coordinating on every request, each region holds a share of the total and reports consumption to the shared counter store every few hundred milliseconds, borrowing unused allowance from peers. The static one-third share has a real cost for bursts. On the free plan a 60-per-minute allowance gives 20 tokens per region, so a client whose two-second burst lands evenly across regions gets only about 20 requests through per region, roughly 60 in total, which is acceptable, but a burst concentrated in one region is truncated to 20 of its 60 until borrowing catches up. To avoid this, each region's bucket capacity is set to the full allowance while its refill rate is its share, so a region that is the only one receiving traffic can spend up to the whole minute's tokens from its own bucket, and the sync interval bounds how long it can keep doing so. On the 600-per-minute plan the same rule admits up to 600 in a concentrated burst, and the sync interval of a few hundred milliseconds means the region's peers may be unaware of up to a few hundred milliseconds of spend.\n\nAccuracy: the consequence is that a customer's global total can overshoot its limit by a bounded amount. If each region grants its full share in the same window the total equals the limit, but when one region has borrowed heavily and peers have not yet synced, the global total can exceed the limit by up to the sync interval times the aggregate rate. Under a 6,000-per-minute plan that is on the order of tens of requests in a bad case, a small percentage that is acceptable for abuse protection but not for metered billing, which must be counted separately from enforcement. The effective limit is also sometimes tighter than advertised when traffic is concentrated and rebalancing lags.\n\nFailure behaviour: the limiter must never be on the critical path in a way that can stop the API. Every limiter call has a hard timeout of a few milliseconds against the local cache, which is answered from memory, so a slow counter store affects only the background sync and never the request. If the counter store is unreachable, each region keeps enforcing its local share from its local bucket and simply stops borrowing. If the local bucket cannot be computed at all, the limiter admits the request, logs the event and emits a metric so operators are alerted. Fail open is the single default for every tier, including free accounts; the cost of a few unlimited minutes is far lower than an outage caused by the limiter. Clients see no difference on fail open. If the business later wants free accounts to fail closed under store loss, that is a separate decision and would return 503 with Retry-After, but it is not part of this design.\n\nClient visibility and retry: every response carries RateLimit-Limit with the plan allowance, RateLimit-Remaining with the tokens left in the local bucket, and RateLimit-Reset with the seconds until the bucket is full again. Because remaining counts are regional and approximate, the header is documented as a best estimate. A rejected request receives 429 Too Many Requests with a Retry-After value equal to the time until one token is available, about sixty divided by the allowance: 0.1 seconds at 600 per minute and one second at 60 per minute. Clients should retry with jittered exponential backoff bounded by that hint and should not retry in a tight loop, which would waste their own quota and load the edge.\n\nCaveats and open questions: the design trades global precision for latency and availability, so it is unsuitable for billing and usage must be counted separately. The sync interval, share rebalancing policy and per-region bucket sizes need load testing to confirm the overshoot figures and the burst truncation above. Whether a single hot customer should be pinned to one region to tighten accuracy, at the cost of added latency for distant clients, should be decided with the product and finance owners before rollout."
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2116,
+            "outputTokens": 1112,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0007808000000000001
+          },
+          "latencyMs": 6468,
+          "attempts": 1,
+          "costUsd": 0.0007808000000000001,
+          "findings": [
+            {
+              "where": "Placement paragraph: \"each region's bucket capacity is set to the full allowance while its refill rate is its share\"",
+              "problem": "With capacity equal to the full allowance in every region, three regions can each admit a full minute's allowance in a burst, so the global total can reach three times the limit, not merely a small overshoot. The stated bound of tens of requests at 6,000/min is wrong by a large factor; the sync interval only bounds time, not per-region capacity.",
+              "severity": "blocking",
+              "fix": "State the true worst-case overshoot (up to N times the limit in a concentrated burst before borrowing or sync takes effect) and either cap per-region capacity at a share plus a bounded borrow allowance, or give the real figure and show the arithmetic."
+            },
+            {
+              "where": "Accuracy paragraph: \"the global total can exceed the limit by up to the sync interval times the aggregate rate\"",
+              "problem": "The overshoot bound is miscomputed. Unsynced spend is not limited to sync interval times aggregate rate when buckets start full at full capacity; a region can spend its whole capacity immediately. At 6,000/min aggregate rate, a 300 ms interval gives about 30 requests, but the initial full-capacity grants in each region add further overshoot beyond that formula.",
+              "severity": "major",
+              "fix": "Derive the overshoot from initial bucket capacity plus refill during the sync gap, using the chosen per-region capacity and sync interval, and show the numbers for both plans."
+            },
+            {
+              "where": "Failure behaviour paragraph: \"Every limiter call has a hard timeout of a few milliseconds against the local cache\"",
+              "problem": "The 5 ms budget and fail-open behaviour are asserted but not tied to the design's own numbers; the answer never confirms the local lookup plus header computation stays within the budget, nor describes how a timeout is distinguished from a normal admit.",
+              "severity": "minor",
+              "fix": "State the expected in-process latency of the bucket check and the timeout value, and specify that a timeout admits the request and emits the same alert metric as a local failure."
+            },
+            {
+              "where": "Client visibility paragraph: \"RateLimit-Remaining with the tokens left in the local bucket\"",
+              "problem": "Because each region reports only its local bucket, a client that lands in different regions sees Remaining values that go up and down inconsistently, and the Reset value is computed from the local bucket, which can understate the time until the customer's global quota recovers.",
+              "severity": "minor",
+              "fix": "Specify that Reset reflects the time until the local bucket refills and that clients crossing regions may see non-monotonic Remaining, and document this in the API contract."
+            },
+            {
+              "where": "Free-plan burst paragraph: \"a client whose two-second burst lands evenly across regions gets only about 20 requests through per region, roughly 60 in total, which is acceptable\"",
+              "problem": "Evenly spread burst across three regions is the best case for the static share, yet the answer calls it acceptable without addressing that a burst landing 2:1 or unevenly would be truncated, which contradicts the claim that bursty clients are served. The truncation is asserted as fixed by capacity changes that the answer later undermines.",
+              "severity": "minor",
+              "fix": "Quantify truncation for uneven splits (for example 40/10/10 across regions) and state the resulting admitted count, tying it back to the capacity decision."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2687,
+            "outputTokens": 1694,
+            "cacheReadTokens": 922,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011249200000000002
+          },
+          "latencyMs": 6911,
+          "attempts": 1,
+          "truncated": false,
+          "words": 903,
+          "costUsd": 0.0011249200000000002,
+          "text": "Recommendation: enforce each customer's limit with a token bucket whose refill rate is the allowance divided by sixty per second, keep the bucket state in a regional in-memory cache backed by an asynchronously replicated counter store, and fail open for every tier when that store is unavailable. A token bucket fits bursty clients because an idle customer accumulates tokens up to a bucket capacity and can spend them quickly, which matches the scheduled-job pattern the team described. A fixed window counter also permits a full burst but allows up to double the limit across a window boundary and resets abruptly. A sliding window log is accurate but stores a timestamp per request, which is costly at 6,000 requests per minute. A leaky bucket smooths output and would reject the legitimate burst the business wants to serve, so it is the wrong shape here.\n\n, Placement: the request path cannot wait on a cross-region round trip, which is typically far more than five milliseconds. Each region therefore keeps its own bucket per customer in local memory, consulted in microseconds. Each region holds a share of the customer's total allowance, one third of the per-minute limit by default, and reports consumption to the shared counter store every few hundred milliseconds, borrowing unused allowance from peers when its own share is exhausted. The static share has a real cost for bursts: a free-plan burst of 60 landing in one region would be truncated to 20 until borrowing catches up. Borrowing is the mechanism that recovers that capacity, and it is bounded by the sync interval rather than by any per-region capacity.\n\n, Capacity and worst case: per-region bucket capacity is set to the region's share, not to the full allowance, so that no region can admit a full minute on its own. Under a 600-per-minute plan each region's capacity is 200 tokens, refilling at 10 per second. Under a 6,000-per-minute plan each region's capacity is 2,000 tokens, refilling at 100 per second. With a sync interval of 300 milliseconds, a region that has borrowed heavily can overspend by roughly its refill over the gap, about 30 requests at the 6,000 plan and 3 at the 600 plan, plus any tokens it borrowed from peers that peers have not yet reconciled. The worst case is bounded by the sum of borrowed tokens not yet reported, which the borrowing policy caps at one share per region per sync interval. A concentrated burst on the 6,000 plan can therefore admit at most roughly the limit plus about 30 to 60 requests before borrowing and sync converge, an overshoot near one percent. These figures are derived from the chosen parameters and must be confirmed by load testing.\n\n, Accuracy: the consequence is that a customer's global total can exceed its limit by the bounded amount above, and can also fall short when traffic is concentrated and rebalancing lags. That is acceptable for abuse protection but not for metered billing, which must be counted separately from enforcement. Operators should expect the effective limit to be slightly looser than advertised in bad cases and tighter than advertised under concentration.\n\n, Failure behaviour: the limiter must never be on the critical path in a way that can stop the API. Every limiter call has a hard timeout of a few milliseconds against the local cache, which is answered from memory, so a slow counter store affects only the background sync and never the request. If the counter store is unreachable, each region keeps enforcing its local share from its local bucket and simply stops borrowing, so the global overshoot becomes the static share rather than the borrowed amount. If the local bucket cannot be computed at all, the limiter admits the request, logs the event and emits a metric so operators are alerted. Fail open is the single default for every tier, including free accounts; the cost of a few unlimited minutes is far lower than an outage caused by the limiter. Clients see no difference on fail open. If the business later wants free accounts to fail closed under store loss, that is a separate decision and would return 503 with Retry-After, but it is not part of this design.\n\n, Client visibility and retry: every response carries RateLimit-Limit with the plan allowance, RateLimit-Remaining with the tokens left in the local bucket, and RateLimit-Reset with the seconds until the bucket is full again. Because remaining counts are regional and approximate, the header is documented as a best estimate. A rejected request receives 429 Too Many Requests with a Retry-After value equal to the time until one token is available, about sixty divided by the allowance: 0.1 seconds at 600 per minute and one second at 60 per minute. Clients should retry with jittered exponential backoff bounded by that hint and should not retry in a tight loop, which would waste their own quota and load the edge.\n\n, Caveats and open questions: the design trades global precision for latency and availability, so it is unsuitable for billing and usage must be counted separately. The sync interval, share rebalancing policy, borrowing cap and per-region capacities need load testing to confirm the overshoot figures above and the burst truncation behaviour. Whether a single hot customer should be pinned to one region to tighten accuracy, at the cost of added latency for distant clients, should be decided with the product and finance owners before rollout."
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.0049594700000000005,
+    "elapsedMs": 38108,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 1,
+        "sha256": "fc7e4c32a46f5a658eb31ce8c7c22b2c5f9c6dc5de48341ffc97ae5af83416f5"
+      }
+    }
+  },
+  "words": 903,
+  "wordBudget": 900
+}

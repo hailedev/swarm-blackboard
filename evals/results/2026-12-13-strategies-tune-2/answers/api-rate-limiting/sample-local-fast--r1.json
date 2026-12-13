@@ -1,0 +1,70 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:31:34.480Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "I recommend implementing an Asynchronous Leaky Bucket with local enforcement for this distributed API. While the Sliding Window Log (Drafts 1 and 2) is often cited, it requires storing individual timestamps, which adds memory overhead and latency risks that threaten the strict five-millisecond budget. The Leaky Bucket algorithm, by contrast, treats requests as water entering a bucket that leaks at a constant rate. This model inherently smooths out traffic spikes without forbidding them, allowing a scheduled job to burst its entire 600-request allowance in two seconds provided it waits for the 'leak' (capacity) to refill in subsequent minutes. Crucially, calculating the current bucket level is an O(1) mathematical operation on local state, making it significantly more efficient than checking or maintaining a log of timestamps across multiple regions.\n\nState must reside in a hybrid architecture: an in-memory local counter per API instance for immediate decision-making, synchronized asynchronously to a central Redis store for global quota aggregation. Because the API runs behind a single global DNS name with requests landing in any of three regions, strict synchronous consistency is impossible within five milliseconds. Network round-trips to a central Redis node across regions will exceed this budget. Therefore, each region maintains a local copy of the customer’s current bucket level. When a request arrives, the API checks its local memory counter. If capacity exists, it allows the request and increments the local count. It then fires an asynchronous update to the global Redis state. This ensures the critical path remains fast, as the HTTP response is generated before the remote write completes.\n\nThis distributed approach introduces a specific inaccuracy: the potential for quota overage due to race conditions during simultaneous bursts across regions. Because each region acts on stale or local data, two requests arriving in different regions at the same millisecond may both be allowed even if their sum exceeds the global limit. In the worst-case scenario where all three regions receive a burst simultaneously and fail to synchronize before processing, a customer could exceed their 600-request/min limit by up to 200% (effectively allowing ~1,800 requests). This is an acceptable trade-off given the constraints; strict consistency would require synchronous locks or Raft consensus, which violates the latency requirement. The design prioritizes availability and speed over perfect accuracy, acknowledging that legitimate bursty clients are better served by a smooth, fast response than by hard blocks.\n\nWhen the central state store (Redis) is slow or unavailable, the system must degrade gracefully to ensure the API never goes down, as mandated by the constraints. We implement a circuit breaker pattern: if the Redis connection timeout or latency exceeds a negligible threshold (e.g., 1ms), the local limiter immediately switches to a 'safe mode.' In this state, all requests are allowed based solely on the local in-memory counter, which acts as a final safeguard against total resource exhaustion. This fail-open strategy ensures that slow storage does not cause cascading failures or API outages. During this outage, the global rate limit is effectively suspended, meaning abusive clients could bypass limits until the store recovers and reconciles the state.\n\nClients learn their limits and retry logic through standard HTTP headers included in every response: `X-RateLimit-Limit` (the plan cap), `X-RateLimit-Remaining` (local remaining capacity), and `X-RateLimit-Reset` (time until the bucket refills). When a client hits its local limit, they receive a 429 Too Many Requests status with a `Retry-After` header indicating seconds to wait. Because of the asynchronous replication and potential for local limits to be hit while global capacity remains, clients should implement exponential backoff with jitter. This prevents thundering herd effects when limits are lifted and allows bursty jobs to naturally smooth their retry patterns across regions.\n\nThe design is explicitly wrong in two significant ways that must be acknowledged. First, the overage potential during multi-region bursts can reach 200% of the stated limit, which may harm other users if backend resources are tied strictly to request volume. Second, disabling rate limiting entirely during storage outages exposes the API to resource exhaustion attacks from untracked IPs or compromised accounts. While local counters provide a fallback, they do not enforce the global customer quota. To mitigate this, operators should monitor for anomalous bursts and apply IP-based throttling as a secondary defense layer during outages, accepting that precise customer-level enforcement is temporarily unavailable.\n\nIn summary, this design meets all constraints: the O(1) local Leaky Bucket check ensures sub-five-millisecond latency; the fail-open circuit breaker guarantees availability during storage failures; and standard headers enable effective client-side retry logic. The inaccuracy of up to 200% overage during extreme cross-region bursts is a necessary trade-off for performance and resilience, making this algorithm superior to Sliding Window Logs for bursty, distributed environments.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1109,
+        "costUsd": 0,
+        "latencyMs": 24872,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1048,
+        "costUsd": 0,
+        "latencyMs": 18925,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 2047,
+        "costUsd": 0,
+        "latencyMs": 0,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 6145,
+        "outputTokens": 1027,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 21517,
+      "attempts": 1,
+      "truncated": false,
+      "words": 777,
+      "costUsd": 0
+    },
+    "calls": 4,
+    "costUsd": 0,
+    "elapsedMs": 65314,
+    "prompt": {
+      "version": 1,
+      "sha256": "2cdfaf1a4c4c6021144a5807e612aa6f877f96914bdca9f6d218de43fc4d1dd3"
+    }
+  },
+  "words": 777,
+  "wordBudget": 900
+}

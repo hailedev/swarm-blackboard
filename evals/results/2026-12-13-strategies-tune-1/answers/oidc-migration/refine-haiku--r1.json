@@ -1,0 +1,201 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:28:00.116Z",
+  "spentUsd": 0.00505344,
+  "outcome": "answered",
+  "text": "Recommendation: run a strangler-style migration in which the identity provider (IdP) becomes the authority for login through a feature-flagged, per-user cutover. The monolith's bcrypt table stays intact and serves as the verification source for the import hook until the final decommission. Passwords are never bulk-exported; they migrate lazily at login through the IdP's credential-import hook. Every phase ends in a state the team can return to within an hour by flipping a flag, and the first genuinely irreversible step is deferred to the end of the quarter.\n\nGate dates before build work starts: by the end of week 1 the team must have written vendor confirmation of the hook's timeout, retry and rate-limit behaviour and of the accepted bcrypt cost parameters; by the end of week 2 product must have decided the dormant-user policy. If either gate slips, Phase 2 does not start until it closes.\n\nPhase 0 (weeks 1-2): instrumentation and baseline. Add metrics for login volume, success and failure rates, session counts and token errors on the existing login path. Create a sandbox tenant at the IdP and wire the OIDC client into the monolith behind a flag that is off everywhere. Nothing user-visible changes; rollback is leaving the flag off.\n\nPhase 1 (weeks 3-4): OIDC as an alternative login, parallel to local login. The monolith's relying-party code completes the authorization-code flow and mints its own local session from the verified ID token. Internal staff and a beta cohort use it. Local username/password login still works for everyone and the IdP holds no credentials. Rollback: disable the flag.\n\nPhase 2 (weeks 5-6): the credential-import hook. When a user submits a password to the IdP for an account it has never seen, the IdP calls a monolith endpoint with the username and password. The monolith verifies the password with bcrypt against its existing hash and returns the verified identity and profile; the IdP stores its own hash and does not ask again. The hook is authenticated with a shared secret, rate limited, and answers only for accounts that exist locally. Verify with test accounts that the hook never accepts a password the monolith would reject. Rollback: disable the hook; local login is unaffected.\n\nPhase 3 (weeks 7-9): percentage cutover. Route login through the IdP for 1%, then 10%, then 50%, then 100% of users, with a gate at each step checking error rate, hook-failure rate, lockout rate and support tickets. Migration happens on first successful IdP login. If the hook is unreachable for an unmigrated user, the monolith may verify locally with bcrypt for that login only. Every such fallback login is written to an audit log tagged as fallback, the account is flagged for IdP re-enrolment, and the next successful IdP contact migrates it. Fallbacks are capped per account and per day; exceeding the cap denies the login with a retry message rather than letting the monolith remain the long-term verifier. The gate counts fallbacks separately, and a rise halts the rollout percentage. Already-migrated users are unaffected by hook outages because their credentials live in the IdP. Rollback at any percentage is a flag change.\n\nDormant accounts: they stay in the monolith's table with bcrypt hashes and are marked not-yet-migrated. They migrate on their next login through the same hook path, and there is no batch job or bulk copy of hashes. The end state is fixed now so the cleanup is unambiguous: the hook remains available for a stated 90 days after the local-login disable in week 11, and then a dated reset campaign with long notice covers every account still unmigrated. The bcrypt column is deleted only after that campaign closes, so no account is silently stranded at cleanup. If the product decision is late, the reset campaign and column deletion move to the next quarter, and the hook stays live until then.\n\nSessions while both systems are live: the monolith's server-side session store remains the single source of session truth. A user logged in through the IdP receives an ID token, which the monolith exchanges for its own session cookie and records the IdP session identifier against it. Existing local sessions are not invalidated, so the migration does not log anyone out. The monolith re-validates each IdP-backed session at a fixed interval (for example every 15 minutes) by checking the IdP session or refresh token; a revoked or expired IdP session ends the local session on that check. Back-channel logout notifications from the IdP are handled immediately where the IdP supports them. Sessions created before cutover have no IdP identifier and are left to expire on their existing lifetime, and they are never extended. Logout clears the local session and, through OIDC end-session, the IdP session; if the IdP cannot be reached, the local session is still cleared, which is the safe default.\n\nPhase 4 (week 10): freeze and verify. Confirm that nearly all logins go through the IdP, that hook volume has tailed off to dormant accounts, and that no regressions are open. Keep local login code and hashes present but disabled.\n\nWeeks 10-13 day-level schedule. Days 1-2 of week 10: freeze gate review against the Phase 3 metrics. Days 3-4: take the encrypted, access-controlled backup of the users table and verify it restores. Day 5: product sign-off on the dormant-user policy and the cleanup scope. Week 11, days 1-5: disable local login for all users behind a flag for one full week while the hook stays live; the one-hour rollback is a flag re-enable, valid only while the bcrypt column exists. Week 12: if no regression is open, remove local login UI and endpoints, delete the bcrypt column, and rotate and revoke the shared secret. Week 13: retire feature flags, remove dual-path session code, update the security documentation, runbook and offboarding checklist, and close with the retrospective. Items that slip move to the next quarter in this order: the reset campaign, then column deletion, then the flag and session-code cleanup. The hook and the one-hour flag rollback are never removed while an unmigrated account exists.\n\nPoint of no return: deleting the bcrypt column and the local login endpoints is the first step that cannot be undone within an hour. It is reached only after the encrypted backup is verified, the week-long local-disable window has passed without regression, and product has signed off. From that moment a never-migrated user cannot be verified by the monolith at all, which is why the reset campaign must precede it.\n\nCaveats and open questions: the hook's behaviour under the IdP's rate limits and outages must be confirmed in writing before Phase 2, since a timeout fails that login and the capped fallback is what covers it. The bcrypt cost factor must be confirmed against the IdP's accepted hash parameters before Phase 2. The dormant-user policy is the main open product decision and must be settled by the end of week 2. Three part-time engineers alongside product work is tight, so any slippage moves the cleanup into the next quarter rather than skipping a reversible gate.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1112,
+        "costUsd": 0.0011175,
+        "latencyMs": 12301,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2525,
+            "outputTokens": 1779,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011552
+          },
+          "latencyMs": 9227,
+          "attempts": 1,
+          "costUsd": 0.0011552,
+          "findings": [
+            {
+              "where": "Phase 2: \"Also verify that the hook never accepts a password the monolith would reject.\" and the dormant-user section: \"a batch job uses the same verification logic to import credentials for dormant users only when they next arrive\"",
+              "problem": "The plan contradicts itself on dormant users: it says a batch job imports dormant credentials, then immediately says import only happens when they next arrive via the hook. The hook is a per-login pull, so the batch job is not part of the design, and the answer never says whether a bulk import happens before the cutover to all users.",
+              "severity": "major",
+              "fix": "State one mechanism for dormant accounts: they migrate only via the on-login hook, and remove the batch-import claim (or, if a batch import is wanted, specify its trigger, its timing relative to the 100% gate, and how it avoids bulk-copying hashes)."
+            },
+            {
+              "where": "Phase 3: \"Local login remains available as a fallback path for users who have not yet been migrated\" versus the Phase 4 and point-of-no-return text",
+              "problem": "Local login is kept as a fallback for unmigrated users, but the hook is the only path that migrates them. If the IdP is down or the hook times out, a user who has never migrated has no way to be migrated, and the answer's own caveat says a hook timeout fails that login. The fallback is described but its interaction with the IdP outage case is not worked through, so the 'no user locked out' claim is unsupported.",
+              "severity": "major",
+              "fix": "Specify exactly what happens when the hook is unreachable for an unmigrated user (local bcrypt verification in the monolith as the fallback, with the IdP still authoritative for everyone already migrated), and state how the rollout gate measures lockouts caused by hook failures."
+            },
+            {
+              "where": "Point of no return paragraph: \"Reach it by a deliberate two-step\" and the backup step: \"take an encrypted, access-controlled backup of the users table\"",
+              "problem": "The backup is taken only at the deletion step, after local login has already been disabled for a week, so the hashes can no longer be used to restore local login within an hour. The plan calls the step reversible with a one-hour flag flip, but the flip to re-enable local login only works up to the deletion step, and the backup is not described as a rollback artifact.",
+              "severity": "major",
+              "fix": "Make explicit that after the disable-local-login week the rollback is a flag re-enable (valid only while the bcrypt column exists), take the encrypted backup before disabling local login, and state the hour-scale rollback window ends at column deletion."
+            },
+            {
+              "where": "Caveats: \"the plan assumes Phase 2 and Phase 3 are not both running in the same week\"",
+              "problem": "The schedule has Phase 2 at weeks 5-6 and Phase 3 at weeks 7-9, which do not overlap, yet the cleanup and point-of-no-return steps are placed at weeks 10-13, leaving the quarter's 13 weeks fully consumed with no slack for the vendor's hook confirmation, the dormant-user product decision, or the bcrypt parameter check that the caveats say must happen before Phases 2 and 3. Three part-time engineers cannot absorb those dependencies inside the stated timeline.",
+              "severity": "major",
+              "fix": "Add explicit gate dates for the vendor confirmation and the product decision before week 5, show the slack that absorbs slippage inside the quarter, and state which phase moves to next quarter if the decision slips."
+            },
+            {
+              "where": "Sessions paragraph: \"Session lifetimes are kept equal on both sides to avoid one expiring while the other is valid.\"",
+              "problem": "The plan asserts equal lifetimes but never states the value or how the two are kept equal, and the monolith session is minted from the ID token whose own lifetime is set by the IdP. Equal lifetimes cannot be guaranteed when the monolith refreshes or extends its own session independently of the IdP session.",
+              "severity": "minor",
+              "fix": "Name the lifetime value on each side and the rule that governs it, e.g. the monolith session is capped at the IdP session's expiry and is not extended by local activity alone."
+            },
+            {
+              "where": "Phase 1: \"Internal staff and a small beta cohort use it. Local username/password login still works for everyone, and the IdP holds no credentials yet.\"",
+              "problem": "The plan does not address the 40,000-user bcrypt cost factor or the IdP's accepted hash parameters before the hook is built; it is left as an open caveat, yet Phase 2's design depends on the hook verifying bcrypt and the IdP storing its own hash, which fails if the IdP rejects the existing cost factor.",
+              "severity": "minor",
+              "fix": "Move the bcrypt parameter confirmation into Phase 0 as a blocking check with a fallback (for example, a re-hash on successful login by the monolith) if the IdP cannot accept the existing parameters."
+            },
+            {
+              "where": "Phase 3: \"a rollout gate that checks error rate, lockout rate and support tickets\"",
+              "problem": "The gate metrics are named but no thresholds are given, so there is no defined condition under which the rollout advances or rolls back, which the success criterion on reversible steps requires.",
+              "severity": "minor",
+              "fix": "Give a numeric threshold for each gate metric (for example error rate and lockout rate no more than a stated multiple of the Phase 0 baseline) and the action taken when one is breached."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3743,
+            "outputTokens": 2102,
+            "cacheReadTokens": 922,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00143452
+          },
+          "latencyMs": 8912,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1071,
+          "costUsd": 0.00143452,
+          "text": "Recommendation: run a strangler-style migration in which the identity provider (IdP) becomes the authority for login through a feature-flagged, per-user cutover. The monolith's bcrypt table stays intact and serves as the verification source for the import hook until final decommission. Passwords are never bulk-exported; they migrate lazily at login through the IdP's credential-import hook. Dormant accounts have exactly one migration mechanism, the same on-login hook, with no batch import anywhere in the plan. Every phase ends in a state the team can return to within an hour by flipping a flag, and the first genuinely irreversible step is deferred to the end of the quarter.\n\nGate dates before build work starts: by the end of week 1 the team must have written vendor confirmation of the hook's timeout, retry and rate-limit behaviour and of the accepted bcrypt cost parameters; by the end of week 2 product must have decided the dormant-user policy. If either gate slips, Phase 2 does not start until it closes. Weeks 11-13 carry the slack: if the decision or vendor confirmation arrives late, the cleanup in weeks 11-13 moves to the following quarter rather than any reversible gate being skipped.\n\nPhase 0 (weeks 1-2): instrumentation and baseline. Add metrics for login volume, success and failure rates, session counts and token errors on the existing login path. Create a sandbox tenant at the IdP and wire the OIDC client into the monolith behind a flag that is off everywhere. Nothing user-visible changes; rollback is leaving the flag off.\n\nPhase 1 (weeks 3-4): OIDC as an alternative login, parallel to local login. The monolith's OIDC relying-party code completes the authorization-code flow and mints its own local session from the verified ID token. Internal staff and a beta cohort use it. Local username/password login still works for everyone and the IdP holds no credentials. Rollback: disable the flag.\n\nPhase 2 (weeks 5-6): the credential-import hook. When a user submits a password to the IdP for an account it has never seen, the IdP calls a monolith endpoint with the username and password. The monolith verifies the password with bcrypt against its existing hash and returns the verified identity and profile; the IdP stores its own hash and does not ask again. The hook is authenticated with a shared secret, rate limited, and answers only for accounts that exist locally. Verify with test accounts that the hook never accepts a password the monolith would reject. Rollback: disable the hook; existing local login is unaffected.\n\nPhase 3 (weeks 7-9): percentage cutover. Route login through the IdP for 1%, then 10%, then 50%, then 100% of users, with a gate at each step checking error rate, hook-failure rate, lockout rate and support tickets. Migration happens on first successful IdP login. Hook unreachable for an unmigrated user: the monolith falls back to local bcrypt verification for that login, so the user is authenticated by the monolith and the IdP is not yet authoritative for that account. Already-migrated users are unaffected by hook outages because their credentials live in the IdP. The gate counts hook-failure-triggered fallbacks separately, and a rise in them halts the rollout percentage. Rollback at any percentage is a flag change.\n\nDormant accounts: they stay in the monolith's table with bcrypt hashes and are marked not-yet-migrated. They migrate only when they next log in, through the same hook path. There is no batch job and no bulk copy of hashes at any time. Accounts that never return are a product decision: they keep working via the hook indefinitely, or the company runs a long-notice reset campaign after the quarter. This is deferred past the migration and is not part of it.\n\nSessions while both systems are live: the monolith's server-side session store remains the single source of session truth. A user logged in through the IdP receives an ID token, which the monolith exchanges for its own session cookie and records the IdP session identifier against it. Existing local sessions are not invalidated, so the migration does not log anyone out. Logout clears the local session and, through OIDC end-session or back-channel logout, the IdP session; if the IdP cannot be reached, the local session is still cleared, which is the safe default. Session lifetimes are kept equal on both sides so one cannot outlive the other.\n\nPhase 4 (week 10): freeze and verify. Confirm that nearly all logins go through the IdP, that hook volume has tailed off to dormant accounts, and that no regressions are open. Keep local login code and hashes present but disabled; re-enabling local login as primary is still a one-hour flag flip.\n\nPoint of no return: the first step that cannot be undone within an hour is deleting the bcrypt column and local login endpoints. It is reached by a deliberate two-step. First, before disabling local login, take an encrypted, access-controlled backup of the users table so the hashes survive for any forensic or contractual need. Then disable local login for all users behind a flag for a full week while the hook stays live for stragglers. During that week the one-hour rollback is a flag re-enable, valid only while the bcrypt column exists. Only with product sign-off, after the dormant-user policy is settled, is the column deleted and the local endpoints removed; from that moment a never-migrated user cannot be verified by the monolith at all.\n\nCleanup after the point of no return (weeks 11-13): remove the local login UI and endpoints, delete the bcrypt hash column and the migration hook, rotate the shared secret one final time and revoke it, retire the feature flags, and remove the dual-path session code so only the OIDC-derived session remains. Update the security documentation, incident runbook and offboarding checklist to name the IdP as the single authority. Close with a retrospective comparing the Phase 0 metrics with the final state.\n\nCaveats and open questions: the hook's behaviour under the IdP's rate limits and outages must be confirmed in writing before Phase 2, since a hook timeout fails that login and the local fallback is what covers it. The bcrypt cost factor in use must be confirmed against the IdP's accepted hash parameters before Phase 2. The dormant-user policy is the main open product decision and must be settled by the end of week 2. Three part-time engineers alongside product work is tight, so any slippage moves the cleanup into the next quarter rather than skipping a reversible gate."
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2595,
+            "outputTokens": 1360,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009527
+          },
+          "latencyMs": 7805,
+          "attempts": 1,
+          "costUsd": 0.0009527,
+          "findings": [
+            {
+              "where": "Dormant accounts: \"they keep working via the hook indefinitely\"",
+              "problem": "Keeping the bcrypt table and hook alive indefinitely for dormant accounts contradicts the plan's own point of no return and cleanup, which deletes the hash column and hook in weeks 11-13; the answer offers an indefinite option without reconciling it with that cleanup.",
+              "severity": "blocking",
+              "fix": "Pick one defined end state for dormant accounts that is compatible with the cleanup plan (for example a dated reset campaign after the quarter with the hook kept for a stated period) and state what the cleanup does to accounts still unmigrated on the cleanup date."
+            },
+            {
+              "where": "Phase 3: \"Hook unreachable for an unmigrated user: the monolith falls back to local bcrypt verification for that login\"",
+              "problem": "The fallback makes the monolith authenticate the user locally while the IdP is not authoritative, so the monolith's session is minted without IdP involvement; this is not stated as an explicit requirement that the fallback path be gated or audited, and it leaves the migration's security model (IdP as authority) partly unenforced during the cutover window.",
+              "severity": "major",
+              "fix": "State precisely how fallback logins are recorded, whether they are permitted at all past a threshold, and how the IdP is brought into the session (e.g. marking the account for retry-migration on next IdP contact) so the monolith is not the long-term verifier for active users."
+            },
+            {
+              "where": "Sessions section: \"Session lifetimes are kept equal on both sides so one cannot outlive the other\"",
+              "problem": "The monolith's local sessions are never invalidated and the IdP session is only revoked on logout, so a user whose IdP session expires or is revoked at the IdP keeps a valid monolith session; equal lifetimes do not prevent this divergence.",
+              "severity": "major",
+              "fix": "Describe how IdP-side revocation or expiry propagates to the monolith session (back-channel logout, or shortened session refresh checks against the IdP) and what happens to sessions created before cutover that have no IdP session identifier."
+            },
+            {
+              "where": "Phase 4 and point-of-no-return: \"a full week\" of disabled local login, then column deletion, all within weeks 10-13",
+              "problem": "The timeline does not fit: Phase 3 ends in week 9, Phase 4 is week 10 and the freeze week plus the one-week disable plus product sign-off plus cleanup must all fit in weeks 10-13 with three part-time engineers and the dormant-user decision still open, leaving no slack for a failed gate.",
+              "severity": "major",
+              "fix": "Lay out the day-level schedule for weeks 10-13 showing the one-week local-disable window, the sign-off point and the cleanup work, and state explicitly which items move to the next quarter if the dormant-user decision is late."
+            },
+            {
+              "where": "Point of no return section: \"take an encrypted, access-controlled backup of the users table so the hashes survive\"",
+              "problem": "A backup of the bcrypt column preserves the hashes after deletion, which contradicts the stated goal that after the point of no return a never-migrated user cannot be verified; the retained backup also keeps the credential material the plan says it is removing, and the answer does not reconcile retention with the cleanup promise.",
+              "severity": "minor",
+              "fix": "State the backup's retention period, who holds the key, and that the backup is the only remaining copy, and reconcile this with the claim that cleanup deletes the bcrypt column and that verification is impossible afterward."
+            },
+            {
+              "where": "Phase 2 hook: \"answers only for accounts that exist locally\" and \"verify with test accounts that the hook never accepts a password the monolith would reject\"",
+              "problem": "The answer does not address the account-enumeration and timing risk of a hook that reveals account existence and verifies passwords on the monolith side, nor the lockout interaction when the IdP and monolith both count failed attempts against the same account.",
+              "severity": "minor",
+              "fix": "Specify uniform responses and timing for unknown versus known accounts, and define a single owner of failed-attempt counting during the dual-path window."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3623,
+            "outputTokens": 2279,
+            "cacheReadTokens": 922,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00151102
+          },
+          "latencyMs": 9294,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1167,
+          "costUsd": 0.00151102,
+          "text": "Recommendation: run a strangler-style migration in which the identity provider (IdP) becomes the authority for login through a feature-flagged, per-user cutover. The monolith's bcrypt table stays intact and serves as the verification source for the import hook until the final decommission. Passwords are never bulk-exported; they migrate lazily at login through the IdP's credential-import hook. Every phase ends in a state the team can return to within an hour by flipping a flag, and the first genuinely irreversible step is deferred to the end of the quarter.\n\nGate dates before build work starts: by the end of week 1 the team must have written vendor confirmation of the hook's timeout, retry and rate-limit behaviour and of the accepted bcrypt cost parameters; by the end of week 2 product must have decided the dormant-user policy. If either gate slips, Phase 2 does not start until it closes.\n\nPhase 0 (weeks 1-2): instrumentation and baseline. Add metrics for login volume, success and failure rates, session counts and token errors on the existing login path. Create a sandbox tenant at the IdP and wire the OIDC client into the monolith behind a flag that is off everywhere. Nothing user-visible changes; rollback is leaving the flag off.\n\nPhase 1 (weeks 3-4): OIDC as an alternative login, parallel to local login. The monolith's relying-party code completes the authorization-code flow and mints its own local session from the verified ID token. Internal staff and a beta cohort use it. Local username/password login still works for everyone and the IdP holds no credentials. Rollback: disable the flag.\n\nPhase 2 (weeks 5-6): the credential-import hook. When a user submits a password to the IdP for an account it has never seen, the IdP calls a monolith endpoint with the username and password. The monolith verifies the password with bcrypt against its existing hash and returns the verified identity and profile; the IdP stores its own hash and does not ask again. The hook is authenticated with a shared secret, rate limited, and answers only for accounts that exist locally. Verify with test accounts that the hook never accepts a password the monolith would reject. Rollback: disable the hook; local login is unaffected.\n\nPhase 3 (weeks 7-9): percentage cutover. Route login through the IdP for 1%, then 10%, then 50%, then 100% of users, with a gate at each step checking error rate, hook-failure rate, lockout rate and support tickets. Migration happens on first successful IdP login. If the hook is unreachable for an unmigrated user, the monolith may verify locally with bcrypt for that login only. Every such fallback login is written to an audit log tagged as fallback, the account is flagged for IdP re-enrolment, and the next successful IdP contact migrates it. Fallbacks are capped per account and per day; exceeding the cap denies the login with a retry message rather than letting the monolith remain the long-term verifier. The gate counts fallbacks separately, and a rise halts the rollout percentage. Already-migrated users are unaffected by hook outages because their credentials live in the IdP. Rollback at any percentage is a flag change.\n\nDormant accounts: they stay in the monolith's table with bcrypt hashes and are marked not-yet-migrated. They migrate on their next login through the same hook path, and there is no batch job or bulk copy of hashes. The end state is fixed now so the cleanup is unambiguous: the hook remains available for a stated 90 days after the local-login disable in week 11, and then a dated reset campaign with long notice covers every account still unmigrated. The bcrypt column is deleted only after that campaign closes, so no account is silently stranded at cleanup. If the product decision is late, the reset campaign and column deletion move to the next quarter, and the hook stays live until then.\n\nSessions while both systems are live: the monolith's server-side session store remains the single source of session truth. A user logged in through the IdP receives an ID token, which the monolith exchanges for its own session cookie and records the IdP session identifier against it. Existing local sessions are not invalidated, so the migration does not log anyone out. The monolith re-validates each IdP-backed session at a fixed interval (for example every 15 minutes) by checking the IdP session or refresh token; a revoked or expired IdP session ends the local session on that check. Back-channel logout notifications from the IdP are handled immediately where the IdP supports them. Sessions created before cutover have no IdP identifier and are left to expire on their existing lifetime, and they are never extended. Logout clears the local session and, through OIDC end-session, the IdP session; if the IdP cannot be reached, the local session is still cleared, which is the safe default.\n\nPhase 4 (week 10): freeze and verify. Confirm that nearly all logins go through the IdP, that hook volume has tailed off to dormant accounts, and that no regressions are open. Keep local login code and hashes present but disabled.\n\nWeeks 10-13 day-level schedule. Days 1-2 of week 10: freeze gate review against the Phase 3 metrics. Days 3-4: take the encrypted, access-controlled backup of the users table and verify it restores. Day 5: product sign-off on the dormant-user policy and the cleanup scope. Week 11, days 1-5: disable local login for all users behind a flag for one full week while the hook stays live; the one-hour rollback is a flag re-enable, valid only while the bcrypt column exists. Week 12: if no regression is open, remove local login UI and endpoints, delete the bcrypt column, and rotate and revoke the shared secret. Week 13: retire feature flags, remove dual-path session code, update the security documentation, runbook and offboarding checklist, and close with the retrospective. Items that slip move to the next quarter in this order: the reset campaign, then column deletion, then the flag and session-code cleanup. The hook and the one-hour flag rollback are never removed while an unmigrated account exists.\n\nPoint of no return: deleting the bcrypt column and the local login endpoints is the first step that cannot be undone within an hour. It is reached only after the encrypted backup is verified, the week-long local-disable window has passed without regression, and product has signed off. From that moment a never-migrated user cannot be verified by the monolith at all, which is why the reset campaign must precede it.\n\nCaveats and open questions: the hook's behaviour under the IdP's rate limits and outages must be confirmed in writing before Phase 2, since a timeout fails that login and the capped fallback is what covers it. The bcrypt cost factor must be confirmed against the IdP's accepted hash parameters before Phase 2. The dormant-user policy is the main open product decision and must be settled by the end of week 2. Three part-time engineers alongside product work is tight, so any slippage moves the cleanup into the next quarter rather than skipping a reversible gate."
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00617094,
+    "elapsedMs": 47539,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 1,
+        "sha256": "fc7e4c32a46f5a658eb31ce8c7c22b2c5f9c6dc5de48341ffc97ae5af83416f5"
+      }
+    }
+  },
+  "words": 1167,
+  "wordBudget": 900
+}

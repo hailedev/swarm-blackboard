@@ -1,0 +1,70 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:45:08.542Z",
+  "spentUsd": 0.0016941750000000002,
+  "outcome": "answered",
+  "text": "Recommendation: move authentication to the identity provider (IdP) with a strangler-pattern migration over the quarter. The monolith stays the authority for credentials and sessions until a single, deliberately late, irreversible step. Credentials migrate lazily at login through the provider's import hook, so no user is ever forced to reset a password, and every step before the point of no return is additive and flag-gated, so any failure is reversed in minutes by toggling a flag.\n\nWeeks 1-2 (foundations, no user impact): inventory every code path that authenticates or reads a session (login, password change, reset, API tokens, background jobs, admin tools). Stand up the IdP tenant, configure an OIDC client for the monolith in staging, and build the migration hook: an endpoint the IdP calls with a username and password, which the monolith verifies against its bcrypt hash and answers with the profile claims. Deploy the hook behind a flag that is off. True afterwards: production behaves exactly as before and the IdP is unused. Rollback: delete the unused tenant configuration.\n\nWeeks 3-4 (canary login): add an OIDC authorisation-code-with-PKCE login path in the monolith for an allow-listed set of staff and beta accounts. The monolith validates the ID token, maps the subject claim to the existing user row through a new nullable IdP-subject column, and creates its own server-side session. True afterwards: canary users authenticate through the IdP, everyone else is unchanged. Rollback: turn the flag off; all users return to the local form.\n\nWeeks 5-7 (lazy credential migration and ramp): enable the hook for everyone. When a user submits a password at the IdP, the IdP calls the hook, the monolith verifies the bcrypt hash, and on success the IdP stores its own native hash and the monolith records migrated=true. The hook is idempotent and never logs plaintext. Ramp routing 1%, 10%, 50%, 100% with health checks on login success rate, hook latency, lockouts and error budget at each step. Rollback: lower the percentage. Users already imported keep working because the monolith still holds their hash, so this step is reversible for routing without losing credentials.\n\nUsers who do not log in during the quarter: they keep their bcrypt hash in the monolith, which stays valid. The local form and hook stay live, so a dormant user who returns is imported at that moment with no reset. In weeks 10-11 an optional bulk job can push remaining bcrypt hashes to the IdP through its import API, but only if the provider accepts bcrypt at import and a sample verifies; the job writes only to the IdP and is idempotent, so stopping it is safe. Whatever remains is a tail of known size, tracked by a query on migrated=false.\n\nSessions while both systems are live: there are two session stores, the IdP's SSO session and the monolith's server-side session. The monolith keeps its own session table as the authority for its requests, minted from a validated ID token, so every request resolves to a monolith session. Keep the monolith session lifetime as the stricter bound and set the IdP lifetime at or above it, so an SSO user does not meet a surprise prompt. Logout clears both: the monolith deletes its session and calls the IdP end-session endpoint, and back-channel logout is used where supported. Test session fixation and concurrent-login behaviour before ramping past 10%. Rollback to local login leaves existing monolith sessions valid, since they were issued by the monolith.\n\nWeeks 8-9 (routing and observability): route logins through the IdP by default, with the local form retained behind a flag as an emergency path. Add dashboards for hook failure rate, migration count, token validation errors and duplicate-account detection. Check that username and email normalisation match between systems so the same person cannot end up with two accounts. Password changes and resets are routed through the IdP so new credentials are written there and mirrored back to the bcrypt column while that column still exists.\n\nWeek 11 (rehearsal and go/no-go): run a full game-day in staging and a production shadow, including a timed rollback to the monolith path that must complete inside one hour. Set explicit criteria for the irreversible step: under 0.5% of active users on the fallback path, no open Sev-1 for seven days, the rollback rehearsal passed, and a restore from the encrypted backup rehearsed. The go/no-go is a team decision against these criteria, not a calendar date.\n\nPoint of no return (week 12): the irreversible act is removing the monolith as the authority for passwords. Stop accepting local password checks, so new credentials exist only at the IdP and the local hashes would drift if used again. Reach it safely by first making the local form read-only for a soak period, keeping the hook live for any remaining user, and taking an encrypted snapshot of the users table and hash column. Perform the flag flip in a low-traffic window with the rollback runbook staged and a named on-call owner for the following hour. Restoration of password logins is possible only from that snapshot, which is why the retention window matters.\n\nAfter the point of no return: once the retention window has passed, delete the bcrypt column and the monolith session table, remove the local login code and the hook, delete the dual-write sync and the migration service credentials, remove the feature flags, and archive the migration audit log for compliance. Keep the monolith as an OIDC client only.\n\nCaveats and open questions: confirm that the provider accepts bcrypt hashes at import and whether it stores them or re-hashes on first verify, since this decides whether the dormant tail can be moved in bulk and whether the provider ever holds a copy you can port away from. Confirm the hook's timeout and retry behaviour so a slow monolith does not lock users out. Confirm data-processing terms and retention for sending password material to a third party. Decide the dormant-account deadline with product and support, and check whether mobile or API-key clients need their own path, since this plan assumes browser sessions. Three part-time engineers covering dual-running on-call is the tightest resource constraint; agree a rollback owner and rota for the ramp weeks, because the one-hour reversibility guarantee depends on someone being able to flip flags immediately.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 855,
+        "costUsd": 0.000942,
+        "latencyMs": 10216,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 878,
+        "costUsd": 0.0009125,
+        "latencyMs": 9819,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 932,
+        "costUsd": 0.000992,
+        "latencyMs": 10019,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5643,
+        "outputTokens": 2016,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 975,
+        "reasoningTokens": 0,
+        "costUsd": 0.0016941750000000002
+      },
+      "latencyMs": 8881,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1039,
+      "costUsd": 0.0016941750000000002
+    },
+    "calls": 4,
+    "costUsd": 0.004540675,
+    "elapsedMs": 38935,
+    "prompt": {
+      "version": 2,
+      "sha256": "9cd1dcf10ccabd6c65af9b4e9f60af32b878779b3a02c62f3d1ae34d317b2612"
+    }
+  },
+  "words": 1039,
+  "wordBudget": 900
+}

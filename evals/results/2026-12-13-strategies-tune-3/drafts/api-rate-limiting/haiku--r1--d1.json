@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku",
+  "run": 1,
+  "index": 1,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:44:18.961Z",
+  "spentUsd": 0.0007693999999999999,
+  "text": "Recommendation: implement a token bucket per customer and per region, with a per-customer global budget enforced asynchronously, keep the hot-path check local and in-memory, and fail open when the shared store is slow or unavailable. The bucket's capacity equals the per-minute allowance (600 for a typical paying plan, 60 for free), and its refill rate is allowance divided by sixty seconds, so a client may spend its full minute's quota instantly and then wait for refill. This directly fits the bursty scheduled job that sends its whole minute in two seconds and goes quiet.\n\nWhy token bucket: a fixed-window counter resets at minute boundaries and lets a client send double its quota across a boundary, while a sliding-window log is accurate but stores every timestamp and costs too much at 6,000 requests per minute. A leaky bucket smooths output and would delay or reject the legitimate burst the customer paid for. Token bucket permits bursts up to capacity while enforcing the long-run average, which is exactly the contract a per-minute quota expresses.\n\nState and regions: each region keeps a local bucket for every customer in memory, so the check costs a few microseconds and comfortably fits the five-millisecond budget with no network round trip. To share a customer's quota across regions, each region is allotted a share of the global budget (for example one third each, rebalanced toward regions with recent demand), and periodically (every few hundred milliseconds) exchanges usage counts with a replicated store or with peer regions. Between syncs, a customer whose requests spread across regions can overspend its global quota by up to roughly the unsynced traffic: at 6,000 per minute and a 500 millisecond sync interval the worst-case overshoot is on the order of 100 requests, about 1.7 percent. Free-tier limits of 60 per minute are more sensitive, since a one-second sync gap can let a client use several times its allowance in a worst case; for free accounts, the design should accept a tighter per-region share and shorter sync interval, trading a little more store traffic for accuracy.\n\nSlow or down store: the limiter must never block a request on the shared store. Local buckets continue to enforce each region's share regardless of sync status, so a store outage degrades global accuracy but not availability or local protection. Store calls run with a timeout of a few milliseconds and a circuit breaker; while the breaker is open, the region enforces its local share only and emits an alarm. Failing open means that during an outage a customer can exceed its global quota, which is the intended trade-off: a limiter that takes the API down is worse than a temporarily over-permissive one. Abuse protection is preserved because each region still caps every customer at its local share.\n\nClient visibility: every response carries headers stating the limit, remaining tokens, and seconds until the bucket refills enough for one request, for example RateLimit-Limit, RateLimit-Remaining, and RateLimit-Reset. When a request is rejected, the API returns 429 Too Many Requests with a Retry-After header in seconds. Clients should retry after that delay with jitter, and should prefer spreading scheduled work rather than hammering at the reset moment. Because the limit is per customer, not per region, a client routed to a different region sees a consistent view only up to the sync accuracy described above; the headers reflect the local bucket and may briefly differ across regions.\n\nWhat the design gets wrong: global quota can be overspent by roughly 1 to 2 percent at steady high load and substantially more during store outages or sync lag on free tiers, and during failover a customer may briefly obtain more than its plan allows. Per-region shares also mean a customer concentrated in one region is effectively limited to its share rather than the full quota, which can reject legitimate traffic earlier than a perfectly global counter would; rebalancing mitigates but does not eliminate this. Open questions for the team: how much overspend the business accepts for paying tiers, whether free-tier accuracy justifies a dedicated synchronous path, and whether billing requires exact counts, which would argue for metering separately from enforcement.",
+  "words": 688,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1054,
+      "outputTokens": 1328,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0007693999999999999
+    },
+    "latencyMs": 8126,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

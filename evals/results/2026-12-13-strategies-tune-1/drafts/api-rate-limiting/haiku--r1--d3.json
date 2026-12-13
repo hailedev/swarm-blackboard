@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku",
+  "run": 1,
+  "index": 3,
+  "commit": "0f81f7e",
+  "tries": 1,
+  "at": "2026-12-13T02:25:26.700Z",
+  "spentUsd": 0.0008499,
+  "text": "Recommendation: implement a token bucket per customer and per region, with the bucket capacity set to the plan's per-minute allowance and the refill rate set to that allowance divided by sixty seconds. A paying customer on a 600-per-minute plan gets a capacity of 600 tokens refilling at 10 per second; a free client gets 60 tokens refilling at one per second. Enforce this locally in each region in memory on the request path, and reconcile against a shared store asynchronously. This keeps the hot path well under five milliseconds and keeps the API serving even when shared storage fails.\n\nWhy a token bucket fits bursty clients: a fixed window counter resets at minute boundaries, so a client that spends its quota in two seconds is blocked for the remaining fifty-eight seconds, which is correct in total but feels punitive, and it also allows double bursts across a window edge. A sliding window log is accurate but stores a timestamp per request, which is memory-heavy at 6,000 requests per minute across many customers. A leaky bucket smooths output to a constant rate and would queue or reject the scheduled job's burst even though its average is within plan. The token bucket accumulates unused allowance up to the full minute's capacity, so a job that has been idle can spend 600 requests immediately, then must wait for refill. That matches the stated behaviour exactly.\n\nState and multi-region sharing: each region holds its own bucket for each customer in process memory, so the per-request check is a local arithmetic operation with no network hop. Regions periodically (for example every 200 to 500 milliseconds) publish their consumed counts to a regional or global counter store and read back the totals of the other regions, adjusting their local buckets. Because a client's requests can land in any region, a customer could in the worst case consume its full capacity in each of the three regions before the others learn about it. The inaccuracy is therefore bounded by roughly three times the plan limit during the sync interval, and in steady state by the amount that can be consumed in one sync period on the other regions. To cap this, each regional bucket is allocated a share, for example the plan limit divided by three, plus a small shared overflow pool that regions draw from when they see spare global capacity. This trades a little burst capacity for a tighter overall bound. The honest statement is that the design can overshoot a customer's plan by up to the sync-lag window times the request rate, and the team should measure that against what it considers acceptable overage.\n\nStorage failure: the request path never waits on the shared store. Reads and writes to it run asynchronously with short timeouts, typically under 20 milliseconds, and a circuit breaker opens after a few consecutive failures. While the breaker is open, each region enforces its local bucket with its own share of the limit, so enforcement degrades to a conservative per-region cap rather than disappearing. If the shared store is down for a long time, a customer may get somewhat more than the global plan in aggregate, but no request is ever blocked on the store and the API keeps serving. Failure of the local limiter itself, such as an exception in the bucket code, should fail open with logging and an alert, because blocking all traffic to protect against a limiter fault is worse than briefly exceeding limits.\n\nWhat clients see and how they learn limits: every response carries headers for the limit, the remaining tokens, and the time until the bucket is full again, in the style of RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset. A throttled request receives HTTP 429 with a Retry-After header giving the seconds until one token is available, computed from the local bucket. Clients should back off with jitter and honour Retry-After rather than retrying immediately, since immediate retries from many clients synchronise into thundering herds. Because limits are enforced per region and synced, the Remaining header can be slightly optimistic when the client's requests have just landed in another region; clients must treat it as a hint and handle 429 regardless.\n\nSummary of what the design gets wrong: cross-region accuracy is approximate, with overshoot bounded by sync lag, and the bound grows if the shared store is degraded. Free-tier limits at 60 per minute are coarse, so a single client's sustained rate is enforced with at most one-second granularity. Per-region shares make the system conservative for customers whose traffic is concentrated in one region, which may throttle them earlier than their global plan allows. These trade-offs are deliberate in exchange for a hot path that stays fast and an API that stays up, and the team should validate the sync interval and overflow pool sizing with load tests before committing to specific numbers.",
+  "words": 807,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1054,
+      "outputTokens": 1489,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008499
+    },
+    "latencyMs": 9020,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}
