@@ -21,16 +21,31 @@ import {
 import { describeVoid, PassBudget, type MonthGuard, type SwarmOutcome } from './pass';
 import type { Problem } from './problems';
 import { weightedPercent } from './scoring';
+import {
+  createDraftPool,
+  draftArms,
+  readAnyAnswer,
+  runRefine,
+  runSample,
+  runThinkingCall,
+  scoredAs,
+  type StrategyContext,
+  type StrategyOutcome,
+} from './strategies';
+import type { StrategyPrompts } from './strategy-prompts';
 import type { RunSwarm } from './swarm-runner';
 import { isShort, wordCount } from './words';
 
 // A measurement (`pnpm eval:measure`): several arms on every problem, each answer scored
 // alone against the rubric, several times. An arm is one call of a model (the baseline's
-// prompt, unchanged) or a swarm profile run several times per problem; every arm is asked
-// for the same number of words. Two stages, each resumable and each under a dollar cap of
-// its own that holds across invocations, enforced here in code (CLAUDE.md rule 4):
+// prompt, unchanged), a swarm profile run several times per problem, or one of the trial
+// strategies of ADR-0017 (strategies.ts): the call with a model that thinks, three drafts
+// merged, or a draft critiqued and rewritten. Every arm is asked for the same number of
+// words. Two stages, each resumable and each under a dollar cap of its own that holds
+// across invocations, enforced here in code (CLAUDE.md rule 4):
 //
 //   generate  makes the answers                        (answers/<problem>/<arm>[--rN].json)
+//             and the drafts they start from           (drafts/<problem>/<alias>--rN--dK.json)
 //   score     scores each answer alone, N times        (scores/<problem>/<arm>[--rN]--sK.json)
 //
 // A stage skips whatever is already on disk and tries again only what `failed`. Nothing is
@@ -180,6 +195,15 @@ export interface SwarmArm {
   paid: boolean;
 }
 
+/** What the trial strategies need on top of a call arm's model (ADR-0017). */
+export interface StrategyDeps {
+  prompts: StrategyPrompts;
+  /** The model behind an alias for the calls that are not drafts: thinking, merge, critique, rewrite. */
+  stepModel(alias: string): Result<Model, string>;
+  /** Whether a call arm's alias is a model that thinks: its call is then given room for it. */
+  thinks(alias: string): boolean;
+}
+
 export interface GenerateDeps {
   store: MeasureStore;
   /** Sizes every answer's allowance; no call is made to it unless it is also an arm. */
@@ -193,6 +217,8 @@ export interface GenerateDeps {
   commit: string | null;
   now(): number;
   log(line: string): void;
+  /** Present when the measurement has a strategy arm; without it such an arm fails. */
+  strategies?: StrategyDeps;
 }
 
 const swarmDetail = (outcome: SwarmOutcome): AnswerDetail => ({
@@ -241,8 +267,8 @@ export const runGenerate = async (
   const allowanceOf = new Map(sizes.map((size) => [size.problemId, size.maxOutputTokens]));
 
   // The cap is the stage's, not the invocation's: what earlier invocations spent is in
-  // the records they left.
-  const before = (await deps.store.listAnswers()).reduce((sum, a) => sum + a.spentUsd, 0);
+  // the records they left, the drafts of the pool included.
+  const before = await generateSpentUsd(deps.store);
   const budget = new PassBudget(options.capUsd);
   budget.charge(before);
   const tally = emptyTally(options.capUsd, before);
@@ -250,6 +276,36 @@ export const runGenerate = async (
   const tags = (role: string) => ({ role, runId: `eval:${options.sessionId}`, round: 0 });
   // Why paid items are no longer attempted, once they are not: free arms go on regardless.
   let stopped: string | null = null;
+  /**
+   * Why no paid item is to be attempted any more, or null: a refusal met earlier, or the
+   * month's limit, which is re-read before each paid item.
+   */
+  const paidStop = async (): Promise<string | null> => {
+    if (stopped !== null || deps.month === null) return stopped;
+    const spentUsd = await deps.month.spentUsd();
+    if (spentUsd >= deps.month.limitUsd) {
+      stopped = `monthly_budget: $${spentUsd.toFixed(4)} of $${deps.month.limitUsd.toFixed(2)} spent`;
+    }
+    return stopped;
+  };
+  // The drafts every sample and refine arm on a model starts from: made once, when the
+  // first arm asks, by the call arm's own function, and paid from the stage's cap.
+  const pool = createDraftPool({
+    store: deps.store,
+    callModel: (alias) => deps.callModel(alias),
+    budget,
+    runCapUsd: options.runCapUsd,
+    paidStop,
+    onRefusal: (kind) => {
+      stopped = kind;
+    },
+    commit: deps.commit,
+    now: () => deps.now(),
+    tags: tags('eval-draft'),
+    log: (line) => {
+      deps.log(line);
+    },
+  });
 
   const keys = answerKeys(
     options.problems.map((p) => p.id),
@@ -257,6 +313,9 @@ export const runGenerate = async (
     options.runs,
   );
   for (const key of keys) {
+    const arm = key.arm;
+    // A draft arm is derived from the pool: it has no answer of its own to make.
+    if (arm.kind === 'draft') continue;
     tally.items += 1;
     const problem = problemOf.get(key.problemId);
     const allowance = allowanceOf.get(key.problemId);
@@ -315,21 +374,88 @@ export const runGenerate = async (
       tally.notRun += 1;
       deps.log(`   ${name}: not run (${why})`);
     };
-    /**
-     * Why no paid item is to be attempted any more, or null: a refusal met earlier, or the
-     * month's limit, which is re-read before each paid item.
-     */
-    const paidStop = async (): Promise<string | null> => {
-      if (stopped !== null || deps.month === null) return stopped;
-      const spentUsd = await deps.month.spentUsd();
-      if (spentUsd >= deps.month.limitUsd) {
-        stopped = `monthly_budget: $${spentUsd.toFixed(4)} of $${deps.month.limitUsd.toFixed(2)} spent`;
-      }
-      return stopped;
-    };
 
-    if (key.arm.kind === 'call') {
-      const model = deps.callModel(key.arm.alias);
+    // The trial strategies (ADR-0017): a call of a model that thinks, a sample arm, a
+    // refine arm. Each is held to the run cap as the cap on one answer, its drafts counted.
+    const thinking = arm.kind === 'call' && deps.strategies?.thinks(arm.alias) === true;
+    if (arm.kind === 'sample' || arm.kind === 'refine' || thinking) {
+      const strategies = deps.strategies;
+      if (strategies === undefined) {
+        await keep(
+          record({ outcome: 'failed', why: 'this invocation was given no strategy prompts' }, null),
+        );
+        continue;
+      }
+      // The models it will call: the one that drafts, as a call arm's, then the others.
+      const models =
+        arm.kind === 'sample'
+          ? [deps.callModel(arm.alias), strategies.stepModel(arm.merger)]
+          : arm.kind === 'refine'
+            ? [deps.callModel(arm.writer), strategies.stepModel(arm.critic)]
+            : [strategies.stepModel(arm.alias)];
+      const unknown = models.find((model) => !model.ok);
+      if (unknown !== undefined) {
+        await keep(record({ outcome: 'failed', why: unknown.error }, null));
+        continue;
+      }
+      if (models.some((model) => model.ok && model.value.pricing !== null)) {
+        const stop = await paidStop();
+        if (stop !== null) {
+          notRun(stop);
+          continue;
+        }
+      }
+      const context: StrategyContext = {
+        problem,
+        run: key.run,
+        allowance,
+        wordBudget: options.wordBudget,
+        answerCapUsd: options.runCapUsd,
+        budget: {
+          get remainingUsd() {
+            return budget.remainingUsd;
+          },
+          charge,
+        },
+        ownSpentUsd: () => cost,
+        prompts: strategies.prompts,
+        pool,
+        stepModel: (alias) => strategies.stepModel(alias),
+        tags,
+      };
+      let outcome: StrategyOutcome;
+      if (arm.kind === 'sample') outcome = await runSample(arm, context);
+      else if (arm.kind === 'refine') outcome = await runRefine(arm, context);
+      else {
+        const model = models[0];
+        if (model === undefined || !model.ok) continue;
+        outcome = await runThinkingCall(model.value, context);
+      }
+      if (outcome.outcome === 'not_run') {
+        notRun(outcome.why);
+        continue;
+      }
+      if (outcome.outcome === 'failed') {
+        if (outcome.refusal !== null) stopped = outcome.refusal;
+        await keep(record({ outcome: 'failed', why: outcome.why }, null));
+        continue;
+      }
+      await keep(
+        outcome.outcome === 'void'
+          ? record(
+              { outcome: 'void', why: outcome.why, text: outcome.text, detail: outcome.detail },
+              options.wordBudget,
+            )
+          : record(
+              { outcome: 'answered', text: outcome.text, detail: outcome.detail },
+              options.wordBudget,
+            ),
+      );
+      continue;
+    }
+
+    if (arm.kind === 'call') {
+      const model = deps.callModel(arm.alias);
       if (!model.ok) {
         await keep(record({ outcome: 'failed', why: model.error }, null));
         continue;
@@ -374,6 +500,7 @@ export const runGenerate = async (
         latencyMs: made.latencyMs,
         attempts: made.attempts,
         truncated: made.truncated,
+        thinkingRoomTokens: 0,
       };
       await keep(
         made.void
@@ -387,7 +514,7 @@ export const runGenerate = async (
     }
 
     // A swarm arm. Its models are built now, when the first run is due.
-    const swarm = await deps.swarm(key.arm.profile);
+    const swarm = await deps.swarm(arm.profile);
     if (!swarm.ok) {
       await keep(record({ outcome: 'failed', why: swarm.error }, null));
       continue;
@@ -459,7 +586,18 @@ export const runGenerate = async (
 
 const describeAnswered = (detail: AnswerDetail): string => {
   if (detail.kind === 'call') {
-    return `${detail.attempts > 1 ? ', on the second attempt' : ''}${detail.truncated ? ', TRUNCATED' : ''}`;
+    return `${detail.attempts > 1 ? ', on the second attempt' : ''}${detail.truncated ? ', TRUNCATED' : ''}${detail.thinkingRoomTokens > 0 ? `, ${String(detail.usage.reasoningTokens)} thinking tokens` : ''}`;
+  }
+  if (detail.kind === 'sample') {
+    return `, ${String(detail.merged)} drafts merged${(detail.merge?.attempts ?? 1) > 1 ? ' on the second attempt' : ''}${detail.merge?.truncated === true ? ', TRUNCATED' : ''}, ${String(detail.calls)} calls and $${detail.costUsd.toFixed(4)} with its drafts`;
+  }
+  if (detail.kind === 'refine') {
+    const findings = detail.rounds
+      .map((round) =>
+        round.critique.failed ? 'unreadable' : String(round.critique.findings.length),
+      )
+      .join(' then ');
+    return `, ${String(detail.revisions)} rewrite(s) after ${findings === '' ? 'no critique' : `${findings} finding(s)`}, stopped: ${detail.stopped}, ${String(detail.calls)} calls and $${detail.costUsd.toFixed(4)} with its draft`;
   }
   const notes = [`${detail.reason} after ${String(detail.rounds)} rounds`];
   if (detail.stage !== 'final') notes.push(`a DRAFT (${detail.writeUpFailure ?? 'no write-up'})`);
@@ -504,15 +642,17 @@ export const runScore = async (options: ScoreOptions, deps: ScoreDeps): Promise<
 
   const keys = scoreKeys(
     options.problems.map((p) => p.id),
-    options.arms,
+    armsToScore(options.arms),
     options.runs,
     options.scores,
   );
   for (const key of keys) {
     const problem = problemOf.get(key.problemId);
-    const answer = await deps.store.readAnswer(key);
+    const answer = await readAnyAnswer(deps.store, key);
     // Only an answer is scored: a void one is left out of the means, a failed one is not there.
     if (problem === undefined || answer?.outcome !== 'answered') continue;
+    // A refine answer no rewrite changed is its starting draft: it takes that draft's scores.
+    if (scoredAs(answer) !== null) continue;
     tally.items += 1;
     const prior = await deps.store.readScore(key);
     if (prior?.outcome === 'scored') {
@@ -584,6 +724,19 @@ export const runScore = async (options: ScoreOptions, deps: ScoreDeps): Promise<
   tally.stageSpentUsd = budget.spentUsd;
   return tally;
 };
+
+/**
+ * The arms whose answers are scored: the measurement's own, and before them the starting
+ * drafts its sample and refine arms built on (`draft:<alias>`, ADR-0017).
+ */
+export const armsToScore = (arms: readonly Arm[]): Arm[] => [...draftArms(arms), ...arms];
+
+/** What stage 1 has spent so far: every answer's own calls, and every draft of the pool once. */
+export const generateSpentUsd = async (
+  store: Pick<MeasureStore, 'listAnswers' | 'listDrafts'>,
+): Promise<number> =>
+  (await store.listAnswers()).reduce((sum, a) => sum + a.spentUsd, 0) +
+  (await store.listDrafts()).reduce((sum, d) => sum + d.spentUsd, 0);
 
 /** What a stage's invocation did, in one line. */
 export const describeTally = (stage: string, tally: StageTally, unit: string): string =>

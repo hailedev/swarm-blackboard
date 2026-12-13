@@ -67,6 +67,37 @@ A pass sets one swarm run against one baseline call and judges the pair. A measu
 
 `spot-check/<problem>.md` writes three problems out in full for a human to read: where the swarm leads its call by most, where the call leads by most, and the closest, each with the judge's reasons.
 
+### Simple strategies as arms (ADR-0017)
+
+```
+pnpm eval:measure generate --label strategies --beside closing --profile cheap --runs 2 --max-cost 1.50 --yes \
+  --arms call:haiku-think,sample:haiku,refine:haiku,sample:local-fast,refine:local-fast,sample:local-fast+haiku,refine:local-fast+haiku
+pnpm eval:measure score  --label strategies --scores 2 --max-cost 5.25 --yes
+pnpm eval:measure report --label strategies
+```
+
+Three ways of spending more than one call on an answer, each simpler than the swarm, measured as arms like any other: the same words asked for by the same sentence, the same void rule, and the run cap ($0.03) as the cap on one answer, the sum of its calls.
+
+- **`call:<alias>` on an Anthropic alias with `think: true`** (`call:haiku-think`) is the call arm unchanged except that the model thinks. Thinking is billed as output, so the call gets 8,000 output tokens of room on top of the answer's allowance; the word budget does not move. A reply that stops on its allowance is asked for once more, and is void if it stops there again.
+- **`sample:<alias>[+<merger>]`** makes three independent drafts, then one merge call (by `<alias>` unless a merger is named) that sees the problem and the drafts and writes one new answer. A void draft is left out; with fewer than two left the answer is void.
+- **`refine:<writer>[+<critic>]`** takes one draft, has a critic (the writer's model unless one is named) list what is wrong with it, and has the writer rewrite the whole answer for the blocking and major findings; then once more. It stops early when a critique has nothing blocking or major, and the answer is then the draft, or the first rewrite, as it stands. The critic sees the problem and the answer, never the rubric. A critique over eight findings is trimmed to the eight most severe, never rejected.
+- **A draft is exactly what `call:<alias>` makes**, by the same function. Drafts live in a pool, `drafts/<problem>/<alias>--r<run>--d<1..3>.json`, three to a run, and every arm that starts from a model's drafts starts from the same ones, so a merger and a critic, or two mergers on different models, are compared like for like. A draft is paid for once. A run's **starting draft** is its first that is not void: the one a refine arm rewrites.
+- **`draft:<alias>`** is an arm nobody asks for: the starting draft of each run, scored like any answer. It is what one call of the model gave in the very run the strategies built on, so the main comparison is within a run: run r of an arm minus run r of its draft arm. A refine answer that no rewrite changed is its starting draft word for word and takes that draft's scores instead of being judged again.
+- **The three prompts** are `evals/prompts/merger.md`, `critic.md` and `reviser.md`, each with a `version:` in its front matter. A test pins every version to the hash of its file (`strategy-prompts.test.ts`): change the text, bump the version and update the pin. A measurement records the versions it started with and refuses to generate once a file differs. The prompt of each call is built in code: the problem, then the drafts (or the answer and the findings), then the length sentence.
+- **`--beside <label>`** shows the arms of an earlier measurement of the same problems in this one's report, read from its records. Nothing of the earlier measurement is generated or scored again, and nothing is written to its folder.
+
+The report of such a measurement (`strategies-report.ts`) has the account of stage 1 with the pool (drafts void, which draft each run started from), what each sample arm merged, the findings of each refine arm per round by severity and how often it stopped early, and the thinking tokens per answer. Once scores exist it adds:
+
+- one table of every arm, the earlier measurement's and the draft arms included: mean and spread over problems, answers at 100 %, and cost, calls and minutes per answer (a sample or refine answer counts the drafts it used);
+- for every arm, the mean on the rubric's `correctness` criterion beside the mean on all the other criteria, each as a share of the points available, on the problems that have that criterion;
+- one table of verdicts: every comparison with its mean difference, its standard error, and whether the difference is inside two standard errors (not established), ahead or behind;
+- the comparisons problem by problem: each arm against the draft it started from, paired by run; against the single call of the earlier measurement on every model the arm uses; and against the earlier swarm whose answer the same model writes;
+- the run-to-run spread of every arm with more than one run (for a draft arm, how far one call of the model moves from call to call), the judge against itself, and every arm per problem.
+
+`spot-check/<arm>--<problem>.md` writes out three problems for the best new arm on each model: the draft it started from, its answer, every score with the judge's reasons, and the findings or the drafts that went into it.
+
+The prompts are tuned on the development set only, and only for their mechanics, without the judge: each round is a small measurement of its own (`--label strategies-tune-<n> --runs 1 --problems api-rate-limiting,oidc-migration,teen-reading-programme`) whose answers are read against a checklist (long enough and not cut off, no mention of the drafts or the review, findings that name a place and are not about style, a rewrite that keeps most of its draft).
+
 ## Development set and held-out problems
 
 While Phase 5's Step 2 changes the controller, three problems are the development set: `api-rate-limiting`, `oidc-migration` and `teen-reading-programme`. Every pilot, rehearsal and per-change pass runs on those three (`--problems api-rate-limiting,oidc-migration,teen-reading-programme`), on `dev` as well as on a paid profile. The other seven are held out: nothing runs on them until one full pass at the end of Step 2, so that pass measures the swarm on problems no change was tuned against.

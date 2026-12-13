@@ -1,4 +1,10 @@
-import { createFakeModel, type FakeModel, type ModelPricing } from '@team/core';
+import {
+  createFakeModel,
+  type FakeModel,
+  type FakeResponse,
+  type ModelPricing,
+  type ModelRequest,
+} from '@team/core';
 import { z } from 'zod';
 
 // Stand-ins for the baseline and the judge under `--fake` (and in tests): deterministic,
@@ -7,6 +13,13 @@ import { z } from 'zod';
 
 export const FAKE_BASELINE_USAGE = { inputTokens: 900, outputTokens: 450 };
 export const FAKE_JUDGE_USAGE = { inputTokens: 2_600, outputTokens: 500 };
+export const FAKE_CRITIQUE_USAGE = { inputTokens: 1_400, outputTokens: 300 };
+/** A scripted call of a model that thinks: most of its output is thinking. */
+export const FAKE_THINKING_USAGE = {
+  inputTokens: 900,
+  outputTokens: 1_450,
+  reasoningTokens: 1_000,
+};
 
 /** The words the prompt's length instruction asks for (core, `lengthInstruction`); 0 when it names none. */
 const wordsAskedFor = (prompt: string): number => {
@@ -26,20 +39,22 @@ export const createFakeBaseline = (pricing: ModelPricing | null): FakeModel =>
   createFakeModel({
     id: 'fake-baseline',
     pricing,
-    script: (request) => {
-      const paragraphs = [
-        'Recommendation: adopt the smallest change that addresses the stated pain first, and measure it.',
-        `Reasoning: the problem text (${String(request.prompt.length)} characters) names constraints that rule out the larger options; the modest option keeps them all.`,
-        'Caveats: this is a scripted stand-in for a model answer, written so the harness can be exercised without spending anything.',
-      ];
-      const count = (): number => paragraphs.join(' ').split(/\s+/).length;
-      const target = Math.ceil(wordsAskedFor(request.prompt) * 0.6);
-      for (let step = 1; count() < target; step += 1) {
-        paragraphs.push(`Step ${String(step)}: ${STEP}`);
-      }
-      return { object: { paragraphs }, usage: FAKE_BASELINE_USAGE };
-    },
+    script: (request) => ({ object: fakeAnswer(request.prompt), usage: FAKE_BASELINE_USAGE }),
   });
+
+const fakeAnswer = (prompt: string): { paragraphs: string[] } => {
+  const paragraphs = [
+    'Recommendation: adopt the smallest change that addresses the stated pain first, and measure it.',
+    `Reasoning: the problem text (${String(prompt.length)} characters) names constraints that rule out the larger options; the modest option keeps them all.`,
+    'Caveats: this is a scripted stand-in for a model answer, written so the harness can be exercised without spending anything.',
+  ];
+  const count = (): number => paragraphs.join(' ').split(/\s+/).length;
+  const target = Math.ceil(wordsAskedFor(prompt) * 0.6);
+  for (let step = 1; count() < target; step += 1) {
+    paragraphs.push(`Step ${String(step)}: ${STEP}`);
+  }
+  return { paragraphs };
+};
 
 const hash = (text: string): number => {
   let h = 2166136261;
@@ -62,6 +77,66 @@ const soloAnswerIn = (prompt: string): string => {
   const at = prompt.indexOf('# Answer\n\n');
   return at === -1 ? prompt : prompt.slice(at + 10).trim();
 };
+
+/** Whether the request is a critique's (strategies.ts): its schema asks for `findings`. */
+const asksForFindings = (request: ModelRequest<unknown>): boolean =>
+  (z.toJSONSchema(request.schema) as { properties?: Record<string, unknown> }).properties?.[
+    'findings'
+  ] !== undefined;
+
+/** The answer a critique's prompt holds (strategies.ts, `renderCritiquePrompt`). */
+const reviewedAnswerIn = (prompt: string): string => {
+  const at = prompt.indexOf('# Answer under review\n\n');
+  return at === -1 ? prompt : prompt.slice(at + 23).trim();
+};
+
+const FAKE_FINDINGS = [
+  [],
+  [
+    {
+      where: 'Step 2',
+      problem: 'Scripted finding: the figure agreed beforehand is never named.',
+      severity: 'major',
+      fix: 'Name the figure and who agrees it.',
+    },
+    {
+      where: 'Caveats',
+      problem: 'Scripted finding: one caveat repeats the recommendation.',
+      severity: 'minor',
+      fix: 'Say what would change the recommendation.',
+    },
+  ],
+  [
+    {
+      where: 'Recommendation',
+      problem: 'Scripted finding: one success criterion is not answered.',
+      severity: 'blocking',
+      fix: 'Answer it with its steps.',
+    },
+  ],
+] as const;
+
+/**
+ * The model behind the calls of a trial strategy that are not drafts (strategies.ts,
+ * ADR-0017). A merge, a rewrite and a thinking call are answered as the scripted baseline
+ * answers; a critique with findings drawn from a hash of the answer it reviews, so a
+ * scripted measurement walks the paths of a refine arm: clean at once, one rewrite, two.
+ */
+export const createFakeStep = (pricing: ModelPricing | null): FakeModel =>
+  createFakeModel({
+    id: 'fake-step',
+    pricing,
+    script: (request): FakeResponse => {
+      if (asksForFindings(request)) {
+        const findings = FAKE_FINDINGS[hash(reviewedAnswerIn(request.prompt)) % 3] ?? [];
+        return { object: { findings }, usage: FAKE_CRITIQUE_USAGE };
+      }
+      return {
+        object: fakeAnswer(request.prompt),
+        usage: request.tags.role === 'eval-think' ? FAKE_THINKING_USAGE : FAKE_BASELINE_USAGE,
+      };
+    },
+  });
 
 type JudgeSchemaShape = {
   properties?: {

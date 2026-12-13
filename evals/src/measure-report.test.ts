@@ -31,6 +31,9 @@ const manifest = (overrides: Partial<Manifest> = {}): Manifest => ({
   wordBudget: 900,
   runCapUsd: 0.03,
   comparisons: [{ swarm: SWARM, call: CALL }],
+  beside: null,
+  prompts: null,
+  references: {},
   models: { 'call:haiku': 'one call of `haiku`', 'swarm:cheap': 'the `cheap` swarm' },
   caps: { generateUsd: 1.2, scoreUsd: 2.8 },
   fake: false,
@@ -61,6 +64,7 @@ const called = (problemId: string, wordCount = 800): MeasuredAnswer => ({
     latencyMs: 9_000,
     attempts: 1,
     truncated: false,
+    thinkingRoomTokens: 0,
   },
 });
 

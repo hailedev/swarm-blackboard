@@ -465,13 +465,13 @@ export const summarise = (
 
 // ── Markdown ─────────────────────────────────────────────────────────────────────────────
 
-const usd = (value: number): string => `$${value.toFixed(4)}`;
-const num = (value: number | null, digits = 1): string =>
+export const usd = (value: number): string => `$${value.toFixed(4)}`;
+export const num = (value: number | null, digits = 1): string =>
   value === null ? '—' : value.toFixed(digits);
-const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
-const signed = (value: number | null): string =>
+export const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+export const signed = (value: number | null): string =>
   value === null ? '—' : `${value >= 0 ? '+' : ''}${value.toFixed(1)}`;
-const table = (head: readonly string[], rows: readonly (readonly string[])[]): string[] => [
+export const table = (head: readonly string[], rows: readonly (readonly string[])[]): string[] => [
   `| ${head.join(' | ')} |`,
   `|${head.map(() => '---').join('|')}|`,
   ...rows.map((row) => `| ${row.join(' | ')} |`),
