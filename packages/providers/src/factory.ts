@@ -15,6 +15,7 @@ import {
   type AnthropicStructuredOutputMode,
 } from './anthropic';
 import { createOllamaModel, OLLAMA_CHARS_PER_TOKEN } from './ollama';
+import type { Fetch } from './ollama-preflight';
 import { withRetry, type RetryPolicy } from './retry';
 import { traceModel } from './trace';
 
@@ -48,6 +49,8 @@ export interface ModelFactoryOptions {
   /** Default context window for local models; an alias's `numCtx` overrides it. */
   ollamaNumCtx?: number;
   timeouts?: { anthropicMs?: number; ollamaMs?: number };
+  /** The fetch local models are called with; the default is Node's own (ADR-0020). */
+  ollamaFetch?: Fetch;
   charsPerToken?: CharsPerTokenLookup;
 }
 
@@ -102,6 +105,7 @@ export const createModelFactory = (options: ModelFactoryOptions): ModelFactory =
             numCtx: resolved.numCtx ?? options.ollamaNumCtx,
             charsPerToken: charsPerToken(resolved, OLLAMA_CHARS_PER_TOKEN),
             timeoutMs: options.timeouts?.ollamaMs,
+            fetch: options.ollamaFetch,
             now: options.now,
           }),
         );

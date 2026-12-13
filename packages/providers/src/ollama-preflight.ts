@@ -107,6 +107,85 @@ export const preflightOllama = async (
   return ok({ version, models });
 };
 
+/** One model the server has pulled, as `/api/tags` lists it. */
+export interface OllamaInstalledModel {
+  /** The tag a call names it by, e.g. `qwen3.6:35b-mlx`. */
+  name: string;
+  /** What the tag points at: the same tag with another digest is another model. */
+  digest: string;
+  sizeBytes: number | null;
+  parameterSize: string | null;
+  quantization: string | null;
+  format: string | null;
+  modifiedAt: string | null;
+}
+
+export interface OllamaListing {
+  version: string;
+  models: OllamaInstalledModel[];
+}
+
+const TagsReplySchema = z.object({
+  models: z.array(
+    z.object({
+      name: z.string().min(1),
+      digest: z.string().min(1),
+      size: z.number().nonnegative().optional(),
+      modified_at: z.string().optional(),
+      details: z
+        .object({
+          parameter_size: z.string().optional(),
+          quantization_level: z.string().optional(),
+          format: z.string().optional(),
+        })
+        .optional(),
+    }),
+  ),
+});
+
+/**
+ * What the server runs and what it has pulled: its version and every tag with its digest
+ * (ADR-0020). Read-only: two GETs, and nothing is ever pulled. A measurement records this
+ * beside its answers, so a later shift in a local model's scores can be traced to a new
+ * server or a new build behind the same tag.
+ */
+export const listOllamaModels = async (options: {
+  baseUrl: string;
+  fetch?: Fetch;
+  timeoutMs?: number;
+}): Promise<Result<OllamaListing, OllamaPreflightError>> => {
+  const fetchFn = options.fetch ?? globalThis.fetch;
+  const api = ollamaApiUrl(options.baseUrl);
+  const timeoutMs = options.timeoutMs ?? 5_000;
+  const unreachable = (message: string): Result<OllamaListing, OllamaPreflightError> =>
+    err({ kind: 'unreachable', baseUrl: options.baseUrl, message });
+  try {
+    const versionReply = await fetchFn(`${api}/version`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!versionReply.ok) return unreachable(`version: HTTP ${String(versionReply.status)}`);
+    const version = z.object({ version: z.string() }).safeParse(await versionReply.json());
+    const tagsReply = await fetchFn(`${api}/tags`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!tagsReply.ok) return unreachable(`tags: HTTP ${String(tagsReply.status)}`);
+    const tags = TagsReplySchema.safeParse(await tagsReply.json());
+    if (!tags.success) return unreachable('tags: a reply this code cannot read');
+    return ok({
+      version: version.success ? version.data.version : 'unknown',
+      models: tags.data.models.map((model) => ({
+        name: model.name,
+        digest: model.digest,
+        sizeBytes: model.size ?? null,
+        parameterSize: model.details?.parameter_size ?? null,
+        quantization: model.details?.quantization_level ?? null,
+        format: model.details?.format ?? null,
+        modifiedAt: model.modified_at ?? null,
+      })),
+    });
+  } catch (cause) {
+    return unreachable(messageOf(cause));
+  }
+};
+
 export const describeOllamaPreflightError = (error: OllamaPreflightError): string => {
   switch (error.kind) {
     case 'unreachable':

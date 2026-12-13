@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import {
   describeOllamaPreflightError,
+  listOllamaModels,
   preflightOllama,
   probeOllamaFormat,
   type Fetch,
@@ -133,6 +134,97 @@ describe('preflightOllama', () => {
     expect(
       describeOllamaPreflightError({ kind: 'load_failed', model: 'x', message: 'm' }),
     ).toContain('x');
+  });
+});
+
+describe('listOllamaModels', () => {
+  const tags = {
+    models: [
+      {
+        name: 'qwen3.6:35b-mlx',
+        digest: 'e92a3e94bbca',
+        size: 23_600_000_000,
+        modified_at: '2026-09-05T13:01:50+10:00',
+        details: { quantization_level: 'nvfp4', format: 'safetensors' },
+      },
+      { name: 'llama3.3:70b', digest: 'a6eb4748fd29' },
+    ],
+  };
+
+  it('reads the version and every tag with its digest, with two GETs and nothing else', async () => {
+    const { fetch, seen } = fakeFetch({
+      '/version': () => json({ version: '0.40.16' }),
+      '/tags': () => json(tags),
+    });
+    const listed = await listOllamaModels({ baseUrl: 'http://mini:11434/', fetch });
+    expect(listed).toEqual({
+      ok: true,
+      value: {
+        version: '0.40.16',
+        models: [
+          {
+            name: 'qwen3.6:35b-mlx',
+            digest: 'e92a3e94bbca',
+            sizeBytes: 23_600_000_000,
+            parameterSize: null,
+            quantization: 'nvfp4',
+            format: 'safetensors',
+            modifiedAt: '2026-09-05T13:01:50+10:00',
+          },
+          {
+            name: 'llama3.3:70b',
+            digest: 'a6eb4748fd29',
+            sizeBytes: null,
+            parameterSize: null,
+            quantization: null,
+            format: null,
+            modifiedAt: null,
+          },
+        ],
+      },
+    });
+    expect(seen.map((s) => [s.method, s.url])).toEqual([
+      ['GET', 'http://mini:11434/api/version'],
+      ['GET', 'http://mini:11434/api/tags'],
+    ]);
+  });
+
+  it('says unreachable for a server that is down, refuses, or answers something else', async () => {
+    const down = await listOllamaModels({
+      baseUrl: 'http://mini:11434',
+      fetch: () => Promise.reject(new Error('ECONNREFUSED')),
+    });
+    expect(!down.ok && down.error).toEqual({
+      kind: 'unreachable',
+      baseUrl: 'http://mini:11434',
+      message: 'ECONNREFUSED',
+    });
+
+    const refused = fakeFetch({
+      '/version': () => json({ version: '1' }),
+      '/tags': () => new Response('', { status: 503 }),
+    });
+    const bad = await listOllamaModels({ baseUrl: 'http://mini:11434', fetch: refused.fetch });
+    expect(!bad.ok && bad.error).toMatchObject({ kind: 'unreachable', message: 'tags: HTTP 503' });
+
+    const odd = fakeFetch({
+      '/version': () => json({ version: '1' }),
+      '/tags': () => json({ models: [{ name: 'no-digest' }] }),
+    });
+    const unread = await listOllamaModels({ baseUrl: 'http://mini:11434', fetch: odd.fetch });
+    expect(!unread.ok && unread.error).toMatchObject({
+      kind: 'unreachable',
+      message: 'tags: a reply this code cannot read',
+    });
+  });
+
+  it('keeps going without a version it cannot read', async () => {
+    const { fetch } = fakeFetch({
+      '/version': () => json({ nope: true }),
+      '/tags': () => json({ models: [] }),
+    });
+    const listed = await listOllamaModels({ baseUrl: 'http://mini:11434', fetch });
+    expect(listed).toEqual({ ok: true, value: { version: 'unknown', models: [] } });
   });
 });
 

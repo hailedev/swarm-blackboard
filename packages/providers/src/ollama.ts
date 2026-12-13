@@ -3,6 +3,7 @@ import type { LanguageModel } from 'ai';
 import { createOllama } from 'ollama-ai-provider-v2';
 
 import { createAiSdkModel } from './ai-sdk-model';
+import type { Fetch } from './ollama-preflight';
 
 /** Generous enough for a cold load of a 24–39 GB model; the pre-flight warm-up makes that rare. */
 export const OLLAMA_TIMEOUT_MS = 180_000;
@@ -36,6 +37,11 @@ export interface OllamaModelOptions {
   /** Overrides OLLAMA_CHARS_PER_TOKEN, e.g. from agents.yaml. */
   charsPerToken?: number;
   timeoutMs?: number;
+  /**
+   * The fetch the provider calls with. Node's own gives up on a reply whose headers take
+   * over 300 seconds; a caller that expects longer calls passes `patientFetch` (ADR-0020).
+   */
+  fetch?: Fetch;
   now?: () => number;
   /** Test seam: stand in for the model the provider would build. */
   languageModel?: LanguageModel;
@@ -48,7 +54,10 @@ export const createOllamaModel = (options: OllamaModelOptions): Model => {
   const think = options.think ?? false;
   const thinkTokens = think ? (options.thinkTokens ?? OLLAMA_THINK_TOKENS) : 0;
   const charsPerToken = options.charsPerToken ?? OLLAMA_CHARS_PER_TOKEN;
-  const provider = createOllama({ baseURL: ollamaApiUrl(options.baseUrl) });
+  const provider = createOllama({
+    baseURL: ollamaApiUrl(options.baseUrl),
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+  });
   return createAiSdkModel({
     id: options.modelId,
     billing: 'local',

@@ -52,6 +52,8 @@ export type {
   Fetch,
   OllamaFormatProbeOptions,
   OllamaFormatProbeResult,
+  OllamaInstalledModel,
+  OllamaListing,
   OllamaPreflightError,
   OllamaPreflightOptions,
   OllamaPreflightReport,
@@ -59,10 +61,12 @@ export type {
 export {
   describeOllamaPreflightError,
   FORMAT_PROBE,
+  listOllamaModels,
   PARAGRAPH_PROBE,
   preflightOllama,
   probeOllamaFormat,
 } from './ollama-preflight';
+export { patientFetch } from './patient-fetch';
 export { PRICE_TABLE, pricingFor } from './pricing';
 export type {
   PreflightOverrides,
