@@ -1030,7 +1030,7 @@ export const renderStrategiesReport = (
       '',
     );
     lines.push(
-      'A merge whose answer names the drafts it was made from (“Draft 2”, “both drafts”, “the analysts”: phrases, not the word alone) is asked for once more, with the sentences quoted and the first answer to build on, as the swarm’s write-up is for a leak. Of the two the one with fewer such sentences is kept, then the longer; no answer is edited. One that still names them is scored like any other and listed here.',
+      'A merge whose answer names the drafts it was made from (“Draft 2”, “neither draft”, “the drafts disagree”: the label and a few narrow phrases, never the word alone) is asked for once more, with the sentences quoted and the first answer to build on, as the swarm’s write-up is for a leak. Of the two the one with fewer such sentences is kept, then the longer; no answer is edited. One that still names them is scored like any other and listed here.',
       '',
     );
     flagged(

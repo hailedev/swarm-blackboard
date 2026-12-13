@@ -4,8 +4,8 @@ import { findDraftMentions, MAX_MENTIONS_REPORTED } from './draft-mentions';
 
 const PROBLEM = 'Design rate limiting for a public API. Constraints: five milliseconds.';
 
-const mentions = (answer: string, problem = PROBLEM): string[] =>
-  findDraftMentions(answer, problem);
+const mentions = (answer: string, problem = PROBLEM, drafts: string[] = []): string[] =>
+  findDraftMentions(answer, problem, drafts);
 
 describe('findDraftMentions', () => {
   it('finds the two merges of the tuning rounds that named their drafts', () => {
@@ -50,8 +50,46 @@ describe('findDraftMentions', () => {
     'Draft the announcement before the pilot starts.',
     'A security analyst reviews the alerts each morning.',
     'This is the considered answer: start with a pilot.',
+    // The first false alarm of the ten-problem run: the teenagers' own drafts.
+    'Third, the finished zine is scored by a volunteer panel, comparing a week-two draft with the final product.',
+    'The rubric shows clear gains from draft to final.',
+    'A stage-one draft goes to the sponsor, and the phase-three drafts to legal.',
+    'Publish version two draft notes on the wiki.',
+    // The second: the plan's own analyst.
+    'Week one is data work done by the analyst and one engineer.',
+    'In week one, the analyst and one engineer segment the per-step funnel by channel.',
+    'The analysts on the growth team own the dashboard.',
+    // A draft that is part of the plan, counted or ordered, says nothing.
+    'Each draft is read aloud in week four.',
+    'The drafts go on the wall.',
+    'One draft policy per region goes to legal.',
+    'The first draft was circulated in week two.',
+    'Some drafts will need a second pass.',
   ])('leaves an honest sentence alone: %s', (sentence) => {
     expect(mentions(sentence)).toEqual([]);
+  });
+
+  it('looks only for the label where the merged drafts speak of drafts themselves', () => {
+    const answer =
+      'Both drafts are pinned to the wall. One of the drafts wins a prize. Draft 2 is right about the budget.';
+    // Nothing in the drafts makes the word honest: every phrase is looked for.
+    expect(mentions(answer, PROBLEM, ['Run a zine club.', 'Run a podcast club.'])).toEqual([
+      'Both drafts are pinned to the wall.',
+      'One of the drafts wins a prize.',
+      'Draft 2 is right about the budget.',
+    ]);
+    // One of them has the teenagers drafting: only "Draft 2" still points at a source.
+    for (const own of ['Teens bring a draft to week three.', 'Week three is drafting.']) {
+      expect(mentions(answer, PROBLEM, ['Run a zine club.', own])).toEqual([
+        'Draft 2 is right about the budget.',
+      ]);
+    }
+    // The same for the analysts, which have no label.
+    const analysts = 'The analysts agree on the figure.';
+    expect(mentions(analysts, PROBLEM, ['Start with a pilot.'])).toEqual([analysts]);
+    expect(mentions(analysts, PROBLEM, ['Two security analysts watch the alerts.'])).toEqual([]);
+    // A word the problem statement uses exempts the label too.
+    expect(mentions(answer, 'Review the draft policy.', [])).toEqual([]);
   });
 
   it('does not look for a family whose word the problem itself uses', () => {

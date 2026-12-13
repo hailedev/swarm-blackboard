@@ -616,7 +616,7 @@ export const runSample = async (
   }
   const first = merged.reply;
   const mentionsOf = (text: string): string[] =>
-    findDraftMentions(text, problemText(context.problem));
+    findDraftMentions(text, problemText(context.problem), texts);
   const sentences = mentionsOf(first.text);
   if (sentences.length === 0) {
     return { outcome: 'answered', text: first.text, detail: detail(step) };
