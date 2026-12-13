@@ -1,0 +1,33 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:01:30.693Z",
+  "spentUsd": 0.00279,
+  "outcome": "answered",
+  "text": "Recommendation: use a token bucket per customer, with capacity equal to the plan's per-minute allowance (600 to 6,000 for paying plans, 60 for free) and a refill rate of allowance divided by 60 per second. Each region enforces against an in-memory bucket for the requests it receives, and regional usage is reconciled asynchronously so the request path never waits on another region. The price is bounded over-admission, quantified below.\n\nWhy a token bucket: the bursty job is the deciding case. A 600-per-minute customer that sends 600 requests in two seconds has spent its minute's allowance, which the design permits because the bucket holds a full minute of tokens. It then refills at 10 per second, so the client waits. A fixed-window counter allows the same burst but has a boundary problem: 600 requests at 0:59 and 600 at 1:00 means 1,200 in two seconds, double the limit, and every client resets at the same instant. A sliding-window log is exact but stores a timestamp per request, which costs memory and coordination. A leaky bucket smooths output to a constant rate and rejects the legitimate burst the plan pays for. I would implement the token bucket as GCRA, storing one theoretical arrival time per key instead of a token count, so there is no refill loop and state is one number.\n\nCaveat on the burst itself: a full-minute burst lands on one region's backends at once. If those backends cannot absorb 6,000 requests in a second, add a separate short-window cap (for example 100 per second) as a second bucket. That protects capacity and is distinct from the quota.\n\nState location and regional accuracy: each region keeps its buckets in process memory, so the hot path is a map lookup and some arithmetic, measured in microseconds and well inside the 5 ms budget. A synchronous global store would add tens to over a hundred milliseconds per request, an order of magnitude over budget. Instead, every 500 ms each region publishes its consumption per customer to a shared store and reads back the totals, lowering its own refill rate as the customer approaches the plan limit. Each region uses its own monotonic clock; timestamps are never compared across regions.\n\nWhat this gets wrong, and by how much: a 600-per-minute customer whose requests spread across all three regions within the same two seconds can start with three full buckets and admit up to 1,800 requests, three times the quota, before any sync occurs. In steady state the error is roughly sync interval times refill rate times extra regions, about 0.5 s x 10/s x 2, or around 10 requests per minute, a few percent at most. If billing requires a hard cap, the alternatives are to pin each customer to a home region with synchronous counting, accepting extra latency for that customer only, or split the quota into fixed regional shares of 200 each. The fixed split is strict but penalises a bursty client whose traffic lands in one region, which is exactly the pattern this design is meant to serve.\n\nStore slow or down: the request path never waits on the store. Synchronisation runs on a background task with a timeout of about 200 ms, and the store only adjusts refill shares and receives writes. If the store is slow or unreachable, each region keeps enforcing with its last known shares, so limiting continues locally without global correction. After a threshold such as 30 seconds of failure the region drops to local-only enforcement and raises an alert. The limiter fails open, not closed: rejecting all traffic while blind would turn a storage incident into an API outage. During an outage the over-admission described above persists for as long as the outage lasts, so a long outage can let a customer exceed the quota by up to the regional factor. Clients see normal responses and no error caused by the limiter's health.\n\nHow clients learn their limits: every response carries RateLimit-Limit (the plan allowance), RateLimit-Remaining (tokens left in the local bucket, approximate across regions) and RateLimit-Reset (seconds until the bucket is full again). A rejected request gets 429 with Retry-After in whole seconds, computed as the time until one token is available. For a paying customer that is at most 0.1 s; for a free client at 60 per minute it can be up to a second per token. A client that has drained its bucket should wait for the time needed to refill the batch it needs, not retry in a tight loop. Clients should honour Retry-After, add random jitter, and cap their retries.\n\nOpen questions: confirm that backend capacity in one region can absorb a full-minute burst from one customer. Decide whether RateLimit-Remaining should be exposed at all, given it can overstate remaining quota by the regional error. Load-test bursty clients spread across regions to measure real over-admission, and fault-inject store latency at 50 ms, 500 ms and full outage to confirm p99 added latency stays under 5 ms. Memory grows with active keys; evict a bucket only after it would have fully refilled, so eviction is equivalent to an idle customer's state and does not grant extra burst.",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1055,
+      "outputTokens": 5369,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 3756,
+      "costUsd": 0.00279
+    },
+    "latencyMs": 27238,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "words": 858,
+  "wordBudget": 900
+}

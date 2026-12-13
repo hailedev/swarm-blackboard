@@ -1,0 +1,72 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:49:25.990Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "The migration proceeds in four ordered phases over the quarter, designed to move authentication from local bcrypt hashes to a hosted OIDC provider with zero downtime, no forced resets, and hour-level reversibility for every step. The strategy relies on parallel processing: validating against both systems where possible, migrating credentials asynchronously, and slowly shifting the source of truth without disrupting active sessions.\n\nPhase 1 (Weeks 1-3): Infrastructure and Dual-Read Setup. Engineers configure the monolith to accept the new Identity Provider’s (IdP) secrets and implement an OIDC middleware layer. Initially, this middleware is transparent: it forwards login attempts to the existing bcrypt verification logic exactly as before. However, we simultaneously implement a 'dual-read' capability in the authentication flow. When a user logs in successfully with their local password, the system triggers an asynchronous background task. This task extracts the plaintext password (available only at the moment of verification) or re-hashes it and pushes it to the IdP via its import hook. Crucially, we do not yet enforce IdP validation for logins; the local bcrypt check remains the primary gatekeeper. After this phase, every user who logs in has their credentials mirrored in the IdP. Sessions remain strictly local server-side cookies keyed by monolith IDs. This state is fully reversible: if the hook fails or data integrity is compromised, we simply disable the asynchronous task code and revert configuration changes without touching live session logic.\n\nPhase 2 (Weeks 4-8): Active User Migration and Silent Sync. We now introduce 'parallel verification' for active users. When a user logs in successfully via local bcrypt, the system also validates their credentials against the IdP if they exist there, or migrates them if they do not. This ensures that any discrepancies from Phase 1 are caught early. The key change here is session behavior: while the primary server-side cookie remains local, we begin issuing OIDC Access Tokens in parallel for API calls if the client supports it. This allows us to test the IdP integration in production. For inactive users (those who did not log in during Phase 1), their credentials remain untouched in the monolith. The state after this phase is that the IdP holds verified credentials for all users who logged in, while the monolith remains the source of truth for access control. If the IdP integration causes latency or errors, we can disable the hook logic within an hour, falling back to monolith-only authentication without data loss.\n\nPhase 3 (Weeks 9-12): Handling Inactive Users and Session Transition. The challenge shifts to users who never logged in during the previous phases. Since we cannot force a password reset, we implement a 'passive sync' mechanism for inactive accounts. A secure, background batch job scans the user database for un-migrated accounts. For these users, we cannot import their plaintext passwords (which are lost once hashed). Instead, we rely on the fact that when they *do* log in, the system will perform the migration. To prepare, we introduce a 'migration flag' on user accounts. When an inactive user eventually logs in during this phase, the middleware detects they are missing from the IdP, triggers an immediate one-time import via hook using their provided plaintext password, and issues an OIDC token. Sessions remain valid because local cookies persist until they expire or are refreshed. We verify that the IdP can accept bcrypt hashes directly if supported, ensuring no precision loss in hash conversion. Reversibility is maintained: if the batch job corrupts data, we halt it immediately.\n\nPhase 4 (Weeks 13-15): Cutover and Point of No Return. The final phase shifts the 'source of truth' from the monolith to the IdP. We enable a feature flag that marks all valid sessions as OIDC-dependent for *new* logins, while existing active sessions remain valid until their TTL expires. We do not force logout; users continue using local cookies until they naturally expire. For new login attempts, the system verifies against the IdP first. If the IdP fails, we have a brief fallback window to local bcrypt (the 'hybrid enforcement' mode) to catch any remaining edge cases. After two weeks of stability, we reach the Point of No Return: disabling the monolith’s bcrypt verification endpoint entirely and removing the fallback logic from the middleware. At this precise moment, all new authentications must succeed via the IdP. If an error occurs here, the system is immediately rolled back to the previous hybrid state within an hour by re-enabling the local check. The cleanup phase follows: we archive the monolith’s password tables to cold storage for audit purposes and remove the legacy auth code paths from the production database schema.\n\nRegarding existing users: No user is forced to reset their password. Migration occurs silently during normal login flows. Active users migrate as they log in during Phases 1-3. Inactive users migrate the first time they log in post-cutover (Phase 4). Their existing password validates against the IdP (which was imported in Phase 1 or triggered in Phase 4), and no interaction is required beyond normal login. Sessions behave gracefully: local cookies remain valid until expiration, while OIDC tokens are issued for new sessions or API calls. Dual-state allows users to have valid sessions even if the IdP is temporarily unreachable during Phases 1-3.\n\nThe point of no return is safe because it is gated by a feature flag that can be toggled off instantly. The cleanup involves removing local bcrypt storage, which reduces attack surface. We monitor IdP health closely during the first month of pure OIDC usage. Any anomalies trigger immediate rollback via the flag. This incremental approach ensures the migration is a controlled evolution, not a big bang event.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1051,
+        "costUsd": 0,
+        "latencyMs": 18934,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1100,
+        "costUsd": 0,
+        "latencyMs": 19172,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1060,
+        "costUsd": 0,
+        "latencyMs": 19669,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 5000,
+        "outputTokens": 1205,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 21754,
+      "attempts": 1,
+      "truncated": false,
+      "words": 936,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0,
+    "elapsedMs": 79529,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 936,
+  "wordBudget": 900
+}

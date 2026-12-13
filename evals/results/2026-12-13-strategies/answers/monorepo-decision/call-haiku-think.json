@@ -1,0 +1,33 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:04:25.294Z",
+  "spentUsd": 0.0021326,
+  "outcome": "answered",
+  "text": "Recommendation: take the middle path. Keep the nine application repositories and their deploy pipelines separate, but consolidate the three shared libraries into one library workspace with a single pipeline, and change how library changes reach consumers. Every library change is built and tested against its downstream consumers before merge, and consumers receive routine updates within a day rather than days later after a version bump.\n\nA full monorepo is the wrong choice here, for three reasons. It would require migrating history from 12 repositories, rewriting CI for mixed TypeScript and Go builds, and putting five teams that want their own deploy schedules behind one pipeline. That cannot fit in one sprint. It would also run far more CI on every commit, which finance would see immediately. Fixing propagation without any consolidation is also weak, because the libraries have no single place where cross-repo tests can live. The middle path gets most of the propagation benefit at a small fraction of the cost and keeps ownership where it is.\n\nThe shared-library problem is fixed in four ways. First, the three libraries live in one repository with one CI pipeline and a clear owner for each package. Second, a consumer matrix runs on every library pull request: CI checks out each downstream consumer at its main branch, links the candidate library build (a workspace link for TypeScript, a replace directive for Go), and runs that consumer's test suite. A breaking change therefore fails in the library's pull request, not weeks later after a bump. Third, Renovate or Dependabot opens version-bump pull requests in every consumer within a day of a library release, so small changes are absorbed continuously. Fourth, a semver rule applies: breaking changes ship as a new major version, and the previous major is maintained for one release cycle so consumers can migrate on their own timetable.\n\nMigration plan, within one sprint. In week one, build a map of which of the 12 repositories import which library and at which version, then stand up the pipeline and consumer matrix for the most-used library. In week two, extend the matrix to the other two libraries, enable bump bots in all consumers, and publish the breaking-change policy. Staffing is two engineers from a rotating platform role, working part of their time over the sprint. No feature work is stopped: the cost is about one engineer-sprint of platform effort spread across two people, and no team is pulled off its roadmap. If the first library's matrix proves unstable, the second week is used to fix it before the other two are added, and the rollout slips rather than blocking feature work.\n\nDeploy ownership stays unchanged. Each team keeps its own pipeline, its own schedule, and its own release gates for its services. The library owner publishes releases by tagging them, and consuming teams decide when to adopt a new minor or major version. Automated bump pull requests are merged by the consuming team at its own pace, with one exception: security patches must be adopted within an agreed window, such as seven days. There is no central deploy gate and no shared release train.\n\nCI cost is the main cost of this approach, and it should be controlled deliberately. The consumer matrix adds test runs on every library pull request. Three controls limit the increase. Run only the consumers affected by the diff, using the Go import graph for Go and an affected-graph tool for TypeScript. Run the full matrix nightly and on release tags rather than on every commit. Cache dependency installs and the Go build cache so that each consumer run is cheap. I expect the overall CI bill to rise by roughly 10 to 20 percent, but I cannot verify that without current spend per repository. Set a monthly ceiling with finance, measure after 60 days, and if the ceiling is exceeded, reduce per-pull-request runs to the highest-traffic consumers only.\n\nRisks and costs of this recommendation. Consumer test suites that are flaky or slow will make library pull requests painful, and teams will resent it unless flaky tests are quarantined quickly. Propagation becomes faster on the library side, but adoption still depends on consuming teams merging bump pull requests, so some consumers will still lag. The library owners become a real bottleneck and need an on-call rota. Maintaining two major versions costs effort during each overlap. Linked builds in CI can hide differences from the published artifacts, so each library release also needs a check that builds consumers from the published packages. Finally, this approach leaves the libraries as a coupling point; if they change very often, a monorepo may be worth reconsidering later.\n\nOpen questions to resolve before committing. What is the current CI spend per repository, so the 10 to 20 percent estimate can be checked? How many consumers does each library have, and how many of them are in Go versus TypeScript? Do the Go and TypeScript consumers already share a version policy? Will the five teams accept a library-owner rota, and who will own the three packages? The answers to these determine whether the consumer matrix needs to be trimmed from the start.",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2694,
+    "usage": {
+      "inputTokens": 1056,
+      "outputTokens": 4054,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 2478,
+      "costUsd": 0.0021326
+    },
+    "latencyMs": 20821,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "words": 857,
+  "wordBudget": 900
+}

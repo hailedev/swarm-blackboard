@@ -1,0 +1,31 @@
+{
+  "problemId": "eu-log-retention",
+  "alias": "local-fast",
+  "run": 1,
+  "index": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:38:21.835Z",
+  "spentUsd": 0,
+  "text": "The retention policy establishes four distinct data classes with specific lifecycle rules to balance regulatory compliance, operational security, and contractual obligations. Application logs containing user identifiers and free text are retained for 90 days. This period aligns with the maximum backup retention window, ensuring that any personally identifiable information (PII) captured in logs is purged before it risks becoming entangled with stale database snapshots that must be kept longer for disaster recovery. Infrastructure logs consisting primarily of IP addresses are retained for 18 months. This duration satisfies common legal hold requirements in the US for potential litigation and provides a sufficient window for security incident investigations under EU standards, balancing the privacy impact of IP addresses against the need for forensic traceability.\n\nAudit logs are retained for one year, strictly meeting the security lead’s minimum requirement while remaining manageable for a six-person engineering team. This timeframe covers the standard statute of limitations for most B2B contract disputes and GDPR enforcement actions in many jurisdictions, though it does not cover all possible long-term liabilities. Database backups are kept for 90 days as currently practiced, with an immutable retention period to prevent accidental deletion during security incidents. The policy explicitly claims that this schedule satisfies the general principles of data minimization and storage limitation under GDPR Article 5(1)(e), provided that individual customer data is deleted from active databases upon termination. It does not claim to eliminate all legal obligations regarding data preservation for law enforcement or litigation holds, which may override standard retention schedules.\n\nThe 30-day deletion promise is honored through a logical partitioning strategy rather than immediate physical eradication of all traces. When a customer contract terminates, the engineering team executes a hard delete on the primary customer database records and associated user profiles within 24 hours. Because backups retain data for 90 days, the company argues that the contractual obligation refers to 'accessible' or 'active' customer data available for support queries, billing, or feature access. To mitigate GDPR risks regarding residual PII in backups, all backups are encrypted with keys managed separately. Furthermore, application logs and infrastructure logs covering the terminated customer’s account are tagged and scheduled for deletion after 90 days, ensuring that any residual identifiers do not persist indefinitely. The policy asserts that this approach satisfies the spirit of the contract by rendering the data unrecoverable for normal business operations, even if cryptographic recovery from backups remains theoretically possible without the key or within a specific forensic window.\n\nAutomated mechanisms enforce this schedule to prevent human error in a small team environment. For application and infrastructure logs, log management platforms (such as Datadog or ELK stack with Elasticsearch) utilize index lifecycle management policies that automatically roll over indices after 90 days and delete them after 18 months for infra logs. Database backups are managed via an automated scheduler (e.g., cron job invoking pg_dump or similar) configured to overwrite older daily snapshots, ensuring no more than 90 days of history exists. A separate immutable backup storage solution enforces the one-year audit log retention by preventing deletion until the date passes. To prove these mechanisms ran, the team maintains system-level logs of the scheduler executions and index lifecycle actions. Monthly, an engineer runs a script to verify that no customer data exists in active tables, checks that log indices are rotating correctly, and confirms that backup counts remain stable at 90 days. These automated audit trails serve as evidence of compliance.\n\nThe policy rests on three core GDPR concepts: storage limitation, integrity and confidentiality, and accountability. Storage limitation is satisfied by deleting PII from active systems promptly and capping retention periods for residual data. Integrity and confidentiality are maintained through encryption of backups and log aggregation platforms with role-based access controls, ensuring that retained IP addresses and user IDs are not exposed to unauthorized parties. Accountability is demonstrated by the documented retention schedule, automated enforcement mechanisms, and regular verification scripts. The policy does not rely on the 'legitimate interests' basis for processing IP addresses indefinitely, nor does it claim exemption from data subject rights requests regarding backup data, which must be handled via technical means (such as encryption key deletion) to effectively erase PII from backups, thereby fulfilling the right to erasure where technically feasible.",
+  "words": 705,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2695,
+    "usage": {
+      "inputTokens": 551,
+      "outputTokens": 858,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 13051,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

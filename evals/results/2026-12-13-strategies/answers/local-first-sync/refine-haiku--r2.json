@@ -1,0 +1,209 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:24:54.203Z",
+  "spentUsd": 0.005975979999999999,
+  "outcome": "answered",
+  "text": "Recommendation: store each note as a local CRDT-backed document in an embedded SQLite database on each device, and make that local store the only source of truth the app reads from. Use Automerge or Yjs for merging. Each note's binary document state is kept in a BLOB column of a notes table keyed by note id. Alongside it, an append-only ops table holds one row per local change (device id, counter, CRDT update payload). The notes BLOB is the authoritative merged state; the ops table is the exchange and audit record. On receipt of a remote entry, the device applies its CRDT update to the local document and then rewrites the BLOB, so the two cannot diverge: the BLOB is always the result of applying the ops the device has seen, and a rebuild from the ops table reproduces it. Listing and sorting read a small denormalised columns table (title, updated_at, folder, a short preview) rewritten after each merge, so the list screen never decodes full documents. Full-text search uses an FTS5 virtual table fed from the merged text after each change. Attachments are content-addressed blobs on the filesystem under their SHA-256 hash, referenced from the note record by hash and size, so the document stays small and attachment bytes are deduplicated and synced separately.\n\nSync is a log-exchange protocol. Each device appends its changes to its own per-device log, and any transport only moves those entries between devices. Each entry's payload is a CRDT update, so receiving it is the same operation as a local edit. The folder transport avoids in-place appends, which sync services mishandle. Each device writes immutable segment files, for example devicename-000123.seg, covering a contiguous counter range. A segment is written completely to a temporary name, fsynced, then renamed to its final name; once renamed it is never modified. The writer starts a new segment rather than extending an old one, so nothing is appended during a copy and no entry can be lost in a rename window. Each segment has a header with device id and first and last counter, a length prefix and checksum per entry, and a trailing checksum. A reader that finds a bad checksum or a truncated segment ignores it and requests re-send on the next exchange. Where a sync service produces a conflicted copy of a segment, the reader merges entries from all copies by device id and counter, so duplicate delivery is harmless. Because the app never waits for the network, offline use is the default rather than a special mode, which satisfies the requirement that sync is a convenience and never a requirement.\n\nWhy this over the alternatives. A plain SQLite database with last-writer-wins per note is the simplest option, but it silently discards one device's text whenever two devices edit the same note offline, which violates the expectation that text is not lost. Operational transform engines need a central server to order operations, which contradicts the no-server first release. Whole-file snapshots with manual conflict resolution make concurrent edits to the same paragraph a chore. Realm and similar object databases bundle sync to a vendor, creating lock-in before the paid service exists. The CRDT-plus-log approach is the only one of these that merges concurrent text without a server, keeps the data format owned by the team, and lets the hosted service be just another transport rather than a rewrite.\n\nConflict handling. Automerge and Yjs merge concurrent insertions and deletions deterministically, so two devices editing different parts of a note combine silently. Where two edits touch the same characters, the merge keeps both insertions and orders them by a stable rule, so no text disappears. The user sees the merged result immediately, with a subtle indicator that the note was merged from two devices and a button to view the prior version, kept as a snapshot for thirty days.\n\nDelete versus edit is represented inside the CRDT document rather than in a side field, so the rule converges regardless of arrival order. The document holds a deleted register: a last-writer-wins value whose write carries the causal clock of the operation that set it. Every local edit also writes a live marker in the same document with its own clock. The note is considered deleted only when the deleted register's clock causally dominates every live marker; if any edit is concurrent with or later than the delete, the note is live. Since both values are ordinary CRDT fields, every device evaluates the same merged op set and reaches the same answer. When an edit is concurrent with a delete, the note is restored with the merged text and the banner reads: This note was deleted on another device but edited here, so it has been restored, with buttons to Keep it or Delete it again. If there is no edit after the delete, the note stays deleted and can be recovered from trash for thirty days. Attachments conflict only when the same attachment is replaced on both sides; in that case both files are kept and linked, rather than choosing one.\n\nMigration path. Design the on-device format and the operation log from the first release as if sync already existed, with a stable device identifier, a monotonic change counter, and a version field in every record. Ship with transport set to a user-chosen folder or a local network peer connection, which needs no account and no server. When the hosted service arrives, the app adds an optional account and a sync endpoint that accepts the same entry format. Idempotency is defined by the key (device id, counter): the server and every client accept an entry once and discard any later copy with the same key, so an existing user whose logs were already exchanged through a folder or peer transport can upload the same segments without dropping or duplicating operations. Existing users opt in, and their stored logs upload and reconcile with the server copy the same way a second laptop would. Nothing is converted, and users who never sign in keep working unchanged.\n\nRisks and how to find out early. First, CRDT document size grows with edit history, which could make large or heavily edited notes slow to load and expensive to sync; measure load time and on-disk size with synthetic histories of thousands of edits on a mid-range phone in the first month, and add compaction if thresholds are exceeded. Second, the entry format may need a breaking change before the hosted service; mitigate with the version field and a reader that tolerates unknown fields, and test by replaying a year of recorded segments against a newer build before shipping. Third, users may not understand merged results and report lost text even when none was lost; watch support tickets and keep the visible version history so the claim is verifiable. Fourth, attachments up to 10 MB on slow links may stall sync; instrument transfer times with beta users and separate blob sync from note sync so text always arrives first. Fifth, the two developers may underestimate the cost of building and operating a hosted service within six months; decide the paid-service trigger on measured demand from the peer and folder transports rather than on a calendar date.\n\nSummary of the bet: choose local-first storage with mergeable documents, a denormalised index for listing and search, and a portable per-device operation log now, so that the no-server release is also the first stage of the hosted service. The main thing to validate early is whether merged documents stay fast and compact on real notes, and whether users trust the merge enough to stop worrying about losing text.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 857,
+        "costUsd": 0.0008562,
+        "latencyMs": 9760,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 1980,
+            "outputTokens": 1503,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009627
+          },
+          "latencyMs": 7871,
+          "attempts": 1,
+          "costUsd": 0.0009627,
+          "findings": [
+            {
+              "where": "Storage choice: \"Use SQLite as the on-device engine, with notes held as CRDT-backed documents (for example Automerge or Yjs)\"",
+              "problem": "The answer does not say how the CRDT documents are persisted inside SQLite (a blob column, an op table, or the library's own storage), nor how they are indexed or queried for search and listing. Without that the recommended storage choice is not concrete enough to build from.",
+              "severity": "major",
+              "fix": "State the exact schema or persistence layer: how each document's binary state and operations are stored in SQLite, how note listing and full-text search are served, and which library's persistence API is used."
+            },
+            {
+              "where": "Sync and conflict paragraph: \"Destructive conflicts that a merge cannot express, such as one device deleting a note that the other is still editing, should be kept as a recoverable tombstone\"",
+              "problem": "The answer does not specify the rule for delete-versus-edit when the delete arrives after the edit on the other device, or whether a deleted note with later edits is restored or hidden. Since the constraint is that text is never lost, the outcome of this case must be defined, not left as a surfaced banner.",
+              "severity": "major",
+              "fix": "Define the exact behaviour: a concurrent edit after a delete resurrects the note (or keeps a visible copy), and the banner text and action for each case are specified."
+            },
+            {
+              "where": "Migration path: \"existing users opt in, and their already-stored logs upload and reconcile with the server copy the same way a second laptop would\"",
+              "problem": "The answer assumes the local operation log can be replayed to a server that never saw it, but does not address the case where a user's device has been running with the folder or peer transport and then signs in: the server must not drop or duplicate operations that were already exchanged via another transport. No dedup or idempotency key rule is given beyond a device id and counter.",
+              "severity": "major",
+              "fix": "Specify the idempotency rule (for example per-device sequence numbers accepted once and deduplicated by device id and counter) and confirm that replaying the same log via two transports is safe."
+            },
+            {
+              "where": "Sync paragraph: \"any transport (a folder in iCloud or Syncthing, a peer-to-peer connection...) just moves those log entries around\" and \"a user-chosen folder\"",
+              "problem": "A folder transport over iCloud or Syncthing can produce conflicting copies of the same log file under concurrent writes, and the answer does not address partial writes or file-level conflicts in the log directory, which can cause log corruption or silently missing entries.",
+              "severity": "major",
+              "fix": "Describe how the folder transport writes logs atomically and uses one file per device so that cloud-sync conflict copies cannot overwrite entries, and state how a corrupt or partially synced log is detected and re-requested."
+            },
+            {
+              "where": "Attachments: \"attachments conflict only when the same attachment is replaced on both sides; in that case keep both files and link them\"",
+              "problem": "Content-addressed blobs keyed by SHA-256 are deduplicated, so two different replacements are two distinct hashes, but the answer does not say how the note record's reference to an attachment is itself merged. If the reference is a plain field in the CRDT, the merge rule for that field decides which reference wins, and the 'keep both and link' outcome is not implemented by the described mechanism.",
+              "severity": "minor",
+              "fix": "Specify that attachment references are stored as a grow-only set in the CRDT so both replacements are kept and linked, rather than as a single last-writer field."
+            },
+            {
+              "where": "Risks: \"watch support tickets and add a visible version history so that the claim is verifiable\"",
+              "problem": "The validation plan relies on support tickets arriving after launch, but with first paying customers in six months there is no stated pre-launch test of user trust in merged results, so this risk is only detected after it has already harmed users.",
+              "severity": "minor",
+              "fix": "Add a pre-launch usability test with beta users performing deliberate same-note offline edits on two devices and measuring whether they can find and verify the merged text."
+            },
+            {
+              "where": "Migration path: \"Design the on-device format and the operation log from the first release as if sync already existed\" versus the Risks section on breaking log format changes",
+              "problem": "The answer claims the format is future-proof through a version field and tolerant reader, but does not say what the reader does with an operation type it does not recognise from a newer version, which is the actual case that forces a breaking migration.",
+              "severity": "minor",
+              "fix": "State that unknown operation types are stored and forwarded unchanged rather than dropped, and that a minimum-reader-version field gates when an old client must refuse to write."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2973,
+            "outputTokens": 1926,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0012710599999999999
+          },
+          "latencyMs": 8187,
+          "attempts": 2,
+          "truncated": false,
+          "words": 1095,
+          "costUsd": 0.0025251199999999996,
+          "text": "Recommendation: store each note as a local CRDT-backed document in an embedded SQLite database on each device, and make that local store the only source of truth the app reads from. Use Automerge or Yjs for merging, with each note's binary document state kept in a BLOB column of a notes table keyed by note id, plus an append-only ops table holding one row per local change (device id, counter, payload, version). Listing and sorting read a small denormalised columns table (title, updated_at, folder, a short preview) that is rewritten after each merge, so the list screen never decodes full documents. Full-text search uses an FTS5 virtual table fed from the same merged text after each change. Attachments are content-addressed blobs stored on the filesystem under their SHA-256 hash, referenced from the note record by hash and size, so the document stays small and attachment bytes are deduplicated and synced separately.\n\nSync is a log-exchange protocol. Each device appends its changes to its own per-device operation log, and any transport only moves those entries between devices. The folder transport writes one file per device (for example devicename.log) so that iCloud or Syncthing conflict copies cannot overwrite another device's entries. Each log file is written append-only to a temporary file and renamed into place once complete, so a partial write never appears as a finished entry. Every entry carries a length prefix and a checksum; a reader that finds a bad checksum or a truncated tail ignores that tail and requests a re-send on the next exchange. If a sync service has produced a conflicted copy of a device log, the reader merges entries from all copies by device id and counter, which makes duplicate delivery harmless. Because the app never waits for the network, offline use is the default rather than a special mode, which satisfies the requirement that sync is a convenience and never a requirement.\n\nWhy this over the alternatives. A plain SQLite database with last-writer-wins per note is the simplest option, but it silently discards one device's text whenever two devices edit the same note offline, which violates the expectation that text is not lost. Operational transform engines need a central server to order operations, which contradicts the no-server first release. Whole-file snapshots with manual conflict resolution make concurrent edits to the same paragraph a chore. Realm and similar object databases bundle sync to a vendor, creating lock-in before the paid service exists. The CRDT-plus-log approach is the only one of these that merges concurrent text without a server, keeps the data format owned by the team, and lets the hosted service be just another transport rather than a rewrite.\n\nConflict handling. Automerge and Yjs merge concurrent insertions and deletions deterministically, so two devices editing different parts of a note combine silently. Where two edits touch the same characters, the merge keeps both insertions and orders them by a stable rule, so no text disappears. The user sees the merged result immediately, with a subtle indicator that the note was merged from two devices and a button to view the prior version, which is kept as a snapshot for thirty days.\n\nDelete versus edit is defined explicitly. A delete is recorded as a tombstone on the note, not removal of its document. If a device edits a note after another device has deleted it, whether the edit arrives before or after the delete is applied, the note is restored with the merged text and the deletion is undone; the edit always wins over the delete, because losing typed text is the worse failure. The banner reads: This note was deleted on another device but edited here, so it has been restored, with buttons to Keep it or Delete it again. If there is no edit after the delete, the note stays deleted and can be recovered from trash for thirty days. Attachments conflict only when the same attachment is replaced on both sides; in that case both files are kept and linked, rather than choosing one.\n\nMigration path. Design the on-device format and the operation log from the first release as if sync already existed, with a stable device identifier, a monotonic change counter, and a version field in every record. Ship with transport set to a user-chosen folder or a local network peer connection, which needs no account and no server. When the hosted service arrives, the app adds an optional account and a sync endpoint that accepts the same log format. Idempotency is defined by the key (device id, counter): the server and every client accept an entry once and discard any later copy with the same key, so an existing user whose logs were already exchanged through a folder or peer transport can upload the same log without dropping or duplicating operations. Existing users opt in, and their stored logs upload and reconcile with the server copy the same way a second laptop would. Nothing is converted, and users who never sign in keep working unchanged.\n\nRisks and how to find out early. First, CRDT document size grows with edit history, which could make large or heavily edited notes slow to load and expensive to sync; measure load time and on-disk size with synthetic histories of thousands of edits on a mid-range phone in the first month, and add compaction if thresholds are exceeded. Second, the log format may need a breaking change before the hosted service; mitigate with the version field and a reader that tolerates unknown fields, and test by replaying a year of recorded logs against a newer build before shipping. Third, users may not understand merged results and report lost text even when none was lost; watch support tickets and keep the visible version history so the claim is verifiable. Fourth, attachments up to 10 MB on slow links may stall sync; instrument transfer times with beta users and separate blob sync from note sync so text always arrives first. Fifth, the two developers may underestimate the cost of building and operating a hosted service within six months; decide the paid-service trigger on measured demand from the peer and folder transports rather than on a calendar date.\n\nSummary of the bet: choose local-first storage with mergeable documents, a denormalised index for listing and search, and a portable per-device operation log now, so that the no-server release is also the first stage of the hosted service. The main thing to validate early is whether merged documents stay fast and compact on real notes, and whether users trust the merge enough to stop worrying about losing text.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2391,
+            "outputTokens": 1560,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010322999999999999
+          },
+          "latencyMs": 8791,
+          "attempts": 1,
+          "costUsd": 0.0010322999999999999,
+          "findings": [
+            {
+              "where": "Sync is a log-exchange protocol... Each device appends its changes to its own per-device operation log... Idempotency is defined by the key (device id, counter)",
+              "problem": "The design stores CRDT document state in the notes table but also says operations are logged per device, and the merge result is defined by the document, not the log; the answer never states how a receiving device applies a log entry to the CRDT document (whether ops are CRDT update payloads, and how they are replayed against the local document). Without this, the sync path that the whole recommendation depends on is unspecified.",
+              "severity": "major",
+              "fix": "Specify that each log payload is a CRDT update (Automerge change or Yjs update) that is applied to the local document on receipt, and that the notes BLOB is a derived snapshot rebuilt from applied ops, or state which is authoritative and how they are kept consistent."
+            },
+            {
+              "where": "Delete versus edit is defined explicitly... the edit always wins over the delete",
+              "problem": "A tombstone on the note is a mutable field in the note record, so a delete and a later edit are concurrent updates to different structures; the answer does not say how a CRDT document (which has no native delete-wins/edit-wins semantics for a whole-note removal) represents the tombstone so that the rule holds deterministically regardless of arrival order. Stating the rule is not the same as showing it converges.",
+              "severity": "major",
+              "fix": "Define the tombstone as a CRDT-visible field (e.g. a last-writer-wins register with an edit-wins rule keyed by causal order, or a resurrect-on-edit marker set by any post-delete change) and state that the rule is evaluated from the merged op set so every device reaches the same result."
+            },
+            {
+              "where": "Each log file is written append-only to a temporary file and renamed into place once complete... The folder transport writes one file per device",
+              "problem": "Append-only writes that are renamed into place produce a whole-file replacement on each sync, which conflicts with the stated append-only property and with iCloud/Syncthing copy behaviour; a rename of a grown file also races with a concurrent reader on another device. The answer does not address how a file that is only ever appended to is replaced without losing entries written during the rename window.",
+              "severity": "major",
+              "fix": "Describe the actual write pattern (e.g. segment files per device and batch, each immutable once renamed) and state how a writer avoids dropping entries appended between copying and renaming."
+            },
+            {
+              "where": "Where two edits touch the same characters, the merge keeps both insertions and orders them by a stable rule, so no text disappears",
+              "problem": "This claims no text disappears, but CRDT text merges do not lose inserts; the real loss risk is concurrent deletes and edits on the denormalised columns and FTS index, which are rewritten after merge and are not themselves CRDT-merged. The claim is broader than the mechanism supports.",
+              "severity": "minor",
+              "fix": "Limit the no-loss claim to the document text and state that the columns table and FTS index are derived and rebuilt from the merged document, with a verification test that compares them."
+            },
+            {
+              "where": "Attachments are content-addressed blobs stored on the filesystem under their SHA-256 hash... Attachments conflict only when the same attachment is replaced on both sides",
+              "problem": "Attachments are referenced by hash from the note record, but the sync log only carries note ops; the answer does not say how attachment bytes are transferred, pinned, or garbage collected on each device, nor how a note referencing a hash that has not yet arrived is displayed, which is the common offline case.",
+              "severity": "minor",
+              "fix": "Specify how a missing-blob state is shown and retried, and when an unreferenced blob is deleted."
+            },
+            {
+              "where": "Ship with transport set to a user-chosen folder or a local network peer connection",
+              "problem": "The answer asserts that because the app never waits for the network, offline use is the default, but it never addresses the two-device case where a user only ever uses folder sync through a cloud folder that is itself unavailable offline; claimed offline correctness is not shown for that transport.",
+              "severity": "minor",
+              "fix": "State that folder transport is used only when the folder is locally available and that the log is designed so a device with no transport still accumulates a complete local log."
+            },
+            {
+              "where": "Summary of the bet... whether users trust the merge enough to stop worrying about losing text",
+              "problem": "The stated measurement plan relies on support tickets and beta instrumentation, but the success criterion for the risk of unexplained merges is not given a threshold, so the team cannot tell when the risk has bitten; the risk section names no concrete trigger for the compaction and format-break decisions beyond vague thresholds.",
+              "severity": "minor",
+              "fix": "Give numeric thresholds for load time, on-disk size per edit count, and merge-related support tickets that trigger compaction or a format change."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3261,
+            "outputTokens": 2238,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0014558599999999998
+          },
+          "latencyMs": 8692,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1267,
+          "costUsd": 0.0014558599999999998,
+          "text": "Recommendation: store each note as a local CRDT-backed document in an embedded SQLite database on each device, and make that local store the only source of truth the app reads from. Use Automerge or Yjs for merging. Each note's binary document state is kept in a BLOB column of a notes table keyed by note id. Alongside it, an append-only ops table holds one row per local change (device id, counter, CRDT update payload). The notes BLOB is the authoritative merged state; the ops table is the exchange and audit record. On receipt of a remote entry, the device applies its CRDT update to the local document and then rewrites the BLOB, so the two cannot diverge: the BLOB is always the result of applying the ops the device has seen, and a rebuild from the ops table reproduces it. Listing and sorting read a small denormalised columns table (title, updated_at, folder, a short preview) rewritten after each merge, so the list screen never decodes full documents. Full-text search uses an FTS5 virtual table fed from the merged text after each change. Attachments are content-addressed blobs on the filesystem under their SHA-256 hash, referenced from the note record by hash and size, so the document stays small and attachment bytes are deduplicated and synced separately.\n\nSync is a log-exchange protocol. Each device appends its changes to its own per-device log, and any transport only moves those entries between devices. Each entry's payload is a CRDT update, so receiving it is the same operation as a local edit. The folder transport avoids in-place appends, which sync services mishandle. Each device writes immutable segment files, for example devicename-000123.seg, covering a contiguous counter range. A segment is written completely to a temporary name, fsynced, then renamed to its final name; once renamed it is never modified. The writer starts a new segment rather than extending an old one, so nothing is appended during a copy and no entry can be lost in a rename window. Each segment has a header with device id and first and last counter, a length prefix and checksum per entry, and a trailing checksum. A reader that finds a bad checksum or a truncated segment ignores it and requests re-send on the next exchange. Where a sync service produces a conflicted copy of a segment, the reader merges entries from all copies by device id and counter, so duplicate delivery is harmless. Because the app never waits for the network, offline use is the default rather than a special mode, which satisfies the requirement that sync is a convenience and never a requirement.\n\nWhy this over the alternatives. A plain SQLite database with last-writer-wins per note is the simplest option, but it silently discards one device's text whenever two devices edit the same note offline, which violates the expectation that text is not lost. Operational transform engines need a central server to order operations, which contradicts the no-server first release. Whole-file snapshots with manual conflict resolution make concurrent edits to the same paragraph a chore. Realm and similar object databases bundle sync to a vendor, creating lock-in before the paid service exists. The CRDT-plus-log approach is the only one of these that merges concurrent text without a server, keeps the data format owned by the team, and lets the hosted service be just another transport rather than a rewrite.\n\nConflict handling. Automerge and Yjs merge concurrent insertions and deletions deterministically, so two devices editing different parts of a note combine silently. Where two edits touch the same characters, the merge keeps both insertions and orders them by a stable rule, so no text disappears. The user sees the merged result immediately, with a subtle indicator that the note was merged from two devices and a button to view the prior version, kept as a snapshot for thirty days.\n\nDelete versus edit is represented inside the CRDT document rather than in a side field, so the rule converges regardless of arrival order. The document holds a deleted register: a last-writer-wins value whose write carries the causal clock of the operation that set it. Every local edit also writes a live marker in the same document with its own clock. The note is considered deleted only when the deleted register's clock causally dominates every live marker; if any edit is concurrent with or later than the delete, the note is live. Since both values are ordinary CRDT fields, every device evaluates the same merged op set and reaches the same answer. When an edit is concurrent with a delete, the note is restored with the merged text and the banner reads: This note was deleted on another device but edited here, so it has been restored, with buttons to Keep it or Delete it again. If there is no edit after the delete, the note stays deleted and can be recovered from trash for thirty days. Attachments conflict only when the same attachment is replaced on both sides; in that case both files are kept and linked, rather than choosing one.\n\nMigration path. Design the on-device format and the operation log from the first release as if sync already existed, with a stable device identifier, a monotonic change counter, and a version field in every record. Ship with transport set to a user-chosen folder or a local network peer connection, which needs no account and no server. When the hosted service arrives, the app adds an optional account and a sync endpoint that accepts the same entry format. Idempotency is defined by the key (device id, counter): the server and every client accept an entry once and discard any later copy with the same key, so an existing user whose logs were already exchanged through a folder or peer transport can upload the same segments without dropping or duplicating operations. Existing users opt in, and their stored logs upload and reconcile with the server copy the same way a second laptop would. Nothing is converted, and users who never sign in keep working unchanged.\n\nRisks and how to find out early. First, CRDT document size grows with edit history, which could make large or heavily edited notes slow to load and expensive to sync; measure load time and on-disk size with synthetic histories of thousands of edits on a mid-range phone in the first month, and add compaction if thresholds are exceeded. Second, the entry format may need a breaking change before the hosted service; mitigate with the version field and a reader that tolerates unknown fields, and test by replaying a year of recorded segments against a newer build before shipping. Third, users may not understand merged results and report lost text even when none was lost; watch support tickets and keep the visible version history so the claim is verifiable. Fourth, attachments up to 10 MB on slow links may stall sync; instrument transfer times with beta users and separate blob sync from note sync so text always arrives first. Fifth, the two developers may underestimate the cost of building and operating a hosted service within six months; decide the paid-service trigger on measured demand from the peer and folder transports rather than on a calendar date.\n\nSummary of the bet: choose local-first storage with mergeable documents, a denormalised index for listing and search, and a portable per-device operation log now, so that the no-server release is also the first stage of the hosted service. The main thing to validate early is whether merged documents stay fast and compact on real notes, and whether users trust the merge enough to stop worrying about losing text.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.006832179999999999,
+    "elapsedMs": 43301,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1267,
+  "wordBudget": 900
+}

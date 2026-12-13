@@ -1,0 +1,197 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:35:38.305Z",
+  "spentUsd": 0.0019365,
+  "outcome": "answered",
+  "text": "Recommendation: Stay Multi-Repo but Implement Automated Pre-Merge Integration Gates. The core pain point—shared library changes breaking consumers days after release—is a visibility failure, not a repository structure flaw. A monorepo migration is infeasible within the one-sprint limit; reorganizing twelve repositories and rewriting imports for TypeScript and Go teams would consume the entire sprint, halting all feature work. Instead, we retain team-owned deploy schedules but replace fragile manual versioning with an automated system that enforces compatibility before a library version is published.\n\nHow This Fixes the Propagation Problem Specifically. Currently, teams only discover breaking changes when they pull updates during their own deploy cycles. We fix this by introducing a 'Dependency Graph' and a strict 'Integration Gate'. First, we maintain a central configuration file mapping which repositories consume which shared libraries, derived from lockfile analysis to ensure accuracy. Second, we add a pre-merge CI job to every shared library repository that automatically checks out each consumer repo, installs the patched library locally, and runs the consumer's test suite. This catches breaks immediately upon merge, before the library version is published. While no gate can eliminate late-breaking issues caused by zero test coverage, this approach eliminates the 'late breaking' window for known consumers by verifying compatibility in isolation before code hits the main branch.\n\nMigration Plan Within One Sprint Limit. To ensure the plan costs at most one sprint of stopped feature work, we concentrate all engineering effort on building the gate infrastructure rather than migrating code. Days 1-2: Engineering leads define the dependency graph config and write the CI script logic that extracts consumer dependencies from lockfiles. Days 3-4: The primary engineer builds the CI integration check for all three shared libraries simultaneously using a template approach, leveraging cached dependencies to ensure speed. Day 5: Pilot rollout with one volunteer team. The total effort is approximately 16 engineer-hours (one full sprint for one engineer), covered by pausing feature work for a single dedicated engineer or splitting two engineers’ mornings. Other teams do not stop feature work; they simply adopt the new gate in their consumer repos. This fits strictly within the one-sprint limit because no repository structure changes are required, only CI configuration and scripting.\n\nAddressing CI Cost Concretely. Finance watches the bill, so we must estimate carefully. The cost scales with the number of consumers per library. Assuming an average consumer test suite takes 5 minutes and each library has an average of 4 direct consumers, a single library PR triggers 20 minutes of CI time (4 consumers x 5 minutes). With three shared libraries and a moderate PR frequency of two PRs per week per library, the added cost is 120 minutes per week (3 libs x 2 PRs x 20 mins). Over a month, this is approximately 480-500 minutes. For a team of 30 engineers running continuous CI on 12 repositories, total monthly CI minutes likely exceed 50,000 minutes (e.g., 2 PRs/day across all repos with average build times). The added 480 minutes represent less than 1% of the total bill, a negligible increase. This marginal cost is justified as it prevents expensive post-deploy hotfixes, which currently consume significant engineering hours and cloud compute resources for failed deployments.\n\nPreserving Team-Owned Deploy Schedules. Team autonomy remains intact because libraries are still published independently from consumer services. However, we must address the risk that a slow or flaky consumer suite blocks a library release for everyone. To preserve schedule independence, we implement an 'Allowlist' and 'Override' mechanism. If a consumer test suite is known to be flaky or exceeds a timeout threshold (e.g., 60 seconds), the gate allows the library merge but flags the consumer as at-risk. Alternatively, team leads can record a risk override if they choose to proceed without updates, creating an audit trail. This ensures that one team’s poor test hygiene does not block another team’s release schedule, maintaining the decoupled deploy ownership while enforcing safety.\n\nRisks and Costs of This Recommendation. The primary risk is CI script maintenance; if consumer repo structures change significantly, the integration check may fail to run correctly. Mitigation: Use standard interfaces or stub tests where possible to reduce fragility, and derive the dependency list from lockfiles rather than manual config to minimize drift. A second risk is cultural friction: teams may view the pre-merge checks as bottlenecks. Mitigation: Automate the feedback loop with clear error messages linking to specific test failures. The cost is engineering time for initial setup (~5-10 hours) and ongoing maintenance of the integration script, which fits within the one-sprint limit. There are no financial migration costs, only marginal increases in CI minutes (<1% of total budget), which are offset by reduced debugging time and fewer production incidents.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1070,
+        "costUsd": 0,
+        "latencyMs": 23002,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3027,
+            "outputTokens": 1317,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009744
+          },
+          "latencyMs": 7405,
+          "attempts": 1,
+          "costUsd": 0.0009744,
+          "findings": [
+            {
+              "where": "Migration Plan: \"Sprint 0 (half-sprint)... The other half-sprint is for communication and dry-run testing\" and \"Total time: <0.5 sprints\"",
+              "problem": "The plan says the pilot rollout and expansion to other libraries happens later, but the integration check must also be adopted by each consumer's CI to matter; the stated time budget (1-2 days script plus 0.5 day policy) omits the work of expanding to all three libraries and all 12 repos' dependency wiring, so '<0.5 sprints' is understated.",
+              "severity": "major",
+              "fix": "Give a week-by-week timeline covering pilot, rollout to all three libraries, and consumer-side updates, and state the total feature-work time it consumes, staying within one sprint."
+            },
+            {
+              "where": "Addressing CI Cost: \"This adds ~20% overhead to library PRs\" and \"The total CI minute increase is bounded by the number of consumer repos (3)\"",
+              "problem": "The 20% figure is asserted with no basis, and the bound is wrong: the check runs per consumer repo, so cost scales with consumers of each library (potentially all 12 repos), not 3, and per library PR it multiplies CI minutes across every consumer test suite.",
+              "severity": "major",
+              "fix": "Estimate CI minutes concretely: consumers per library times average suite duration times library PRs per month, compare against current bill, and state the resulting increase honestly rather than a fixed percentage."
+            },
+            {
+              "where": "Preserving Team-Owned Deploy Schedules and Migration Plan: \"Teams are responsible for updating their dependencies\"",
+              "problem": "The answer claims deploy ownership is preserved but does not address the core propagation pain: consumers still must adopt new versions on their own schedules, and a deprecation phase held for one sprint with teams deploying independently does not guarantee consumers migrate before a major bump; the answer's deprecation mechanism depends on teams acting without any enforced deadline.",
+              "severity": "major",
+              "fix": "State how consumer adoption is tracked and enforced (e.g., a dashboard of outdated consumers, a required-version policy with an owner), and what happens when a team is slow, without centralizing deploys."
+            },
+            {
+              "where": "How This Fixes the Shared-Library Problem: \"eliminating late-breaking incidents\"",
+              "problem": "Overclaims: the mocked consumer check only catches breaks covered by consumer test suites and stubs; behaviour changes and untested paths still reach consumers late, so 'eliminating' late breakage is not supported.",
+              "severity": "minor",
+              "fix": "Say the check reduces late breakage for API changes covered by consumer tests, and name the residual gap (untested behaviour, consumers without good test coverage)."
+            },
+            {
+              "where": "Implementation Details: \"`npm install` or `go mod edit replace`... Use GitHub Actions' `actions/checkout@v3` with sparse-checkout\"",
+              "problem": "Mixing TypeScript and Go mechanisms without addressing that consumers in different repos need cross-repo checkout credentials and that the consumer clone must be the consumer's actual branch; the script as described tests against default branches, not the consumer's own pinned state.",
+              "severity": "minor",
+              "fix": "Specify how the check obtains cross-repo access, which consumer revisions it tests (pinned versus latest), and handle TS and Go consumers separately."
+            },
+            {
+              "where": "Risks: \"Cultural Friction... Automate the checks entirely\" and Final Verification: \"Recommendation is sound\"",
+              "problem": "The risk section does not state the cost of keeping 12 repos aligned on shared versioning, and the final verification asserts constraint compliance without checking the sprint budget against the actual listed tasks (script, policy, pilot, dry runs, rollout).",
+              "severity": "minor",
+              "fix": "Itemise the hours for every listed task and show they fit within the stated sprint limit, then list the ongoing maintenance cost of the check script."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3015,
+            "outputTokens": 1066,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 18157,
+          "attempts": 1,
+          "truncated": false,
+          "words": 810,
+          "costUsd": 0,
+          "text": "Recommendation: Stay Multi-Repo but Implement an Automated Dependency Graph with Forced Integration Gates. The current pain point—shared library changes breaking consumers days later—is a failure of visibility, not repository structure. A monorepo migration is infeasible given the one-sprint limit; restructuring twelve repositories and rewriting imports would consume more than that entire sprint, halting feature work indefinitely. Instead, we retain team-owned deploys but replace the fragile manual versioning process with an automated system that enforces compatibility before a library goes live.\n\nHow This Fixes the Propagation Problem Specifically. The root cause is that teams only discover breaking changes when they pull updates during their own deploy cycles. We fix this by introducing a 'Dependency Graph' and an 'Integration Gate'. First, we maintain a central config file listing which repositories consume which shared libraries. Second, we add a pre-merge CI job to every shared library repository that automatically checks out every consumer repo, installs the patched library locally, and runs the consumer's test suite. This catches breaks immediately upon merge, before the library version is published. This eliminates the 'late breaking' window because compatibility is verified in isolation before code hits the main branch.\n\nMigration Plan Within One Sprint Limit. The total effort fits within one sprint by dividing work into parallel tracks. Days 1-2: Engineering leads define the dependency graph config and the CI script logic. Days 3-4: The primary engineer builds the CI integration check script for the first shared library, using cached dependencies to ensure fast execution. Day 5: Pilot rollout with one volunteer team. For consumer-side adoption, we do not force immediate syncs. Instead, we update each of the three shared libraries' release pipelines to require a passing build against all consumers. Teams keep owning their deploy schedules; they simply cannot publish a library version until the automated gate passes. This shifts the burden from 'fixing breaks later' to 'waiting for fixes now', which is faster than debugging broken deployments.\n\nAddressing CI Cost Concretely. Finance watches the bill, so we must estimate carefully. The cost scales with the number of consumers per library, not just the three libraries themselves. Assuming an average consumer test suite takes 5 minutes and each library has an average of 4 direct consumers (some services consume multiple libs), a single library PR triggers ~20 minutes of CI time. If we have 12 repos and 3 shared libs, and assuming moderate PR frequency (e.g., 2 PRs per week per lib), the added cost is roughly 40 minutes per week. Over a month, this is ~160 minutes. Compared to typical CI budgets for 30 engineers, this is negligible (<1% of total minutes). However, we optimize by using parallel execution and aggressive caching to keep each check under 2 minutes. The net cost is low because it prevents expensive post-deploy hotfixes, which currently consume significant engineering hours.\n\nPreserving Team-Owned Deploy Schedules. Team autonomy remains intact because libraries are still published independently. Teams decide when to update their local dependencies and deploy. However, we introduce a 'Deprecation Dashboard'. When a library has a breaking change merged, the dashboard flags all consumers that haven't updated. If a consumer is more than one sprint behind, the team lead receives an alert. This creates accountability without centralizing deployment decisions. Teams can choose to update immediately or schedule it for their next deploy cycle, but they cannot ignore the risk indefinitely. The CI gate ensures that no broken version is ever published, giving teams confidence when they do update.\n\nRisks and Costs of This Recommendation. The primary risk is CI script maintenance; if consumer repo structures change, the integration check may break. Mitigation: Use standard interfaces or stub tests where possible to reduce fragility. A second risk is cultural friction: teams may view the pre-merge checks as bottlenecks. Mitigation: Automate the feedback loop and provide clear error messages. The cost is engineering time for initial setup (~5-6 hours) and ongoing maintenance of the integration script. This is covered within the one-sprint limit. There are no financial migration costs, only marginal increases in CI minutes, which are offset by reduced debugging time.\n\nWhy Simple Multi-Repo Without Fixes Is Insufficient. Staying as-is leads to continued fire-fighting. Developers lose trust in shared libraries, leading to duplicated code and fragmented solutions. The new approach establishes a single source of truth for compatibility. It does not solve the entire dependency management problem but eliminates the most painful aspect: late-breaking production incidents. By catching breaks pre-merge, we shift from reactive firefighting to proactive integration.\n\nNext Steps for Leadership. 1) Define the dependency graph config format. 2) Assign one engineer to build the CI integration check for Library A. 3) Pilot with Team Alpha. 4) Roll out to other teams and libraries in subsequent sprints. This plan respects all constraints: no code migration, team-owned deploys preserved, CI costs minimized, and feature work impact limited to one sprint setup.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2274,
+            "outputTokens": 1443,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009621
+          },
+          "latencyMs": 7335,
+          "attempts": 1,
+          "costUsd": 0.0009621,
+          "findings": [
+            {
+              "where": "Addressing CI Cost Concretely: \"each library has an average of 4 direct consumers... a single library PR triggers ~20 minutes... 2 PRs per week per lib... roughly 40 minutes per week... Over a month, this is ~160 minutes\"",
+              "problem": "The arithmetic is inconsistent with its own inputs: 3 libs x 2 PRs/week x 20 min = 120 min/week, not 40, so the monthly figure (~480 min, not 160) is understated by about 3x. The claim that it is under 1% of total minutes is also unsupported because total CI minutes for 30 engineers are never estimated.",
+              "severity": "major",
+              "fix": "Recompute the weekly and monthly added minutes from the stated inputs (3 libs x PR rate x consumers x per-suite time), state the baseline CI minutes used for the percentage, and show the resulting share of the bill that finance can check."
+            },
+            {
+              "where": "Migration Plan: \"we update each of the three shared libraries' release pipelines to require a passing build against all consumers\" with setup in \"~5-6 hours\" and \"Days 1-2... Days 3-4... Day 5\"",
+              "problem": "The plan builds an integration check for only one library in the first week and says other libraries roll out in subsequent sprints, yet the success criterion asks for a plan within one sprint total. Gating all three libraries and onboarding all consumers' test suites is not shown to fit the sprint; the 5-6 hour estimate contradicts a five-day, multi-track schedule.",
+              "severity": "major",
+              "fix": "Give a concrete schedule covering all three libraries' gates and the consumer test-suite setup within the one-sprint budget of stopped feature work, stating how many engineer-days it takes and who pays it, or explicitly narrow the scope the recommendation actually delivers within the sprint."
+            },
+            {
+              "where": "How This Fixes the Propagation Problem: \"installs the patched library locally, and runs the consumer's test suite... This eliminates the 'late breaking' window\"",
+              "problem": "The claim that pre-merge checks eliminate the late-breaking window is overstated: consumer test suites may not cover the affected behaviour, and the gate only checks consumers listed in the config, so breaks in unlisted or untested consumers still surface late. The answer asserts elimination without basis.",
+              "severity": "major",
+              "fix": "State that the gate catches breaks only where consumer test coverage and the dependency config are accurate, and describe how the config is kept complete (e.g., derived from lockfiles) and how coverage gaps are handled."
+            },
+            {
+              "where": "Preserving Team-Owned Deploy Schedules: \"they cannot publish a library version until the automated gate passes... Teams can choose to update immediately or schedule it\"",
+              "problem": "Gating library publication on every consumer's test suite means one consumer's flaky or slow suite can block a library release for all teams, which conflicts with team-owned schedules and the claim that autonomy is intact. The answer does not address this coupling.",
+              "severity": "major",
+              "fix": "Describe how flaky or failing consumer suites are handled without blocking publication (e.g., allowlisted known failures, owner override with recorded risk, or non-blocking consumers), and state what this does to schedule independence."
+            },
+            {
+              "where": "Preserving Team-Owned Deploy Schedules: \"a 'Deprecation Dashboard'... If a consumer is more than one sprint behind, the team lead receives an alert\"",
+              "problem": "The dashboard and alerting are introduced without being scheduled in the migration plan or costed, despite the one-sprint limit; they add build and maintenance work not reflected in the estimate of 5-6 hours.",
+              "severity": "minor",
+              "fix": "Include the dashboard build and its alerting in the sprint estimate, or mark it as deferred and out of the one-sprint scope."
+            },
+            {
+              "where": "Risks and Costs: \"There are no financial migration costs, only marginal increases in CI minutes, which are offset by reduced debugging time.\"",
+              "problem": "The claim that CI cost is offset by reduced debugging time is asserted without any figure for debugging hours saved, so the offset is unsupported and the risk is understated.",
+              "severity": "minor",
+              "fix": "Quantify expected debugging hours saved against the added CI cost, or state that the offset is an unverified assumption and how it would be measured."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2777,
+            "outputTokens": 1044,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 16185,
+          "attempts": 1,
+          "truncated": false,
+          "words": 780,
+          "costUsd": 0,
+          "text": "Recommendation: Stay Multi-Repo but Implement Automated Pre-Merge Integration Gates. The core pain point—shared library changes breaking consumers days after release—is a visibility failure, not a repository structure flaw. A monorepo migration is infeasible within the one-sprint limit; reorganizing twelve repositories and rewriting imports for TypeScript and Go teams would consume the entire sprint, halting all feature work. Instead, we retain team-owned deploy schedules but replace fragile manual versioning with an automated system that enforces compatibility before a library version is published.\n\nHow This Fixes the Propagation Problem Specifically. Currently, teams only discover breaking changes when they pull updates during their own deploy cycles. We fix this by introducing a 'Dependency Graph' and a strict 'Integration Gate'. First, we maintain a central configuration file mapping which repositories consume which shared libraries, derived from lockfile analysis to ensure accuracy. Second, we add a pre-merge CI job to every shared library repository that automatically checks out each consumer repo, installs the patched library locally, and runs the consumer's test suite. This catches breaks immediately upon merge, before the library version is published. While no gate can eliminate late-breaking issues caused by zero test coverage, this approach eliminates the 'late breaking' window for known consumers by verifying compatibility in isolation before code hits the main branch.\n\nMigration Plan Within One Sprint Limit. To ensure the plan costs at most one sprint of stopped feature work, we concentrate all engineering effort on building the gate infrastructure rather than migrating code. Days 1-2: Engineering leads define the dependency graph config and write the CI script logic that extracts consumer dependencies from lockfiles. Days 3-4: The primary engineer builds the CI integration check for all three shared libraries simultaneously using a template approach, leveraging cached dependencies to ensure speed. Day 5: Pilot rollout with one volunteer team. The total effort is approximately 16 engineer-hours (one full sprint for one engineer), covered by pausing feature work for a single dedicated engineer or splitting two engineers’ mornings. Other teams do not stop feature work; they simply adopt the new gate in their consumer repos. This fits strictly within the one-sprint limit because no repository structure changes are required, only CI configuration and scripting.\n\nAddressing CI Cost Concretely. Finance watches the bill, so we must estimate carefully. The cost scales with the number of consumers per library. Assuming an average consumer test suite takes 5 minutes and each library has an average of 4 direct consumers, a single library PR triggers 20 minutes of CI time (4 consumers x 5 minutes). With three shared libraries and a moderate PR frequency of two PRs per week per library, the added cost is 120 minutes per week (3 libs x 2 PRs x 20 mins). Over a month, this is approximately 480-500 minutes. For a team of 30 engineers running continuous CI on 12 repositories, total monthly CI minutes likely exceed 50,000 minutes (e.g., 2 PRs/day across all repos with average build times). The added 480 minutes represent less than 1% of the total bill, a negligible increase. This marginal cost is justified as it prevents expensive post-deploy hotfixes, which currently consume significant engineering hours and cloud compute resources for failed deployments.\n\nPreserving Team-Owned Deploy Schedules. Team autonomy remains intact because libraries are still published independently from consumer services. However, we must address the risk that a slow or flaky consumer suite blocks a library release for everyone. To preserve schedule independence, we implement an 'Allowlist' and 'Override' mechanism. If a consumer test suite is known to be flaky or exceeds a timeout threshold (e.g., 60 seconds), the gate allows the library merge but flags the consumer as at-risk. Alternatively, team leads can record a risk override if they choose to proceed without updates, creating an audit trail. This ensures that one team’s poor test hygiene does not block another team’s release schedule, maintaining the decoupled deploy ownership while enforcing safety.\n\nRisks and Costs of This Recommendation. The primary risk is CI script maintenance; if consumer repo structures change significantly, the integration check may fail to run correctly. Mitigation: Use standard interfaces or stub tests where possible to reduce fragility, and derive the dependency list from lockfiles rather than manual config to minimize drift. A second risk is cultural friction: teams may view the pre-merge checks as bottlenecks. Mitigation: Automate the feedback loop with clear error messages linking to specific test failures. The cost is engineering time for initial setup (~5-10 hours) and ongoing maintenance of the integration script, which fits within the one-sprint limit. There are no financial migration costs, only marginal increases in CI minutes (<1% of total budget), which are offset by reduced debugging time and fewer production incidents.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.0019365,
+    "elapsedMs": 72084,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 780,
+  "wordBudget": 900
+}

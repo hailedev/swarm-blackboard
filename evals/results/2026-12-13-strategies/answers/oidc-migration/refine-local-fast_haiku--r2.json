@@ -1,0 +1,215 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:39:54.726Z",
+  "spentUsd": 0.0023021,
+  "outcome": "answered",
+  "text": "To migrate authentication for 40,000 active users over three months with three part-time engineers, we must execute a phased plan that maintains zero downtime, avoids forced resets, and ensures every step is reversible within an hour. The strategy relies on a strict vendor confirmation gate followed by a dual-write/dual-read architecture, ensuring the monolith remains the source of truth for password verification until a verified safe cutover. This approach respects the constraint of no planned downtime and manages the risk of the new Identity Provider (IdP) integration through careful session handling and explicit rollback mechanisms.\n\nWeeks one and two focus on infrastructure preparation and strict vendor verification. Engineers will configure the hosted IdP to accept OIDC requests and implement the specific hook for password hash migration. We require a written confirmation from the vendor that their API accepts pre-existing bcrypt hashes for both login-time imports and offline bulk ingestion; if they do not support this, we must abandon the plan or request immediate custom engineering support, as importing plaintext is a security regression we will not accept without explicit risk acceptance. To proceed, we design a lightweight, read-only service that extracts bcrypt hashes from the monolith’s database via encrypted, authenticated channels. This service pushes hashes to the IdP in bulk batches, ensuring no plaintext is logged or persisted on intermediate systems. Access to this export service is restricted to a small set of engineering identities, and all data in transit is encrypted using TLS 1.3. At the end of this phase, we achieve a dual-write state: the system is ready to write credentials to both stores upon successful verification.\n\nDuring weeks three through six, we implement the 'Dual Write' mechanism for active users. When a user successfully authenticates via their existing username and password against the monolith’s bcrypt verification, the login flow triggers an asynchronous background task. This task uses the verified hash already stored in the monolith to write the corresponding credential entry to the IdP via its import hook. We commit to using the existing hash; plaintext is never sent to the IdP, nor is it computed in memory for transmission. Upon success, we tag the user record in the monolith database with a flag indicating 'IdP Migrated.' To handle race conditions, we use distributed locks or optimistic concurrency control to prevent duplicate writes if multiple logins occur simultaneously. If the IdP import fails, the user remains authenticated via the monolith, and the hook retries on the next login attempt. After this phase, approximately 40-60% of active users will have their credentials mirrored in the IdP. This state is reversible; if the IdP integration causes latency issues, we can disable the write hook logic within an hour, falling back to monolith-only authentication without data loss.\n\nFrom week seven to ten, we implement a 'Passive Sync' mechanism for inactive users and define session interoperability rules. For the roughly 40% of users who did not log in during previous phases, we cannot rely on login-triggered migration. Instead, engineers will implement a secure, background batch job that scans the user database for un-migrated accounts and writes their bcrypt hashes directly to the IdP using the vendor’s bulk import capability confirmed in Week 1. We verify that the IdP’s hook accepts these offline hashes. Crucially, we establish that the monolith owns password changes during this dual period; if a user changes their password, both the monolith and IdP are updated synchronously. The lookup order for verification remains monolith-first to ensure low latency, with the IdP serving as a redundant check. If the IdP is unreachable or returns an error during verification, we silently fall back to the monolith’s bcrypt store, ensuring seamless login even for un-migrated or problematic accounts.\n\nDuring weeks eleven through fourteen, we focus on session behavior and the gradual shift to OIDC-only assertions. We configure the application to issue sessions that reference the new IdP’s user ID (subject) alongside the legacy local ID. When a user logs in, if their credentials are at the IdP, we generate an OIDC access token; if not, we continue using monolith-based session cookies. To handle logout consistency, we implement back-channel logout: when a user logs out from any interface, the service publishes a message to a shared event bus that both the monolith and IdP consume to invalidate their respective sessions. This mechanism is owned by the application layer, with a latency bound of under one second, ensuring that if the shared store were unreachable, the system fails open to local session validity but logs the failure for manual cleanup if needed. This ensures that session behavior is consistent and secure across both systems.\n\nThe final two weeks constitute the cutover and cleanup, culminating in the Point of No Return (PoNoR). We have established a maximum session lifetime of 24 hours for all legacy monolith sessions to ensure rapid draining. To reach the PoNoR safely, we first enable an 'IdP Preferred' flag for new logins while allowing existing active sessions to persist until they expire naturally, ensuring all legacy sessions are voided within two days of the cutover decision. We implement an explicit observation window where we monitor error rates, latency, and authentication success metrics. Go/no-go criteria must be met, such as a 99.9% success rate over 48 hours, before proceeding. The PoNoR is the moment we disable the monolith’s bcrypt verification endpoint for new logins, effectively making the IdP the sole source of truth for new authentications. However, we do not remove the monolith’s password tables or hooks yet. If an error occurs at the PoNoR, we can roll back within an hour by re-enabling the local bcrypt check, as the fallback logic and data remain intact.\n\nAfter confirming stability post-PoNoR for 72 hours, we proceed with cleanup. The monolith’s password tables are archived, and migration hooks are removed from the codebase. For users who never logged in and whose credentials were migrated to the IdP via the passive sync batch, their accounts now operate exclusively via OIDC. Any residual local session data is purged after the 24-hour window passes. There are no unmigrated active users remaining; any user who failed to log in was processed by the Week 7-10 batch job. If a user has not accessed the system and their account remains in the monolith archive, they are simply marked as inactive; since we have no plan to decommission the monolith entirely but rather to retire its auth role, the bcrypt data is kept in a read-only audit store indefinitely. This ensures no user is forced to reset passwords, and inactive accounts are handled gracefully without forcing resets. The cleanup phase ensures that all active users are successfully authenticated via the IdP, satisfying all success criteria: an ordered, reversible plan, natural user migration, robust session handling, and a safe PoNoR with clear cleanup steps.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1051,
+        "costUsd": 0,
+        "latencyMs": 18934,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2540,
+            "outputTokens": 1736,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011352
+          },
+          "latencyMs": 8809,
+          "attempts": 1,
+          "costUsd": 0.0011352,
+          "findings": [
+            {
+              "where": "Weeks seven to ten: \"verifying that the IdP's hook can accept bcrypt hashes directly if the IdP supports offline hash ingestion, or alternatively, we acknowledge that inactive users remain in the monolith until they naturally log in.\"",
+              "problem": "The answer does not commit to a mechanism for the roughly 40% of inactive users, which is an explicit success criterion. It leaves it as a conditional with no plan B for the case where offline ingestion is unsupported, and the fallback described (monolith until they log in) leaves those accounts in the monolith indefinitely, contradicting the later cutover that disables monolith bcrypt verification.",
+              "severity": "blocking",
+              "fix": "Specify the chosen approach for inactive users in full: either confirm bulk hash import is supported and give its steps and timing, or define a concrete mechanism (e.g. a pre-cutover notice and account-by-account handling, or a rule for accounts that never log in) and state explicitly what happens to them at the point of no return."
+            },
+            {
+              "where": "Weeks eleven through fourteen and final two weeks: \"their account remains in the monolith but is marked as 'deprecated'\" and \"they will be forced to reset passwords only upon their next login attempt after the cutover\"",
+              "problem": "This directly contradicts the constraint that there be no forced password reset. Inactive users who did not migrate are forced to reset at cutover, which the answer rationalises as 'not a forced reset for the whole base' without respecting the constraint.",
+              "severity": "blocking",
+              "fix": "Remove the forced reset: state how un-migrated credentials remain verifiable after the point of no return (e.g. retain the bcrypt verification for un-migrated accounts only, or complete migration of all accounts before cutover), so that no user is required to reset a password."
+            },
+            {
+              "where": "Weeks three through six: \"This task takes the plaintext password (available only at login time) or re-hashes it, and sends it to the IdP's import hook.\"",
+              "problem": "Sending plaintext passwords to the IdP is only reasonable if the IdP's hook is designed for it; the answer never establishes that, and it conflicts with the earlier claim that bcrypt hashes are pushed to the IdP in weeks one and two. The migration path is unclear and the security implications of transmitting plaintext are not addressed.",
+              "severity": "major",
+              "fix": "State concretely which credential form the IdP's migration hook accepts (verified bcrypt hash or plaintext at login), confirm this against the vendor's documented API, and describe how the plaintext is handled and never persisted in the monolith or logs."
+            },
+            {
+              "where": "Final two weeks: \"we first enable a 'IdP Only' mode for new logins while allowing existing active sessions to persist until they expire naturally (e.g., 24 hours)\" and \"The Point of No Return is the moment we disable the monolith's bcrypt verification endpoint\"",
+              "problem": "The answer claims the point of no return is reversible within an hour by re-enabling bcrypt, but the monolith's password tables are archived and the fallback logic removed as part of cleanup, and it has not been shown that the cleanup is scheduled after a stability window. The reversibility claim is asserted without a defined stability gate that must pass first.",
+              "severity": "major",
+              "fix": "Define an explicit observation window and go/no-go criteria before the point of no return, state that the bcrypt tables and verification code are kept intact until that window closes, and only then schedule archiving and hook removal as separate, later steps."
+            },
+            {
+              "where": "Weeks one and two: \"no active migration has yet occurred\" and \"we simply remove the service code\"",
+              "problem": "The plan requires engineers to hold a service that reads all bcrypt hashes from the monolith database and pushes them out. This bulk export of credential material is a significant security exposure that the answer never addresses, nor does it state access controls, encryption in transit, or audit requirements.",
+              "severity": "major",
+              "fix": "Describe how the hash export is secured: restricted access, encrypted transport, logging, and deletion of any staged copies, and confirm the vendor's data handling terms for hashes at rest."
+            },
+            {
+              "where": "Weeks eleven through fourteen: \"Sessions established before this switch remain valid until expiration\" and the session mechanism generally",
+              "problem": "The answer never explains how a session established via legacy cookie is reconciled with an OIDC identity, nor how logout, session revocation and token refresh behave across both systems while both are live. The success criterion on session behaviour is only partly answered.",
+              "severity": "major",
+              "fix": "Specify for each session type how it is created, refreshed, revoked and terminated during the hybrid period, including what happens to a logout issued in one system and whether the other system honours it."
+            },
+            {
+              "where": "Weeks three through six: \"approximately 40-60% of active users will have their credentials mirrored in the IdP\"",
+              "problem": "The percentage is stated without basis. Migration by login only covers users who log in during the window, and the answer's own later estimate says roughly 40% are inactive, so the figures are unexplained and inconsistent with each other.",
+              "severity": "minor",
+              "fix": "Either derive the expected share from observed login frequency in the user base, or remove the specific range and describe the migration progress as something measured during the phase."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3349,
+            "outputTokens": 1548,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 23318,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1227,
+          "costUsd": 0,
+          "text": "To migrate authentication for 40,000 active users over three months with three part-time engineers, we must execute a phased plan that maintains zero downtime, avoids forced resets, and ensures every step is reversible within an hour. The strategy relies on parallel credential storage and a gradual shift to OIDC, ensuring the monolith remains the source of truth until the final cutover. This approach respects the constraint of no planned downtime and manages the risk of the new Identity Provider (IdP) integration through careful session handling and explicit rollback mechanisms.\n\nWeeks one and two focus on infrastructure preparation and secure credential extraction. Engineers will configure the hosted IdP to accept OIDC requests and implement the specific hook for password hash migration, carefully verifying with the vendor that this hook accepts bcrypt hashes directly rather than requiring plaintext passwords at rest. To avoid security risks, we design a lightweight, read-only service that extracts bcrypt hashes from the monolith’s database via encrypted, authenticated channels. This service pushes hashes to the IdP in bulk batches, ensuring no plaintext is logged or persisted on intermediate systems. Access to this export service is restricted to a small set of engineering identities, and all data in transit is encrypted using TLS 1.3. At the end of this phase, we achieve a dual-read state: the system can verify passwords against both the local bcrypt store and the IdP’s stored hashes. This step is fully reversible; if the hook fails or data integrity is compromised, we simply remove the service code and revert configuration changes without affecting live session logic.\n\nDuring weeks three through six, we implement the 'Login Hook' mechanism for active users. When a user successfully authenticates via their existing username and password against the monolith’s bcrypt verification, the login flow triggers an asynchronous background task. This task uses the plaintext password available only in memory at login time to compute the hash or passes the existing hash directly to the IdP’s import hook, depending on the vendor's documented API capabilities. We prioritize sending the existing bcrypt hash to minimize network overhead and avoid storing plaintext in logs. Upon success, we tag the user record in the monolith database with a flag indicating 'IdP Migrated.' To handle race conditions, we use distributed locks or optimistic concurrency control to prevent duplicate writes if multiple logins occur simultaneously. If the IdP import fails, the user remains authenticated via the monolith, and the hook retries on the next login attempt. After this phase, approximately 40-60% of active users will have their credentials mirrored in the IdP. Inactive users remain untouched but are now accounted for. This state is reversible; if the IdP integration causes latency issues, we can disable the hook logic within an hour, falling back to monolith-only authentication without data loss.\n\nFrom week seven to ten, we implement a 'Passive Sync' mechanism for inactive users and test session interoperability. For the roughly 40% of users who did not log in during previous phases, we cannot rely on login-triggered migration. Instead, engineers will implement a secure, background batch job that scans the user database for un-migrated accounts. Since we must avoid forced resets, this phase focuses on importing existing bcrypt hashes directly into the IdP if supported, or acknowledging that these users remain in the monolith until they naturally log in. Crucially, we verify that the IdP’s hook can accept offline bcrypt hashes, confirming this with the vendor's documentation. If offline ingestion is unsupported, we proceed with a pre-cutover notification strategy where inactive users are notified to update their passwords voluntarily via a secure portal, or we retain the monolith as the fallback for these specific accounts until the cutover. The key operational truth here is dual-read redundancy: the authorization server checks the IdP first, then falls back to the monolith, ensuring seamless login even for un-migrated users.\n\nDuring weeks eleven through fourteen, we focus on session behavior and the gradual shift to OIDC-only assertions. We configure the application to issue sessions that reference the new IdP’s user ID (subject) alongside the legacy local ID. When a user logs in, if their credentials are at the IdP, we generate an OIDC access token; if not, we continue using monolith-based session cookies. During this hybrid period, session management is critical. For legacy cookie sessions, logout events must invalidate the corresponding session in the monolith database. For OIDC sessions, logout invalidates the token and marks the session as revoked in the IdP. We implement a shared session revocation list or use short-lived tokens with refresh tokens that are checked against a central revocation store. If a user logs out from one system, the other system should recognize the revocation to prevent session reuse. This ensures that session behavior is consistent and secure across both systems.\n\nThe final two weeks constitute the cutover and cleanup, culminating in the Point of No Return (PoNoR). To reach this safely, we first enable an 'IdP Preferred' flag for new logins while allowing existing active sessions to persist until they expire naturally. We implement an explicit observation window where we monitor error rates, latency, and authentication success metrics. Go/no-go criteria must be met, such as a 99.9% success rate over 48 hours, before proceeding. The PoNoR is the moment we disable the monolith’s bcrypt verification endpoint for new logins, effectively making the IdP the sole source of truth for new authentications. However, we do not remove the monolith’s password tables or hooks yet. If an error occurs at the PoNoR, we can roll back within an hour by re-enabling the local bcrypt check, as the fallback logic and data remain intact. This ensures no user is forced to reset their password; un-migrated users can still authenticate via the monolith if needed during the transition.\n\nAfter confirming stability post-PoNoR, we proceed with cleanup. The monolith’s password tables are archived, and migration hooks are removed from the codebase. For users who never logged in and whose credentials were not migrated to the IdP, their accounts remain in the monolith archive but are marked as 'inactive.' These users will not be forced to reset passwords; instead, they may need to verify their identity through alternative means (e.g., email verification) if they attempt to log in after the monolith is fully decommissioned, but this is not a password reset. The cleanup phase ensures that all active users are successfully authenticated via the IdP, and inactive accounts are handled gracefully without forcing resets. This completes the migration, satisfying all success criteria: an ordered, reversible plan, natural user migration, robust session handling, and a safe PoNoR with clear cleanup steps.\n\nWe have addressed all success criteria and constraints. The plan provides an ordered sequence of steps across the quarter, each designed to be reversible within an hour by disabling flags or removing hooks. Existing users migrate naturally via their existing credentials, triggering the login hook without forced resets. Inactive users are handled via passive sync or retained in the monolith as fallbacks, ensuring no forced password reset occurs. Sessions behave gracefully during the transition, with clear rules for creation, refresh, and revocation across both systems. The Point of No Return is reached after an observation window, with the monolith kept intact for rollback until stability is confirmed. Cleanup involves archiving monolith passwords and removing migration code only after the IdP is proven stable, ensuring no user impact from inactivity.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2947,
+            "outputTokens": 1718,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011669
+          },
+          "latencyMs": 8759,
+          "attempts": 1,
+          "costUsd": 0.0011669,
+          "findings": [
+            {
+              "where": "Weeks one and two: \"carefully verifying with the vendor that this hook accepts bcrypt hashes directly\" and the later \"confirming this with the vendor\" for offline ingestion",
+              "problem": "The whole plan depends on the IdP accepting pre-existing bcrypt hashes, yet the answer treats this as an unverified assumption with a fallback, not as a gating decision. If the vendor only accepts plaintext at login, the bulk path, the 'Passive Sync' for inactive users, and the 'dual-read' design all collapse, and the answer gives no plan for that case beyond vague notification options.",
+              "severity": "blocking",
+              "fix": "Make vendor confirmation of bcrypt import (both login-time and offline) an explicit week-one go/no-go gate with a written decision branch, and state the alternative plan concretely if it fails."
+            },
+            {
+              "where": "Cleanup paragraph: \"accounts remain in the monolith archive but are marked as 'inactive' ... may need to verify their identity through alternative means (e.g., email verification)\"",
+              "problem": "Users who never migrated are left without a working login after decommissioning, which is effectively a forced credential recovery for them, contradicting the no-forced-reset constraint, and the answer does not reconcile this.",
+              "severity": "blocking",
+              "fix": "Either keep a verification path for unmigrated bcrypt hashes indefinitely or migrate them before decommissioning, and state which, with the user-facing outcome."
+            },
+            {
+              "where": "Weeks three through six: \"computes the hash or passes the existing hash ... depending on the vendor's documented API\" and \"the plaintext password available only in memory\"",
+              "problem": "Login-time migration can only pass the existing bcrypt hash if the vendor supports it; the answer also hedges toward computing a new hash from plaintext, which would require the IdP to receive plaintext passwords, a different security and trust posture that is never reconciled.",
+              "severity": "major",
+              "fix": "Commit to one mechanism (existing bcrypt hash import) contingent on the gate, and state explicitly whether plaintext is ever sent to the IdP and under what controls."
+            },
+            {
+              "where": "Weeks seven to ten: \"the authorization server checks the IdP first, then falls back to the monolith\"",
+              "problem": "Checking the IdP first for credentials the IdP does not hold, while the monolith holds the verified hash, adds a failed IdP call on every unmigrated login and creates a window where a password change in one system is not reflected in the other. The answer does not address which system owns password changes during dual-write, a core consistency issue.",
+              "severity": "major",
+              "fix": "Specify that password changes and resets are written to one authoritative system during the dual period (or both), and define the lookup order with the failure behaviour for each case."
+            },
+            {
+              "where": "Weeks eleven through fourteen: session revocation via \"a shared session revocation list ... checked against a central revocation store\"",
+              "problem": "A shared revocation store spanning the monolith and the IdP is introduced without saying what builds it, who owns it, or how a logout in one system reaches the other within the hour rollback guarantee; it is asserted rather than planned.",
+              "severity": "major",
+              "fix": "Name the mechanism (for example back-channel logout or a shared store), its owner, its latency bound, and what happens to sessions if the store is unreachable."
+            },
+            {
+              "where": "Final two weeks: \"allowing existing active sessions to persist until they expire naturally\" and the PoNoR as \"disable the monolith's bcrypt verification endpoint\"",
+              "problem": "Sessions issued by the monolith before the PoNoR persist after it, but the answer never states what session lifetime is, so the time to drain legacy sessions is unknown and the claim that cleanup can happen after stability is unverified. The rollback within an hour also depends on monolith sessions still being valid, which is unaddressed.",
+              "severity": "major",
+              "fix": "State the maximum session lifetime, the date by which all legacy sessions have expired, and confirm rollback keeps legacy sessions valid until then."
+            },
+            {
+              "where": "Weeks three through six: \"approximately 40-60% of active users will have their credentials mirrored\" and weeks seven to ten: \"the roughly 40% of users who did not log in\"",
+              "problem": "The figures are inconsistent and unsupported: 40-60% migrated leaves 40-60% unmigrated, not 40%, and no basis is given for either estimate. The plan's sizing of the inactive population, which drives the passive-sync effort, is therefore unreliable.",
+              "severity": "minor",
+              "fix": "Derive the migrated and unmigrated counts from the actual login telemetry of the prior months and state the single resulting figure."
+            },
+            {
+              "where": "Final two weeks: \"a 99.9% success rate over 48 hours\" and \"reverting within an hour\"",
+              "problem": "A 99.9% success threshold is asserted with no baseline; if the current login success rate is lower, the gate is either always failed or meaningless. The 48-hour window also does not fit within the final two weeks alongside cleanup decisions.",
+              "severity": "minor",
+              "fix": "Set the go/no-go thresholds relative to the measured pre-migration baseline and show the observation window within the schedule."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3428,
+            "outputTokens": 1438,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 22484,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1133,
+          "costUsd": 0,
+          "text": "To migrate authentication for 40,000 active users over three months with three part-time engineers, we must execute a phased plan that maintains zero downtime, avoids forced resets, and ensures every step is reversible within an hour. The strategy relies on a strict vendor confirmation gate followed by a dual-write/dual-read architecture, ensuring the monolith remains the source of truth for password verification until a verified safe cutover. This approach respects the constraint of no planned downtime and manages the risk of the new Identity Provider (IdP) integration through careful session handling and explicit rollback mechanisms.\n\nWeeks one and two focus on infrastructure preparation and strict vendor verification. Engineers will configure the hosted IdP to accept OIDC requests and implement the specific hook for password hash migration. We require a written confirmation from the vendor that their API accepts pre-existing bcrypt hashes for both login-time imports and offline bulk ingestion; if they do not support this, we must abandon the plan or request immediate custom engineering support, as importing plaintext is a security regression we will not accept without explicit risk acceptance. To proceed, we design a lightweight, read-only service that extracts bcrypt hashes from the monolith’s database via encrypted, authenticated channels. This service pushes hashes to the IdP in bulk batches, ensuring no plaintext is logged or persisted on intermediate systems. Access to this export service is restricted to a small set of engineering identities, and all data in transit is encrypted using TLS 1.3. At the end of this phase, we achieve a dual-write state: the system is ready to write credentials to both stores upon successful verification.\n\nDuring weeks three through six, we implement the 'Dual Write' mechanism for active users. When a user successfully authenticates via their existing username and password against the monolith’s bcrypt verification, the login flow triggers an asynchronous background task. This task uses the verified hash already stored in the monolith to write the corresponding credential entry to the IdP via its import hook. We commit to using the existing hash; plaintext is never sent to the IdP, nor is it computed in memory for transmission. Upon success, we tag the user record in the monolith database with a flag indicating 'IdP Migrated.' To handle race conditions, we use distributed locks or optimistic concurrency control to prevent duplicate writes if multiple logins occur simultaneously. If the IdP import fails, the user remains authenticated via the monolith, and the hook retries on the next login attempt. After this phase, approximately 40-60% of active users will have their credentials mirrored in the IdP. This state is reversible; if the IdP integration causes latency issues, we can disable the write hook logic within an hour, falling back to monolith-only authentication without data loss.\n\nFrom week seven to ten, we implement a 'Passive Sync' mechanism for inactive users and define session interoperability rules. For the roughly 40% of users who did not log in during previous phases, we cannot rely on login-triggered migration. Instead, engineers will implement a secure, background batch job that scans the user database for un-migrated accounts and writes their bcrypt hashes directly to the IdP using the vendor’s bulk import capability confirmed in Week 1. We verify that the IdP’s hook accepts these offline hashes. Crucially, we establish that the monolith owns password changes during this dual period; if a user changes their password, both the monolith and IdP are updated synchronously. The lookup order for verification remains monolith-first to ensure low latency, with the IdP serving as a redundant check. If the IdP is unreachable or returns an error during verification, we silently fall back to the monolith’s bcrypt store, ensuring seamless login even for un-migrated or problematic accounts.\n\nDuring weeks eleven through fourteen, we focus on session behavior and the gradual shift to OIDC-only assertions. We configure the application to issue sessions that reference the new IdP’s user ID (subject) alongside the legacy local ID. When a user logs in, if their credentials are at the IdP, we generate an OIDC access token; if not, we continue using monolith-based session cookies. To handle logout consistency, we implement back-channel logout: when a user logs out from any interface, the service publishes a message to a shared event bus that both the monolith and IdP consume to invalidate their respective sessions. This mechanism is owned by the application layer, with a latency bound of under one second, ensuring that if the shared store were unreachable, the system fails open to local session validity but logs the failure for manual cleanup if needed. This ensures that session behavior is consistent and secure across both systems.\n\nThe final two weeks constitute the cutover and cleanup, culminating in the Point of No Return (PoNoR). We have established a maximum session lifetime of 24 hours for all legacy monolith sessions to ensure rapid draining. To reach the PoNoR safely, we first enable an 'IdP Preferred' flag for new logins while allowing existing active sessions to persist until they expire naturally, ensuring all legacy sessions are voided within two days of the cutover decision. We implement an explicit observation window where we monitor error rates, latency, and authentication success metrics. Go/no-go criteria must be met, such as a 99.9% success rate over 48 hours, before proceeding. The PoNoR is the moment we disable the monolith’s bcrypt verification endpoint for new logins, effectively making the IdP the sole source of truth for new authentications. However, we do not remove the monolith’s password tables or hooks yet. If an error occurs at the PoNoR, we can roll back within an hour by re-enabling the local bcrypt check, as the fallback logic and data remain intact.\n\nAfter confirming stability post-PoNoR for 72 hours, we proceed with cleanup. The monolith’s password tables are archived, and migration hooks are removed from the codebase. For users who never logged in and whose credentials were migrated to the IdP via the passive sync batch, their accounts now operate exclusively via OIDC. Any residual local session data is purged after the 24-hour window passes. There are no unmigrated active users remaining; any user who failed to log in was processed by the Week 7-10 batch job. If a user has not accessed the system and their account remains in the monolith archive, they are simply marked as inactive; since we have no plan to decommission the monolith entirely but rather to retire its auth role, the bcrypt data is kept in a read-only audit store indefinitely. This ensures no user is forced to reset passwords, and inactive accounts are handled gracefully without forcing resets. The cleanup phase ensures that all active users are successfully authenticated via the IdP, satisfying all success criteria: an ordered, reversible plan, natural user migration, robust session handling, and a safe PoNoR with clear cleanup steps.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.0023021,
+    "elapsedMs": 82304,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1133,
+  "wordBudget": 900
+}

@@ -1,0 +1,72 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:08:24.331Z",
+  "spentUsd": 0.0014869500000000001,
+  "outcome": "answered",
+  "text": "Recommendation: run a split architecture. Contracts from clients who have consented in writing go to a hosted API model, which is cheaper per page and stronger on long documents. Contracts from non-consenting clients, and any contract whose consent status is missing or unclear, are processed by a locally run open-weight model on a single workstation-class machine that never sends text outside the firm's network. Routing is driven by a consent flag held in the matter-management system, and the default is always the local path. This keeps the firm compliant by construction rather than by staff judgment on each file.\n\nWhy the split: the consent constraint decides the architecture. Sending a non-consenting client's contract to any third-party provider breaches the client agreement regardless of price, so that traffic cannot go to an API at all. A purely local setup would satisfy the constraint for everyone, but it would give up the quality and throughput of a hosted model for clients who have already agreed to sharing, and that is an unnecessary loss. A purely hosted setup is ruled out outright. The split uses the cheap, high-quality path only where it is permitted and local processing only where it is required.\n\nHandling non-consenting clients: their contracts are never transmitted to any third party. They are ingested into an internal-only pipeline on a machine with a 24 GB GPU and 64 GB RAM, running a 14B to 32B parameter instruction-tuned model quantised to fit in memory. Access to the machine is restricted, logs stay local, and model weights are downloaded once from a public source with no client text uploaded. Because a local model has a limited context window, long contracts (up to 80 pages) are processed in sections and the summary is assembled from section-level outputs, with a final consistency pass. Before go-live the firm should confirm with its counsel that internal processing by the firm itself is not 'sharing' under its client terms; this recommendation assumes it is not, and if counsel disagrees the local path must be reconsidered.\n\nCost model, with assumptions visible. Volume: 300 contracts a month, averaging 35 pages, at roughly 1,100 tokens per page, so about 11 million input tokens a month in total, plus summaries of about 800 output tokens each, roughly 0.25 million output tokens. Consent share: 60 percent at launch, giving 180 hosted contracts and 120 local ones. Hosted cost: at an assumed mid-tier price of about $3 per million input tokens and $15 per million output tokens, the consented share needs about 180 x 35 x 1,100, or 6.9 million input tokens (about $21), plus about 0.15 million output tokens (about $2). Allowing a margin of about 2x for retries, chunked re-runs and prompt iteration gives roughly $50 a month. Local hardware: a workstation with a 24 GB GPU and 64 GB RAM at about $3,000 amortised over 36 months is about $85 a month. Electricity at roughly 300 W for about 40 active hours a month is under $10. Software and monitoring are assumed at zero, since open-weight tooling is free. Total: about $50 hosted plus about $95 local, roughly $145 a month, leaving about $150 of headroom for storage, backups, a second GPU if needed, or failed-job contingency. Staff time is not a cash cost in this model, but the one-day-a-week allocation is the binding practical constraint; the design runs overnight batches so the day covers setup, monitoring and sampling rather than hands-on processing. If the firm must charge that day to this line, the figures still need a staff cost added, and the capability is only affordable if the day is already allocated.\n\nQuality checks before reliance. Before go-live, the staff member assembles a gold set of 40 to 60 contracts spanning the firm's common types, sizes and both consenting and non-consenting clients, with reference summaries written or corrected by a qualified lawyer. Each model output is scored on a rubric covering parties, dates, term, termination, payment, liability caps, indemnities, governing law and unusual clauses. Any invented figure, date or clause is an automatic fail, and a summary is accepted only when every key-field check matches the source. Each summary must cite the page or clause for every key fact so a reviewer can verify in minutes. Ongoing, a random 10 percent of live summaries is spot-checked each week against source, and any summary whose sample reveals a missed material clause triggers re-review of its batch. An automated check flags any date or amount in a summary that does not appear in the source text. Every model or version change reruns the gold set before use. Summaries are labelled as machine-drafted and are never the sole basis for legal advice; no summary is relied on for advice until a human has read the cited passages for the flagged fields.\n\nWhat would change the recommendation and how the firm would notice. If consent rises well above 90 percent, a hosted-only setup becomes simpler and cheaper and the local machine can be retired, though the refusal path should stay ready. If volume grows past roughly 1,000 contracts a month, or the median length rises sharply, the single GPU saturates and either a second machine or a hosted private deployment becomes necessary, pushing cost toward the ceiling. A sharp fall in hosted prices makes the API share cheaper to expand; a new open-weight model that closes the quality gap makes the local path less costly to keep current. If the local model lags on the gold set by an agreed margin, the local share needs a larger model or should fall back to human drafting. The firm would notice through monthly reporting: consent-flag counts from the matter system, per-contract processing time and queue length on the local box, actual API invoices against forecast, and the weekly sample error rate by model and contract type. Each metric has a threshold set in advance, and crossing one prompts a scheduled review rather than an ad hoc change.\n\nOpen questions to resolve before the first live contract: confirm whether the client agreements' definition of third party covers the hosted provider's processing under its data terms, and prefer providers offering zero-retention terms; confirm the firm's professional-indemnity position on AI-assisted summaries; and confirm that the staff member's day a week is protected rather than absorbed by other work.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 654,
+        "costUsd": 0.0007092,
+        "latencyMs": 7843,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 800,
+        "costUsd": 0.0008752,
+        "latencyMs": 9324,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 659,
+        "costUsd": 0.0007497000000000001,
+        "latencyMs": 8127,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 4747,
+        "outputTokens": 2005,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0014869500000000001
+      },
+      "latencyMs": 8828,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1050,
+      "costUsd": 0.0014869500000000001
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.0038210500000000003,
+    "elapsedMs": 34122,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1050,
+  "wordBudget": 900
+}

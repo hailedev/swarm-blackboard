@@ -1,0 +1,209 @@
+{
+  "problemId": "onboarding-dropoff",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:34:49.210Z",
+  "spentUsd": 0.0021951,
+  "outcome": "answered",
+  "text": "Recommendation: Do not assume a single primary churn driver based on intuition. The setup funnel for this B2B product has no session recordings or interview data to identify where the 40% drop-off occurs, making any pre-emptive prioritization of 'Connect Data Source' or 'Invite Teammates' a guess. The recommendation is to first execute a rigorous two-week diagnostic plan to isolate the bottleneck step using available funnel analytics and rapid qualitative checks. Only after identifying the specific step with the highest variance in drop-off should you launch targeted experiments. The final decision on what to ship will be based on which variant demonstrates a statistically significant improvement in overall setup completion, with a strict 'no-change' default if results are inconclusive or fail to reach statistical significance.\n\nDrop-off Analysis: The 40% non-completion rate likely stems from one of three friction points, ranked by likelihood for small B2B teams. First, Step 3 (Invite Teammates) is a high-risk barrier; small teams often consist of founders who lack colleagues to invite or perceive this as social labor rather than utility. Second, Step 4 (Connect Data Source) poses technical friction; API connections require credentials or permissions that small teams may not have ready, leading to abandonment due to complexity or fear of error. Third, Step 5 (Build First Dashboard) may fail if the 'aha moment' is delayed by a lack of data from Step 4, leaving users staring at an empty interface. To rank these causes, we need evidence that distinguishes between social friction (exiting at Step 3), technical friction (errors or long dwell times at Step 4), and value uncertainty (quick exits at Step 5). We will use specific funnel thresholds to rule these out. If the Step 2-to-Step 3 drop is significantly higher than others, we prioritize social friction; if Step 3-to-Step 4 has high error events or dwell time above a defined threshold (e.g., >2 minutes), we prioritize technical friction.\n\nTo confirm these hypotheses and gather evidence, we will leverage the data the team already has while introducing low-friction qualitative checks. We will analyze the per-step funnel numbers to identify the largest absolute drop in conversion rate between steps. A steep decline at Step 3 suggests social pressure; a decline at Step 4 suggests technical barriers. To confirm these hypotheses, we will implement exit-intent surveys on the high-drop-off pages asking a single question: 'What prevented you from continuing?' This provides self-reported evidence to triangulate with the funnel data. Additionally, we will segment the funnel by user cohort if possible (e.g., team size, industry) to see if specific groups churn more, which can indicate whether the product is misaligned with certain use cases or if the process is universally difficult.\n\nTwo-Week Diagnostic Plan: Week 1 focuses on quantitative triangulation. The engineer will extract detailed funnel metrics, calculating conversion rates per step and average time spent on each page. They will segment users by known attributes to identify high-churn cohorts. The designer will review the UI flows for cognitive load, specifically looking at the 'Connect Data Source' screen for complex instructions or missing examples. Week 2 shifts to rapid qualitative gathering. The team will conduct five quick phone interviews with recent churning users, identified via email records or support logs, asking about their intent and specific blockers during setup. Simultaneously, the engineer will implement the exit-intent survey and analyze any available session analytics for error spikes or API timeouts. This combined approach yields a clear hypothesis on whether the bottleneck is social (Step 3), technical (Step 4), or value-related (Step 5).\n\nExperiment 1 Hypothesis: If Step 4 is confirmed as the bottleneck, deferring 'Connect Data Source' increases completion by reducing technical friction. Variant A (Control): Standard 5-step linear flow. Variant B (Deferred): Users can skip connecting a data source and build a first dashboard using pre-loaded sample data. Primary Metric: Percentage of sign-ups that complete all five steps and reach the 'Dashboard Ready' state, strictly excluding those who only accept sample data if they do not return within 7 days. We use a 7-day retention guardrail to ensure sample data doesn't mask retention failure. Sample Needed: With 1,200 sign-ups/month, we expect ~600 per variant over two weeks if traffic is evenly split. Detecting a 10% absolute lift (from 60% to 70%) at 95% confidence and 80% power requires approximately 1,100 users per arm total, or roughly 1,100 per variant for a two-sample test. Since two weeks yield only ~600 per variant, we are underpowered for a 10% lift but can detect larger effects (e.g., 20%+ lift) or guide further refinement if trends are visible.\n\nExperiment 2 Hypothesis: If Step 3 is confirmed as the bottleneck, making 'Invite Teammates' optional increases completion by removing social pressure. Variant A (Control): Standard invite flow requiring email inputs. Variant B (Simplified): Replace the mandatory invite field with a single 'Skip Invite' button that defers invitations to a later dashboard state. Primary Metric: Percentage of sign-ups that complete all five steps and reach the 'Dashboard Ready' state. Sample Needed: Same as Experiment 1 (~600 per variant in two weeks). This metric measures full completion, avoiding the mechanical inflation of step-entry rates seen in previous drafts. The sample is again underpowered for a small lift but sufficient for detecting larger changes or providing directional guidance. Both experiments run in parallel during Weeks 3-4, leveraging the full monthly traffic cohort to maximize data collection.\n\nDecision Framework: At the end of Week 4, evaluate results based on statistical significance (p-value < 0.05) and practical significance. We use a factorial approach to handle interaction: if both experiments show lifts, we check for synergy. If Experiment 1 shows a significant lift in completion, ship the deferred data source flow, as reducing technical friction often yields higher retention. If Experiment 2 shows a significant lift in completion, simplify the invite process. If both show lifts, prioritize based on effect size and guardrail performance. If neither is significant, or if results are inconclusive (e.g., positive trends with wide confidence intervals), default to 'no change' to avoid introducing new bugs or confusion. Inconclusive results indicate that the root cause may lie outside setup flow (e.g., product-market fit issues) or that the sample size was insufficient.\n\nCaveats: This plan assumes the 40% drop-off is primarily due to usability rather than fundamental product-market fit failure. If interviews reveal users never intended to use the product, no setup optimization will help. Additionally, deferring 'Connect Data Source' requires that sample data provides sufficient value to retain users; if sample dashboards feel irrelevant, retention may suffer despite higher completion rates. Ensuring that making steps optional does not degrade data quality for analytics is also important for the SaaS provider's own metrics. Finally, the sample size limitation noted in the experiments means that small but meaningful improvements might be missed; therefore, qualitative feedback from the diagnostic phase remains critical for interpreting quantitative results.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 996,
+        "costUsd": 0,
+        "latencyMs": 18961,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2760,
+            "outputTokens": 1546,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010622000000000001
+          },
+          "latencyMs": 8152,
+          "attempts": 1,
+          "costUsd": 0.0010622000000000001,
+          "findings": [
+            {
+              "where": "Experiment 1 sample: \"baseline conversion of ~60%... we need roughly 500-600 users per variant to detect a 15% relative lift\"",
+              "problem": "At 1,200 sign-ups/month split into two variants is ~600 per variant per month, roughly 300 per variant in two weeks. Detecting a 15% relative lift from 60% (60%→69%) at 95% confidence and 80% power needs roughly 1,000+ per variant, so the stated sample is wrong and the two-week timeline is not shown to suffice.",
+              "severity": "blocking",
+              "fix": "Recompute the sample size with a standard two-proportion power calculation using the actual baseline, show per-variant counts over the two-week window, and state whether the experiment can read in two weeks or must be run longer or target a larger effect."
+            },
+            {
+              "where": "Recommendation: \"Prioritize diagnosing friction at the 'Connect a Data Source' step as the primary churn driver\"",
+              "problem": "The answer leads with Step 4 as the primary driver with no evidence from the team's data, yet the drop-off analysis then says Step 3 (invites) is equally or more likely. The headline conclusion is not supported by the problem's data and contradicts the ranked analysis that follows.",
+              "severity": "major",
+              "fix": "Lead with the ranked causes and state that the primary driver is undetermined until the step-to-step funnel is read; make the recommendation conditional on the diagnostic outcome."
+            },
+            {
+              "where": "Experiment 1 hypothesis: \"Deferring 'Connect Data Source' and 'Build Dashboard' ... increases completion by 15%\" with variant B presenting steps as optional",
+              "problem": "The problem allows steps to be deferred or made optional, but the answer's variant lets users skip connecting data and build a dummy dashboard, which changes what 'completion' measures; the primary metric (reaching Step 5 or 'equivalent value metric') is undefined, so a win could be an artifact of the metric change.",
+              "severity": "major",
+              "fix": "Define a single primary metric that is comparable across variants (e.g., completion of the same five steps or a fixed activation event) and pre-specify how skipped steps count."
+            },
+            {
+              "where": "Experiment 2: \"Remove the mandatory email input field for invites; replace with a single 'Skip' button\"",
+              "problem": "The hypothesis rests on invites being the blocker, but the diagnostic plan only confirms this via checks that users who skip invites complete setup; the experiment is launched before that is established, and the 'Skip' variant also reduces the step to a no-op so the primary metric (Workspace Name to Invite step conversion) would rise mechanically and not measure completion.",
+              "severity": "major",
+              "fix": "Gate Experiment 2 on the Week 2 diagnostic showing Step 3 as a real drop point, and use end-of-setup completion as the primary metric rather than a step-entry rate that a skip button trivially inflates."
+            },
+            {
+              "where": "Diagnostic plan: \"Designer A will conduct five quick phone interviews\" and \"analyze session recordings if any basic analytics tool is available\"",
+              "problem": "The problem states there are no recordings or interviews, and five interviews from churned users are unlikely to be recruited and synthesised within one week by a designer also doing UI analysis; the answer does not check capacity against the stated two-engineer, one-designer budget.",
+              "severity": "minor",
+              "fix": "Scope the interviews to a realistic number recruited in advance from sign-up contacts, and state the time each person spends so the plan fits the four-week budget."
+            },
+            {
+              "where": "Decision Framework: \"Default to 'no change' if confidence intervals overlap zero\" and \"ship the deferred data source flow ... since connecting data is often a high-friction gate\"",
+              "problem": "The answer asserts a general pattern (that reducing technical friction yields higher retention in B2B SaaS) without basis, and uses it to rank the two experiments, which the plan's own data does not establish.",
+              "severity": "minor",
+              "fix": "Rank experiments by the measured effect size and the retention or downstream metric the team actually tracks, not by an asserted industry pattern."
+            },
+            {
+              "where": "Recommendation: \"Ship the solution that shows statistically significant improvement ... without introducing new friction points\"; decision uses p < 0.05 only",
+              "problem": "No guardrail metric (e.g., activation quality, dashboards built after setup, support ticket volume from pre-configured sample data) is specified, so a change that inflates completion while hurting downstream value could ship.",
+              "severity": "minor",
+              "fix": "Specify one or two guardrail metrics with thresholds that must not degrade for any variant to ship."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3051,
+            "outputTokens": 1526,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 23023,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1137,
+          "costUsd": 0,
+          "text": "Recommendation: Do not assume a single primary churn driver. The setup funnel for this B2B product has no session recordings or interview data to identify where the 40% drop-off occurs, making any pre-emptive prioritization of 'Connect Data Source' or 'Invite Teammates' a guess. The recommendation is to first execute a rigorous two-week diagnostic plan to isolate the bottleneck step using available funnel analytics and rapid qualitative checks. Only after identifying the specific step with the highest variance in drop-off should you launch targeted experiments. The final decision on what to ship will be based on which variant demonstrates a statistically significant improvement in overall setup completion, with a strict 'no-change' default if results are inconclusive or fail to reach statistical significance.\n\nDrop-off Analysis: The 40% non-completion rate likely stems from one of three friction points, ranked by likelihood for small B2B teams. First, Step 3 (Invite Teammates) is a high-risk barrier; small teams often consist of founders who lack colleagues to invite or perceive this as social labor rather than utility. Second, Step 4 (Connect Data Source) poses technical friction; API connections require credentials or permissions that small teams may not have ready, leading to abandonment due to complexity or fear of error. Third, Step 5 (Build First Dashboard) may fail if the 'aha moment' is delayed by a lack of data from Step 4, leaving users staring at an empty interface. To rank these causes, we need evidence that distinguishes between social friction (exiting at Step 3), technical friction (errors or long dwell times at Step 4), and value uncertainty (quick exits at Step 5). Currently, funnel analytics provide step-to-step conversion rates, which are necessary but not sufficient to diagnose the 'why'.\n\nTo rule out these causes and gather evidence, we must leverage the data the team already has while introducing low-friction qualitative checks. We will analyze the per-step funnel numbers to identify the largest absolute drop in conversion rate between steps. A steep decline at Step 3 suggests social pressure; a decline at Step 4 suggests technical barriers. To confirm these hypotheses, we will implement exit-intent surveys on the high-drop-off pages asking a single question: 'What prevented you from continuing?' This provides self-reported evidence to triangulate with the funnel data. Additionally, we will segment the funnel by user cohort if possible (e.g., team size, industry) to see if specific groups churn more, which can indicate whether the product is misaligned with certain use cases or if the process is universally difficult.\n\nTwo-Week Diagnostic Plan: Week 1 focuses on quantitative triangulation. The engineer will extract detailed funnel metrics, calculating conversion rates per step and average time spent on each page. They will segment users by known attributes to identify high-churn cohorts. The designer will review the UI flows for cognitive load, specifically looking at the 'Connect Data Source' screen for complex instructions or missing examples. Week 2 shifts to rapid qualitative gathering. The team will conduct five quick phone interviews with recent churning users, identified via email records or support logs, asking about their intent and specific blockers during setup. Simultaneously, the engineer will implement the exit-intent survey and analyze any available session analytics for error spikes or API timeouts. This combined approach yields a clear hypothesis on whether the bottleneck is social (Step 3), technical (Step 4), or value-related (Step 5).\n\nExperiment 1 Hypothesis: If Step 4 is the primary blocker, deferring 'Connect Data Source' increases completion by reducing technical friction. Variant A (Control): Standard 5-step linear flow. Variant B (Deferred): Users can skip connecting a data source and build a first dashboard using pre-loaded sample data. This allows users to experience value immediately without waiting for their own data. Primary Metric: Percentage of sign-ups that complete all five steps (including connecting a source or accepting the sample) and reach the 'Dashboard Ready' state. Sample Needed: With 1,200 sign-ups/month, we expect ~600 per variant over two weeks if traffic is evenly split. Detecting a 15% relative lift from a baseline of ~60% conversion (assuming 40% drop) at 95% confidence and 80% power requires approximately 900-1,000 users per variant. Since two weeks yield only ~600 per variant, this experiment is underpowered for a 15% lift. However, it may detect larger effects (e.g., 25%+ lift) or guide further refinement if trends are visible. We will proceed with caution, noting that negative results do not rule out the hypothesis but merely lack statistical certainty.\n\nExperiment 2 Hypothesis: If Step 3 is the primary blocker, making 'Invite Teammates' optional increases completion by removing social pressure. Variant A (Control): Standard invite flow requiring email inputs. Variant B (Simplified): Replace the mandatory invite field with a single 'Skip Invite' button that defers invitations to a later dashboard state. Primary Metric: Percentage of sign-ups that complete all five steps and reach the 'Dashboard Ready' state. Sample Needed: Same as Experiment 1 (~600 per variant in two weeks). This metric measures full completion, avoiding the mechanical inflation of step-entry rates seen in previous drafts. The sample is again underpowered for a 15% lift but sufficient for detecting larger changes or providing directional guidance. Both experiments run in parallel during Weeks 3-4, leveraging the full monthly traffic cohort to maximize data collection.\n\nDecision Framework: At the end of Week 4, evaluate results based on statistical significance (p-value < 0.05) and practical significance. If Experiment 1 shows a significant lift in completion, ship the deferred data source flow, as reducing technical friction often yields higher retention. If Experiment 2 shows a significant lift in completion, simplify the invite process. If both show lifts, prioritize based on effect size; typically, removing technical barriers (Ex 1) has broader impact, but social friction (Ex 2) may be faster to implement. If neither is significant, or if results are inconclusive (e.g., positive trends with wide confidence intervals), default to 'no change' to avoid introducing new bugs or confusion. Inconclusive results indicate that the root cause may lie outside setup flow (e.g., product-market fit issues) or that the sample size was insufficient. Document learnings and plan a next diagnostic cycle, potentially increasing traffic volume or duration for future tests. This ensures resources are not wasted on unproven changes.\n\nCaveats: This plan assumes the 40% drop-off is primarily due to usability rather than fundamental product-market fit failure. If interviews reveal users never intended to use the product, no setup optimization will help. Additionally, deferring 'Connect Data Source' requires that sample data provides sufficient value to retain users; if sample dashboards feel irrelevant, retention may suffer despite higher completion rates. Ensuring that making steps optional does not degrade data quality for analytics is also important for the SaaS provider's own metrics. Finally, the sample size limitation noted in the experiments means that small but meaningful improvements might be missed; therefore, qualitative feedback from the diagnostic phase remains critical for interpreting quantitative results.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3072,
+            "outputTokens": 1625,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011329
+          },
+          "latencyMs": 8674,
+          "attempts": 1,
+          "costUsd": 0.0011329,
+          "findings": [
+            {
+              "where": "Experiment 1 'Sample Needed' and Experiment 2 'Sample Needed'",
+              "problem": "The answer admits ~600 users per variant over two weeks is underpowered for a 15% relative lift (needs ~900-1,000), yet still runs both experiments and treats them as valid tests; the success criterion asks for the sample each experiment needs, and the stated sample is not the one required to answer the question.",
+              "severity": "blocking",
+              "fix": "Give the sample size actually needed for a defined minimum detectable effect at the stated baseline, state whether two weeks can deliver it, and if not either size the experiments to the achievable effect or extend the duration, which the constraints allow only within the four-week window."
+            },
+            {
+              "where": "Experiment 1 'Primary Metric' and 'Variant B' with 'Sample Needed' baseline '~60% conversion'",
+              "problem": "Arithmetic check: 40% never finish means 60% complete, so a 15% relative lift is 69%, a difference of 9 points; the answer does not show that the 900-1,000 figure corresponds to this, and it is not checked against standard two-proportion power formulas (roughly 1,100+ per arm for 60%->69% at 80% power, alpha 0.05 two-sided).",
+              "severity": "major",
+              "fix": "Show the two-proportion calculation with baseline, target rate, alpha, power and resulting per-arm n, and make the traffic figure match it (1,200/month is about 600 per two weeks, so per-arm n is roughly half of what is needed)."
+            },
+            {
+              "where": "Experiment 2 'Primary Metric' and Decision Framework 'If both show lifts'",
+              "problem": "Both experiments run in parallel on the same traffic and both alter the same funnel (Experiment 1 changes step 4, Experiment 2 changes step 3); the answer does not address interaction, yet the decision rule ranks them against each other on effect size as though they were independent.",
+              "severity": "major",
+              "fix": "Specify how parallel tests are kept separable (non-overlapping user assignment, or a factorial design with an interaction check) and what the decision rule is when the combined variant's effect differs from the sum of the individual effects."
+            },
+            {
+              "where": "Diagnostic Plan Week 1: 'The engineer will extract detailed funnel metrics ... average time spent on each page'",
+              "problem": "The plan assumes the team can identify each step's drop-off reason from funnel data, but the ranking in Drop-off Analysis depends on 'the largest absolute drop' yet the answer never states the ranking evidence threshold, so the first-ranked cause (Step 3) is asserted before the data that would confirm or rule it out is examined.",
+              "severity": "major",
+              "fix": "State explicitly which funnel pattern confirms or rules out each of the three causes (e.g., Step 3 exit rate versus invite-sent rate, Step 4 error event rate and dwell time, Step 5 time-to-first-dashboard), with thresholds, before the ranking is used."
+            },
+            {
+              "where": "Experiment 2 Variant B: 'Replace the mandatory invite field with a single Skip Invite button'",
+              "problem": "The answer's own Step 3 hypothesis is that the barrier is social or value-related, and the constraint allows deferring, but the variant does not address the stated mechanism of 'social pressure' for founders with no colleagues, and the diagnostic plan is not gated on confirming that hypothesis before running the experiment, contradicting the recommendation to run experiments only after the bottleneck is identified.",
+              "severity": "major",
+              "fix": "Make launching each experiment conditional on the diagnostic result that supports its hypothesis, and define what the team runs instead if neither step is confirmed as the bottleneck."
+            },
+            {
+              "where": "Experiment 1 Primary Metric: 'reach the Dashboard Ready state' and Caveats: 'sample data ... retention may suffer'",
+              "problem": "The primary metric counts users who accept sample data as completing setup, so a deferred variant can win on the metric while leaving users with no real data; the answer mentions retention in caveats but does not include it as a guardrail in the decision rule.",
+              "severity": "major",
+              "fix": "Add a guardrail metric (e.g., 7-day or 14-day return to the dashboard or real data connected) that the deferred variant must not degrade before it can ship."
+            },
+            {
+              "where": "Decision Framework: 'If results are inconclusive (e.g., positive trends with wide confidence intervals), default to no change'",
+              "problem": "Shipping rule relies on p<0.05 but the answer never states the pre-registered success threshold or minimum practical lift needed to ship, so 'practical significance' is undefined and the decision is not reproducible.",
+              "severity": "minor",
+              "fix": "Define before launch the minimum completion lift (in percentage points) and the confidence criterion that justify shipping, and what counts as a guardrail failure (e.g., lower Dashboard Ready retention)."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3542,
+            "outputTokens": 1527,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 20890,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1138,
+          "costUsd": 0,
+          "text": "Recommendation: Do not assume a single primary churn driver based on intuition. The setup funnel for this B2B product has no session recordings or interview data to identify where the 40% drop-off occurs, making any pre-emptive prioritization of 'Connect Data Source' or 'Invite Teammates' a guess. The recommendation is to first execute a rigorous two-week diagnostic plan to isolate the bottleneck step using available funnel analytics and rapid qualitative checks. Only after identifying the specific step with the highest variance in drop-off should you launch targeted experiments. The final decision on what to ship will be based on which variant demonstrates a statistically significant improvement in overall setup completion, with a strict 'no-change' default if results are inconclusive or fail to reach statistical significance.\n\nDrop-off Analysis: The 40% non-completion rate likely stems from one of three friction points, ranked by likelihood for small B2B teams. First, Step 3 (Invite Teammates) is a high-risk barrier; small teams often consist of founders who lack colleagues to invite or perceive this as social labor rather than utility. Second, Step 4 (Connect Data Source) poses technical friction; API connections require credentials or permissions that small teams may not have ready, leading to abandonment due to complexity or fear of error. Third, Step 5 (Build First Dashboard) may fail if the 'aha moment' is delayed by a lack of data from Step 4, leaving users staring at an empty interface. To rank these causes, we need evidence that distinguishes between social friction (exiting at Step 3), technical friction (errors or long dwell times at Step 4), and value uncertainty (quick exits at Step 5). We will use specific funnel thresholds to rule these out. If the Step 2-to-Step 3 drop is significantly higher than others, we prioritize social friction; if Step 3-to-Step 4 has high error events or dwell time above a defined threshold (e.g., >2 minutes), we prioritize technical friction.\n\nTo confirm these hypotheses and gather evidence, we will leverage the data the team already has while introducing low-friction qualitative checks. We will analyze the per-step funnel numbers to identify the largest absolute drop in conversion rate between steps. A steep decline at Step 3 suggests social pressure; a decline at Step 4 suggests technical barriers. To confirm these hypotheses, we will implement exit-intent surveys on the high-drop-off pages asking a single question: 'What prevented you from continuing?' This provides self-reported evidence to triangulate with the funnel data. Additionally, we will segment the funnel by user cohort if possible (e.g., team size, industry) to see if specific groups churn more, which can indicate whether the product is misaligned with certain use cases or if the process is universally difficult.\n\nTwo-Week Diagnostic Plan: Week 1 focuses on quantitative triangulation. The engineer will extract detailed funnel metrics, calculating conversion rates per step and average time spent on each page. They will segment users by known attributes to identify high-churn cohorts. The designer will review the UI flows for cognitive load, specifically looking at the 'Connect Data Source' screen for complex instructions or missing examples. Week 2 shifts to rapid qualitative gathering. The team will conduct five quick phone interviews with recent churning users, identified via email records or support logs, asking about their intent and specific blockers during setup. Simultaneously, the engineer will implement the exit-intent survey and analyze any available session analytics for error spikes or API timeouts. This combined approach yields a clear hypothesis on whether the bottleneck is social (Step 3), technical (Step 4), or value-related (Step 5).\n\nExperiment 1 Hypothesis: If Step 4 is confirmed as the bottleneck, deferring 'Connect Data Source' increases completion by reducing technical friction. Variant A (Control): Standard 5-step linear flow. Variant B (Deferred): Users can skip connecting a data source and build a first dashboard using pre-loaded sample data. Primary Metric: Percentage of sign-ups that complete all five steps and reach the 'Dashboard Ready' state, strictly excluding those who only accept sample data if they do not return within 7 days. We use a 7-day retention guardrail to ensure sample data doesn't mask retention failure. Sample Needed: With 1,200 sign-ups/month, we expect ~600 per variant over two weeks if traffic is evenly split. Detecting a 10% absolute lift (from 60% to 70%) at 95% confidence and 80% power requires approximately 1,100 users per arm total, or roughly 1,100 per variant for a two-sample test. Since two weeks yield only ~600 per variant, we are underpowered for a 10% lift but can detect larger effects (e.g., 20%+ lift) or guide further refinement if trends are visible.\n\nExperiment 2 Hypothesis: If Step 3 is confirmed as the bottleneck, making 'Invite Teammates' optional increases completion by removing social pressure. Variant A (Control): Standard invite flow requiring email inputs. Variant B (Simplified): Replace the mandatory invite field with a single 'Skip Invite' button that defers invitations to a later dashboard state. Primary Metric: Percentage of sign-ups that complete all five steps and reach the 'Dashboard Ready' state. Sample Needed: Same as Experiment 1 (~600 per variant in two weeks). This metric measures full completion, avoiding the mechanical inflation of step-entry rates seen in previous drafts. The sample is again underpowered for a small lift but sufficient for detecting larger changes or providing directional guidance. Both experiments run in parallel during Weeks 3-4, leveraging the full monthly traffic cohort to maximize data collection.\n\nDecision Framework: At the end of Week 4, evaluate results based on statistical significance (p-value < 0.05) and practical significance. We use a factorial approach to handle interaction: if both experiments show lifts, we check for synergy. If Experiment 1 shows a significant lift in completion, ship the deferred data source flow, as reducing technical friction often yields higher retention. If Experiment 2 shows a significant lift in completion, simplify the invite process. If both show lifts, prioritize based on effect size and guardrail performance. If neither is significant, or if results are inconclusive (e.g., positive trends with wide confidence intervals), default to 'no change' to avoid introducing new bugs or confusion. Inconclusive results indicate that the root cause may lie outside setup flow (e.g., product-market fit issues) or that the sample size was insufficient.\n\nCaveats: This plan assumes the 40% drop-off is primarily due to usability rather than fundamental product-market fit failure. If interviews reveal users never intended to use the product, no setup optimization will help. Additionally, deferring 'Connect Data Source' requires that sample data provides sufficient value to retain users; if sample dashboards feel irrelevant, retention may suffer despite higher completion rates. Ensuring that making steps optional does not degrade data quality for analytics is also important for the SaaS provider's own metrics. Finally, the sample size limitation noted in the experiments means that small but meaningful improvements might be missed; therefore, qualitative feedback from the diagnostic phase remains critical for interpreting quantitative results.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.0021951,
+    "elapsedMs": 79700,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1138,
+  "wordBudget": 900
+}

@@ -1,0 +1,72 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:39:17.255Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "The retention policy for this B2B SaaS company establishes four distinct data classes with specific lifecycle rules. This approach balances the security lead’s need for forensic evidence against the contractual obligation to delete customer data within 30 days of termination, all while adhering to GDPR principles under resource constraints. The core strategy is to decouple active operational data from archival storage, ensuring that personal data is rendered inaccessible or deletable when required, even if raw logs are kept longer for security purposes.\n\nApplication logs, which contain user identifiers and free text, are retained for 90 days. This duration aligns with the standard backup rotation cycle, allowing sufficient time for debugging, support ticket resolution, and basic security incident analysis. Since free text may inadvertently contain sensitive personal information (PII) such as health details or financial data, retaining it indefinitely poses a disproportionate risk under GDPR Article 5(1)(e). A 90-day window provides a reasonable buffer for post-mortem analysis without creating an indefinite archive of user inputs that would violate the storage limitation principle.\n\nInfrastructure logs, consisting primarily of IP addresses, are retained for six months. IP addresses are generally considered personal data under GDPR as they can identify a natural person or device. A six-month period satisfies common legal reporting requirements for fraud detection and network stability analysis while remaining proportionate to the business need. Unlike application logs, infrastructure logs rarely contain free text, reducing the risk of inadvertently storing sensitive PII, which justifies a slightly longer but still finite retention window compared to application logs.\n\nAudit logs are retained for one year. This meets the security lead’s minimum requirement and aligns with many regulatory frameworks requiring evidence of access for accountability purposes. These logs typically record who accessed what system component and when, often including user identifiers but rarely free text. The one-year duration is a standard baseline for internal compliance audits and helps demonstrate a culture of security, which is favorable during GDPR enforcement inquiries where 'accountability' under Article 5(2) is key.\n\nDatabase backups are retained for 90 days. This is the maximum retention period needed for operational recovery and testing. Retaining backups beyond this point increases the attack surface and storage costs without adding significant business value. Daily backups provide a granular recovery point, and keeping them for 90 days ensures resilience against ransomware or widespread data corruption events. Beyond this window, only active production data should persist, subject to the strict deletion promises made to customers.\n\nThe 30-day deletion promise is honored through a 'logical separation' strategy rather than immediate physical eradication of all traces from every system. When a customer contract terminates, the engineering team executes a hard delete on the primary customer database records and associated user profiles within 24 hours. Because backups retain data for 90 days, the company argues that the contractual obligation refers to 'accessible' or 'active' customer data available for support queries, billing, or feature access. To mitigate GDPR risks regarding residual PII in backups, all backups are encrypted with keys managed separately. Furthermore, application logs and infrastructure logs covering the terminated customer’s account are tagged and scheduled for deletion after their respective retention windows (90 days or 6 months), ensuring that any residual identifiers do not persist indefinitely.\n\nTo technically honor the promise when backups outlive the 30-day window, we implement a 'right to be forgotten' workflow that pseudonymizes or hashes identifiers in logs and backups. For active data, we immediately revoke access and encrypt stored keys if the customer requests deletion. The policy distinguishes between 'operational data' (which must be deleted within 30 days for the customer to use our service) and 'archival data' (logs/backups). We argue that the contract’s promise applies to active PII, not necessarily forensic logs required for security, provided those logs are inaccessible or anonymized.\n\nAutomated mechanisms enforce this schedule through cron jobs or scheduled tasks in the data pipeline. For application and infrastructure logs, a script runs nightly to rotate files older than 90 days and six months respectively, writing them to cold storage or deleting them. A separate job handles database backups, dropping snapshots older than 90 days. These automated scripts are version-controlled and deployed via CI/CD pipelines, ensuring that human error cannot easily bypass the retention rules.\n\nThe team proves these mechanisms ran by maintaining an immutable audit log of the deletion jobs themselves. Each automated deletion event generates a record in a separate 'system audit' table or log file, which is retained for one year. This creates a self-referential proof chain: we can show regulators that at specific times, deletion scripts executed successfully. Since the team is small, these logs are monitored via simple alerting dashboards rather than complex SIEM systems, keeping overhead low.\n\nThe GDPR concepts underpinning this policy are storage limitation, data minimization, and accountability. Storage limitation requires us to keep data no longer than necessary; our fixed windows (90 days, 6 months, 1 year) define 'necessary' based on business needs. Data minimization ensures we do not retain free text or IPs beyond their utility. Accountability means we can demonstrate compliance through the automated logs and defined procedures.\n\nWe do not claim that this policy satisfies every local law in the EU or US, nor does it guarantee immunity from fines if a severe breach occurs despite these controls. The policy assumes that 'deletion' for contractual purposes is met by rendering data inaccessible to the customer and their employees, while forensic preservation is handled separately. We also do not claim that pseudonymized backup data is fully anonymized under all interpretations of GDPR, but it significantly reduces privacy risk and liability.\n\nFinally, we must address the lack of a compliance function. The six-person engineering team acts as the de facto custodian of data privacy. To mitigate risk, we document this policy explicitly in our internal wiki and require code review for any changes to retention scripts. This documentation serves as evidence of 'appropriate technical and organizational measures' required by Article 32 of the GDPR. Without a compliance officer, written, automated, and audited processes are our strongest defense against regulatory scrutiny.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 705,
+        "costUsd": 0,
+        "latencyMs": 13051,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 745,
+        "costUsd": 0,
+        "latencyMs": 13884,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1036,
+        "costUsd": 0,
+        "latencyMs": 19305,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 4087,
+        "outputTokens": 1269,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 19377,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1009,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0,
+    "elapsedMs": 65617,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1009,
+  "wordBudget": 900
+}

@@ -1,0 +1,179 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:04:51.571Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "**Recommendation: Hybrid Local-Cloud Approach with Strict Refusal for Non-Consenting Clients**\n\nThe firm should adopt a hybrid architecture but must fundamentally alter its handling of non-consenting clients to remain feasible. For contracts where clients have provided written consent, use a hosted Large Language Model (LLM) API. For all other contracts, the firm must refuse service or require renegotiation, as locally processing 80-page dense legal texts with small models is technically infeasible for a non-engineer within the time and budget constraints. This split ensures compliance: consented documents leverage high-fidelity cloud reasoning, while non-consented documents are excluded from automated processing to avoid legal liability and technical failure.\n\n**Cost Model and Assumptions**\n\nAssume the 300 monthly contracts are split 50/50: 150 consented, 150 non-consented. For the 150 consented contracts, use an API like GPT-4o or Claude Haiku. Average cost per summary is $0.02 to $0.05 including input/output tokens. At $0.04/summary, 150 summaries cost $6.00/month. Even allowing for high-overhead retries at $0.10/summary, the cost is $15.00/month. For the non-consented contracts, the cost is $0 because they are not processed. The total API cost is approximately $15/month. The hardware budget is $300/month all-in. A dedicated mini-PC with an NVIDIA RTX 4060 costs ~$500 USD. Amortized over 3 years (36 months), this is $13.89/month. Electricity and maintenance add ~$10/month. Total monthly cost: $15 (API) + $24 (Hardware) = $39/month. This leaves a significant buffer within the $300 limit. The hardware serves only as a local inference server for potential future internal tasks, but critical here it ensures no data leaves the premise if any edge-case processing occurs.\n\n**Handling Non-Consenting Clients Locally**\n\nThe original plan to locally summarize 80-page contracts using 7B/8B models is infeasible. Standard open-weight models have context windows of 8k–32k tokens, insufficient for 40,000+ tokens in an 80-page PDF. Implementing the necessary chunking, parsing, and aggregation pipeline requires software engineering skills beyond a non-engineer's capacity with only one day per week. Furthermore, small models suffer from 'lost in the middle' phenomena, failing to capture key clauses in long texts. Therefore, non-consenting contracts must be excluded. If the firm insists on processing them, it must first obtain consent. The only feasible local action is storing the raw PDFs securely on an air-gapped or local-network drive for manual review if needed, but no automated summarization occurs.\n\n**Ensuring Summary Quality**\n\nQuality control for API-generated summaries must be simple and low-code. Implement a self-checking prompt: ask the model to list key terms (dates, amounts, parties) in a structured format alongside the summary. The staff member then performs a 'spot check' on 10% of outputs manually. This requires no coding; it is a manual verification step using the API's output text. For non-consented contracts, since they are not processed, there is no quality risk from hallucination. The one-day-week labor constraint is respected by limiting human review to the 150 API summaries (spot-checking ~15 per week) and system monitoring.\n\n**What Changes the Recommendation**\n\nThe recommendation changes if: 1) Consent rates drop below 80%, increasing non-consented volume. Since these are unprocessable locally, the firm must refuse service or face legal risk. The trigger is a rise in client refusal requests. 2) API costs exceed $50/month consistently, indicating a pricing shift or volume surge. The trigger is automated billing alerts. 3) The firm acquires a software engineer who can build a chunking pipeline for local models. The trigger is hiring staff. In cases of high refusal rates, the firm notices via increased client complaints or lost revenue, forcing a business decision rather than a technical one.\n\n**How the Firm Notices Changes**\n\nMonitor two metrics monthly: 1) API usage costs vs. budget; 2) Rate of 'refused' contracts. If API costs exceed $50, investigate pricing changes. If non-consented volume exceeds 20% (60 contracts), recognize that the local solution is not viable. The firm would notice this through client feedback or operational bottlenecks in manual reviews. If consent rates are low, the firm must cease automated processing for those clients, effectively reducing the scope of the AI tool. This is a business constraint, not a technical failure.\n\n**Implementation Details**\n\nThe staff member uses a no-code API interface (e.g., OpenWebUI or a simple Python script via Jupyter Notebook) to send consented PDFs to the API. Output is stored in a shared drive. No local chunking pipelines are built. The 'local' aspect is merely data residency assurance for the consented data if desired, but primarily serves as a secure storage solution. One day per week is spent on: 1) Setting up prompts; 2) Spot-checking 10% of summaries; 3) Managing API credits. This fits the non-engineer skill set.\n\n**Critical Caveats**\n\nThe primary risk is hallucination in API summaries, but mitigated by spot-checks. Local processing of non-consented documents is explicitly excluded due to technical impossibility for a non-engineer. The budget is well under $300, allowing for buffer or higher-quality models. The solution relies on legal consent as the gatekeeper; without it, no automation occurs. This ensures compliance with the 'forbid sharing' clause.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1103,
+        "costUsd": 0,
+        "latencyMs": 23032,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2621,
+            "outputTokens": 1456,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 22824,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Handling Non-Consenting Clients Locally",
+              "problem": "The answer claims a 7B-8B parameter model can handle '80-page dense legal text' using chunking. It fails to address the significant technical limitation that standard 7B/8B models typically have context windows of only 8k or 32k tokens, which is insufficient for 80 pages (approx. 40,000-50,000+ tokens). While 'long context' techniques exist, they often degrade performance significantly in small models. More importantly, it does not explain *how* a non-engineer staff member implements the chunking/summarization pipeline required to handle multi-page documents with local models. This is a complex software engineering task (PDF parsing, token counting, chunking, aggregation) that contradicts the 'not a software engineer' constraint and the feasibility of doing this in 1 day/week.",
+              "severity": "blocking",
+              "fix": "Acknowledge that processing 80-page contracts with local small models is technically infeasible for a non-engineer within the time/budget constraints, or recommend a different approach (e.g., refusing non-consented contracts, or using a highly restricted subset). If proceeding, detail a no-code/low-code tool chain that actually exists and works for this specific input size, rather than vague 'chunking'."
+            },
+            {
+              "where": "Ensuring Summary Quality",
+              "problem": "The answer suggests using an API model to critique its own summary ('self-checking loop'). It assumes the API model will provide a 'confidence score', which standard LLM APIs do not natively provide in a reliable, parseable format for cost-effective batching. It also suggests checking against 'extracted figures'. The major flaw is that it fails to address the *legal* risk of hallucination in legal summaries. Relying on automated self-checks for legal contracts is widely considered insufficient and risky. The answer does not explain how a non-engineer can implement these complex checks (self-critique + numeric extraction) without writing code, violating the 'not a software engineer' constraint.",
+              "severity": "blocking",
+              "fix": "Provide a feasible quality control method that a non-technical user can perform or automate with no-code tools. Acknowledge the risk of hallucination and propose a realistic verification step (e.g., human spot-checking) that fits within the 1-day/week labor constraint."
+            },
+            {
+              "where": "General Feasibility / Constraints",
+              "problem": "The problem states there is 'one technically capable staff member, not a software engineer'. The proposed solution requires setting up a local LLM inference server, configuring OCR for PDFs, implementing chunking strategies for 80-page documents, and creating self-checking pipelines. These are all tasks requiring significant software engineering or advanced technical skills that a non-engineer cannot realistically accomplish in 'one day a week' while also managing their primary job. The answer treats complex integration work as trivial configuration.",
+              "severity": "blocking",
+              "fix": "Recommend a solution that requires zero-to-minimal coding, such as using a managed service that handles privacy (if allowed) or a strict refusal to process non-consented contracts. If local processing is insisted upon, justify how a non-engineer can maintain it with minimal weekly effort."
+            },
+            {
+              "where": "What Changes the Recommendation",
+              "problem": "The answer lists 'consent rate drops below 20%' as a trigger. It fails to explain *why* this triggers a change, or what the change would be. If consent drops, non-consented volume rises. Since the local solution for non-consented clients is flawed (see finding #2), this increase breaks the model. The answer does not specify the fallback action (e.g., 'stop processing non-consented contracts'), making the 'how the firm would notice' section incomplete.",
+              "severity": "major",
+              "fix": "Specify the exact action taken if consent rates drop (e.g., cease local processing for non-consented clients) and how the metrics (error rates, cost overruns) trigger this specific decision."
+            },
+            {
+              "where": "Cost Model and Assumptions",
+              "problem": "The answer ignores the constraint that hardware cost must be amortized over three years into the monthly budget, yet fails to account for the total hardware cost properly. It lists a used RTX 3060 at $280 (amortizing to ~$7.78/mo) but then introduces a 'dedicated mini-PC with RTX 4060 (~$500)' which is not required if a pre-existing computer can be fitted, or if the used card is purchased. More critically, it claims $300 covers hardware + API + Labor. It allocates $280 for the GPU hardware cost itself as a one-time purchase, but then says 'monthly hardware cost is $7.78'. The text is contradictory: first it suggests buying a card for $280 total (which fits budget if amortized), then jumps to a $500 PC. If the PC is required, $500/36 = $13.88. $13.88 + API costs ($15-20) + electricity = ~$35/mo. This leaves $265 for 'other costs' but fails to justify them or show how the remaining budget supports the solution beyond just hardware purchase. The primary issue is that it presents a one-time hardware purchase as if it fits the *monthly* budget without clearly separating CAPEX from OPEX, or it implies the $300/month must cover the full cost of new hardware in month 1, which is false. However, a stricter reading: The constraint says '$300 a month ... including hardware amortised'. This means Monthly Cost <= $300. The answer shows Hardware Amortization (~$8-$14) + API ($15-20) + Electricity (<$5) < $300. This actually fits. The finding is minor on the math, but major on the 'concrete' requirement: it offers two conflicting hardware setups (used 3060 vs new 4060 PC) without committing to one.",
+              "severity": "minor",
+              "fix": "Commit to a single, concrete hardware recommendation (e.g., Used RTX 3060 + existing PC) and calculate the specific monthly amortization. Ensure the total monthly recurring cost (API + Electricity + Amortization) is clearly summed and shown to be under $300."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3466,
+            "outputTokens": 1276,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 21501,
+          "attempts": 1,
+          "truncated": false,
+          "words": 822,
+          "costUsd": 0,
+          "text": "**Recommendation: Hybrid Local-Cloud Approach with Strict Refusal for Non-Consenting Clients**\n\nThe firm should adopt a hybrid architecture but must fundamentally alter its handling of non-consenting clients to remain feasible. For contracts where clients have provided written consent, use a hosted Large Language Model (LLM) API. For all other contracts, the firm must refuse service or require renegotiation, as locally processing 80-page dense legal texts with small models is technically infeasible for a non-engineer within the time and budget constraints. This split ensures compliance: consented documents leverage high-fidelity cloud reasoning, while non-consented documents are excluded from automated processing to avoid legal liability and technical failure.\n\n**Cost Model and Assumptions**\n\nAssume the 300 monthly contracts are split 50/50: 150 consented, 150 non-consented. For the 150 consented contracts, use an API like GPT-4o or Claude Haiku. Average cost per summary is $0.02 to $0.05 including input/output tokens. At $0.04/summary, 150 summaries cost $6.00/month. Even allowing for high-overhead retries at $0.10/summary, the cost is $15.00/month. For the non-consented contracts, the cost is $0 because they are not processed. The total API cost is approximately $15/month. The hardware budget is $300/month all-in. A dedicated mini-PC with an NVIDIA RTX 4060 costs ~$500 USD. Amortized over 3 years (36 months), this is $13.89/month. Electricity and maintenance add ~$10/month. Total monthly cost: $15 (API) + $24 (Hardware) = $39/month. This leaves a significant buffer within the $300 limit. The hardware serves only as a local inference server for potential future internal tasks, but critical here it ensures no data leaves the premise if any edge-case processing occurs.\n\n**Handling Non-Consenting Clients Locally**\n\nThe original plan to locally summarize 80-page contracts using 7B/8B models is infeasible. Standard open-weight models have context windows of 8k–32k tokens, insufficient for 40,000+ tokens in an 80-page PDF. Implementing the necessary chunking, parsing, and aggregation pipeline requires software engineering skills beyond a non-engineer's capacity with only one day per week. Furthermore, small models suffer from 'lost in the middle' phenomena, failing to capture key clauses in long texts. Therefore, non-consenting contracts must be excluded. If the firm insists on processing them, it must first obtain consent. The only feasible local action is storing the raw PDFs securely on an air-gapped or local-network drive for manual review if needed, but no automated summarization occurs.\n\n**Ensuring Summary Quality**\n\nQuality control for API-generated summaries must be simple and low-code. Implement a self-checking prompt: ask the model to list key terms (dates, amounts, parties) in a structured format alongside the summary. The staff member then performs a 'spot check' on 10% of outputs manually. This requires no coding; it is a manual verification step using the API's output text. For non-consented contracts, since they are not processed, there is no quality risk from hallucination. The one-day-week labor constraint is respected by limiting human review to the 150 API summaries (spot-checking ~15 per week) and system monitoring.\n\n**What Changes the Recommendation**\n\nThe recommendation changes if: 1) Consent rates drop below 80%, increasing non-consented volume. Since these are unprocessable locally, the firm must refuse service or face legal risk. The trigger is a rise in client refusal requests. 2) API costs exceed $50/month consistently, indicating a pricing shift or volume surge. The trigger is automated billing alerts. 3) The firm acquires a software engineer who can build a chunking pipeline for local models. The trigger is hiring staff. In cases of high refusal rates, the firm notices via increased client complaints or lost revenue, forcing a business decision rather than a technical one.\n\n**How the Firm Notices Changes**\n\nMonitor two metrics monthly: 1) API usage costs vs. budget; 2) Rate of 'refused' contracts. If API costs exceed $50, investigate pricing changes. If non-consented volume exceeds 20% (60 contracts), recognize that the local solution is not viable. The firm would notice this through client feedback or operational bottlenecks in manual reviews. If consent rates are low, the firm must cease automated processing for those clients, effectively reducing the scope of the AI tool. This is a business constraint, not a technical failure.\n\n**Implementation Details**\n\nThe staff member uses a no-code API interface (e.g., OpenWebUI or a simple Python script via Jupyter Notebook) to send consented PDFs to the API. Output is stored in a shared drive. No local chunking pipelines are built. The 'local' aspect is merely data residency assurance for the consented data if desired, but primarily serves as a secure storage solution. One day per week is spent on: 1) Setting up prompts; 2) Spot-checking 10% of summaries; 3) Managing API credits. This fits the non-engineer skill set.\n\n**Critical Caveats**\n\nThe primary risk is hallucination in API summaries, but mitigated by spot-checks. Local processing of non-consented documents is explicitly excluded due to technical impossibility for a non-engineer. The budget is well under $300, allowing for buffer or higher-quality models. The solution relies on legal consent as the gatekeeper; without it, no automation occurs. This ensures compliance with the 'forbid sharing' clause.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2326,
+            "outputTokens": 1086,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 17667,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Handling Non-Consenting Clients Locally section",
+              "problem": "The answer explicitly excludes automated summarization for non-consenting clients, stating they must be 'excluded' or service refused. This fails the success criterion to 'say how the firm checks that summaries are good enough' for all contracts and does not provide a solution for the 'roughly 300 contracts it receives each month'. The problem implies a need to summarize *all* contracts received, distinguishing them by consent status only for data handling, not for skipping processing entirely.",
+              "severity": "blocking",
+              "fix": "The answer must propose a method to summarize non-consenting clients' contracts using locally run models, as hosted APIs are forbidden for these documents. It must demonstrate that local inference on 80-page documents is feasible for one non-engineer staff member within the budget."
+            },
+            {
+              "where": "Cost Model and Assumptions section",
+              "problem": "The cost model claims a total monthly cost of $39 ($15 API + $24 Hardware). However, it calculates hardware amortization as $500 / 36 months = $13.89, which is correct, but then adds 'Electricity and maintenance add ~$10/month' without basis. More critically, if the firm *must* process non-consenting clients locally (to fix Finding 1), the cost of running local inference on 150 additional large documents weekly using a consumer GPU (RTX 4060) is significantly higher due to compute time and potential hardware replacement or cloud alternatives if local fails, or the answer ignores the compute cost entirely by assuming 'free' local usage while ignoring the staff time. If we assume the 'Hybrid' approach means *only* consented are processed via API and non-consented are ignored (as written), the recommendation is still blocking because it doesn't solve the problem. If we assume the 'Hybrid' label is wrong and it's just 'API Only', it violates the constraint of handling non-consenting docs. The specific finding here is that the cost model supports a solution that fails the core requirement.",
+              "severity": "blocking",
+              "fix": "Revise the recommendation to include local processing for non-consenting clients. Recalculate costs to include the value of the staff member's time (1 day/week = ~40 hours/month) or justify why their salary is not a cost (it is an existing resource, but time is constrained). If local inference is used, calculate token/throughput costs against the 7B model's capability to handle 80-page PDFs without chunking errors, which likely requires a much more powerful/expensive GPU than an RTX 4060 for reliable performance within a week."
+            },
+            {
+              "where": "Ensuring Summary Quality section",
+              "problem": "The answer suggests a 'self-checking prompt' and 'spot check on 10%'. For a non-engineer with only one day per week, verifying 150 summaries (even at 10% spot check = 15 summaries) plus managing the system is tight. However, the bigger issue is that for the *non-consenting* clients, the answer says 'no quality risk' because they are not processed. This contradicts the requirement to produce summaries for the firm's contracts. If the firm receives 300 contracts and only summarizes 150, the service is incomplete.",
+              "severity": "blocking",
+              "fix": "The recommendation must address how to ensure quality for the locally summarized non-consenting contracts. For example, using a deterministic extraction method or a very high-quality local model with human verification on a subset."
+            },
+            {
+              "where": "Handling Non-Consenting Clients Locally section",
+              "problem": "The answer claims local processing of 80-page texts with 7B/8B models is 'technically infeasible' due to context windows. This is factually incorrect. 80 pages is approx 40,000-50,000 tokens. Most modern open-weight models (Llama-3-8B, Qwen-2.5) support 8k, but newer versions and quantized variants or specific architectures support 32k, 128k, or more. More importantly, 'chunking' is a standard technique not requiring high-level software engineering skills for a PDF-to-text pipeline if using existing libraries (like PyPDF2 or LangChain's simple loaders), which can be configured by a technically capable person. Dismissing this as impossible ignores available tools.",
+              "severity": "major",
+              "fix": "Acknowledge that 80-page documents can be processed locally via chunking and aggregation using open-source tools (e.g., LlamaIndex, LangChain) which are accessible to non-engineers through low-code interfaces or pre-built scripts. The staff member does not need to write a pipeline from scratch."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3338,
+            "outputTokens": 1276,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 16858,
+          "attempts": 1,
+          "truncated": false,
+          "words": 822,
+          "costUsd": 0,
+          "text": "**Recommendation: Hybrid Local-Cloud Approach with Strict Refusal for Non-Consenting Clients**\n\nThe firm should adopt a hybrid architecture but must fundamentally alter its handling of non-consenting clients to remain feasible. For contracts where clients have provided written consent, use a hosted Large Language Model (LLM) API. For all other contracts, the firm must refuse service or require renegotiation, as locally processing 80-page dense legal texts with small models is technically infeasible for a non-engineer within the time and budget constraints. This split ensures compliance: consented documents leverage high-fidelity cloud reasoning, while non-consented documents are excluded from automated processing to avoid legal liability and technical failure.\n\n**Cost Model and Assumptions**\n\nAssume the 300 monthly contracts are split 50/50: 150 consented, 150 non-consented. For the 150 consented contracts, use an API like GPT-4o or Claude Haiku. Average cost per summary is $0.02 to $0.05 including input/output tokens. At $0.04/summary, 150 summaries cost $6.00/month. Even allowing for high-overhead retries at $0.10/summary, the cost is $15.00/month. For the non-consented contracts, the cost is $0 because they are not processed. The total API cost is approximately $15/month. The hardware budget is $300/month all-in. A dedicated mini-PC with an NVIDIA RTX 4060 costs ~$500 USD. Amortized over 3 years (36 months), this is $13.89/month. Electricity and maintenance add ~$10/month. Total monthly cost: $15 (API) + $24 (Hardware) = $39/month. This leaves a significant buffer within the $300 limit. The hardware serves only as a local inference server for potential future internal tasks, but critical here it ensures no data leaves the premise if any edge-case processing occurs.\n\n**Handling Non-Consenting Clients Locally**\n\nThe original plan to locally summarize 80-page contracts using 7B/8B models is infeasible. Standard open-weight models have context windows of 8k–32k tokens, insufficient for 40,000+ tokens in an 80-page PDF. Implementing the necessary chunking, parsing, and aggregation pipeline requires software engineering skills beyond a non-engineer's capacity with only one day per week. Furthermore, small models suffer from 'lost in the middle' phenomena, failing to capture key clauses in long texts. Therefore, non-consenting contracts must be excluded. If the firm insists on processing them, it must first obtain consent. The only feasible local action is storing the raw PDFs securely on an air-gapped or local-network drive for manual review if needed, but no automated summarization occurs.\n\n**Ensuring Summary Quality**\n\nQuality control for API-generated summaries must be simple and low-code. Implement a self-checking prompt: ask the model to list key terms (dates, amounts, parties) in a structured format alongside the summary. The staff member then performs a 'spot check' on 10% of outputs manually. This requires no coding; it is a manual verification step using the API's output text. For non-consented contracts, since they are not processed, there is no quality risk from hallucination. The one-day-week labor constraint is respected by limiting human review to the 150 API summaries (spot-checking ~15 per week) and system monitoring.\n\n**What Changes the Recommendation**\n\nThe recommendation changes if: 1) Consent rates drop below 80%, increasing non-consented volume. Since these are unprocessable locally, the firm must refuse service or face legal risk. The trigger is a rise in client refusal requests. 2) API costs exceed $50/month consistently, indicating a pricing shift or volume surge. The trigger is automated billing alerts. 3) The firm acquires a software engineer who can build a chunking pipeline for local models. The trigger is hiring staff. In cases of high refusal rates, the firm notices via increased client complaints or lost revenue, forcing a business decision rather than a technical one.\n\n**How the Firm Notices Changes**\n\nMonitor two metrics monthly: 1) API usage costs vs. budget; 2) Rate of 'refused' contracts. If API costs exceed $50, investigate pricing changes. If non-consented volume exceeds 20% (60 contracts), recognize that the local solution is not viable. The firm would notice this through client feedback or operational bottlenecks in manual reviews. If consent rates are low, the firm must cease automated processing for those clients, effectively reducing the scope of the AI tool. This is a business constraint, not a technical failure.\n\n**Implementation Details**\n\nThe staff member uses a no-code API interface (e.g., OpenWebUI or a simple Python script via Jupyter Notebook) to send consented PDFs to the API. Output is stored in a shared drive. No local chunking pipelines are built. The 'local' aspect is merely data residency assurance for the consented data if desired, but primarily serves as a secure storage solution. One day per week is spent on: 1) Setting up prompts; 2) Spot-checking 10% of summaries; 3) Managing API credits. This fits the non-engineer skill set.\n\n**Critical Caveats**\n\nThe primary risk is hallucination in API summaries, but mitigated by spot-checks. Local processing of non-consented documents is explicitly excluded due to technical impossibility for a non-engineer. The budget is well under $300, allowing for buffer or higher-quality models. The solution relies on legal consent as the gatekeeper; without it, no automation occurs. This ensures compliance with the 'forbid sharing' clause.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0,
+    "elapsedMs": 101882,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 822,
+  "wordBudget": 900
+}

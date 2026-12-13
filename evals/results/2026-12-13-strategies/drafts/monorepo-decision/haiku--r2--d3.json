@@ -1,0 +1,31 @@
+{
+  "problemId": "monorepo-decision",
+  "alias": "haiku",
+  "run": 2,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:17:41.650Z",
+  "spentUsd": 0.000796,
+  "text": "My recommendation is the middle path: keep the 12 repositories, but make the three shared libraries live in one monorepo-style workspace with a single source of truth for their consumers, and fix propagation with automated dependency updates and contract tests rather than a full monorepo migration. The deciding reasons are that the pain is concentrated in three libraries and their consumers, not in the other nine repositories, and that a full monorepo would force a large, risky migration across all 12 repos and disturb five teams' deploy ownership, which the constraints rule out within one sprint.\n\nThe shared-library problem is specifically a propagation and feedback-latency problem. Today a library change is published, consumers bump versions later by hand, and breakage surfaces after the bump, sometimes days later. The fix has three parts. First, move the three libraries into one workspace repository (or a single directory-per-package layout with its own CI) so a library change and its direct consumer tests can be validated in the same pipeline. Second, add a consumer-contract test job: on every library pull request, CI runs the test suites of the known downstream repositories against the candidate library version, using a pinned checkout or a published pre-release. Breakage is then caught before the library version is released, not after. Third, replace manual version bumps with an automated dependency-update bot that opens a bump pull request in each consumer as soon as a new library version publishes, with a short auto-merge window for patch and minor releases that pass consumer tests. Together these shrink propagation from days to hours and move breakage detection to the library's own pull request.\n\nMigration plan, capped at one sprint of stopped feature work in total. Week one, no feature work stops: the platform owner sets up the library workspace and the consumer-contract CI job for the most-affected library only, and writes a short versioning policy (semver rules, deprecation window). Week two, each team spends roughly two engineer-days, done in parallel and inside existing sprint capacity, adding the update bot and consumer tests to its own repositories. Nothing in this plan requires freezing feature work; the only stopped time is the handful of engineer-days teams spend on their own integration, which stays well under one sprint of total cost. Deploy ownership is untouched: each team still owns its repositories, its pipelines, and its release timing. The only shared decision is the library release cadence, and the policy lets consumers pin a version and choose when to take a bump, so teams keep control of their deploy schedules.\n\nCI cost, stated concretely. Consumer-contract jobs add minutes: each library pull request may trigger test runs in several downstream repositories. The mitigations are to run only the consumer suites that import the changed library (determined from the dependency graph), to cache dependencies aggressively, and to run the full downstream matrix only on release candidates rather than every commit. Finance should expect a rise in CI minutes during the first month, which I estimate as modest, perhaps tens of percent on the affected repositories, falling once caching and selective runs are tuned. I cannot give an exact figure without current minute data, so the first deliverable should be a measured baseline and a projection before rollout, and the team should set a monthly ceiling that triggers a review.\n\nRisks and costs of this recommendation, stated honestly. First, it does not eliminate cross-repository atomic change: a change that spans a library and a consumer still needs coordinated pull requests and a deliberate version order, which is the main thing a monorepo would have solved. Second, the consumer-contract job is only as good as its list of downstream repositories; an unlisted consumer is still a late breakage, so the list needs ownership and periodic audit. Third, the automated bump bot will generate a steady stream of pull requests that teams must triage, and auto-merge on minor releases can still ship a regression if tests are thin. Fourth, the three libraries in one workspace add a small coupling between their release cycles that did not exist before. Open questions to resolve early: which teams consume which libraries, how many downstream repositories each library has, and whether the TypeScript and Go libraries need different tooling. If the propagation problem persists after these fixes, or if cross-repo atomic changes become frequent, the case for a full monorepo should be revisited, but that decision should wait for evidence from the new pipeline.",
+  "words": 739,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2694,
+    "usage": {
+      "inputTokens": 1055,
+      "outputTokens": 1381,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.000796
+    },
+    "latencyMs": 8893,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

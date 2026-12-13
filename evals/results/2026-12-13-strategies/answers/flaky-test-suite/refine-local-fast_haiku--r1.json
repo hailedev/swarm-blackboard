@@ -1,0 +1,197 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:30:52.648Z",
+  "spentUsd": 0.0020829000000000004,
+  "outcome": "answered",
+  "text": "**Recommendation**: Execute a focused two-week remediation sprint in Weeks 2–3 to eliminate the root causes of identified flaky tests and implement parallel test sharding. The primary goal is to restore trust by reducing the false-failure rate from 8% to under 0.5% and cutting CI duration from 45 minutes to approximately 25 minutes through concurrency, not just suppression. This plan respects the two-engineer-week constraint by strictly limiting scope to high-impact interventions and establishing a lightweight quarantine protocol for remaining issues.\n\n**Week One Measurement Plan**: The immediate priority is data acquisition without disrupting feature work. You must establish a reliable baseline for flakiness, defined as tests that fail on one run but pass on re-run of the same code. In Week One, engineers should instrument the CI environment to capture per-test logs and durations for all 400 tests across three consecutive runs of the identical commit. This controlled re-run strategy is critical; historical data alone cannot distinguish between a flaky test and a test that was genuinely broken and subsequently fixed mid-window. Caching results is explicitly excluded as it provides no signal on non-determinism. The output must be a dataset listing every test’s pass/fail variance across the three runs, identifying the specific tests contributing to the current 8% per-run failure rate.\n\n**Diagnosis Approach**: Using the Week One data, identify the top five tests with the highest recurrence of false failures. Do not fix these immediately; first, diagnose the 'why' by analyzing failure logs for common patterns such as race conditions in parallel execution, missing synchronization for asynchronous operations, reliance on system time, or brittle DOM selectors. Group these by category (e.g., database state leakage, network timeout). This diagnostic step is essential to ensure fixes address root causes rather than symptoms. For each of the top five tests, document the specific root cause. This phase consumes approximately 0.5 engineer-weeks, leaving 1.5 engineer-weeks for implementation and validation.\n\n**Prioritized Interventions & Time Budget**: With only two engineer-weeks available, interventions must be prioritized by impact on flakiness reduction and CI speed. First, fix the root causes of the top five identified flaky tests. This is the most critical step to reduce the 8% false-failure rate. Estimate this effort at 1.0 engineer-weeks, assuming moderate complexity per test (e.g., fixing synchronization or selectors). Second, implement test sharding/parallelization to reduce total CI time. Given 400 tests in 45 minutes (average 6.75s/test), parallelizing across four cores can theoretically reduce the critical path significantly, aiming for a target of under 30 minutes. This configuration work and validation cost approximately 0.5 engineer-weeks. Third, implement a lightweight quarantine process for any remaining flaky tests not fixed in this sprint. This involves moving tests to a separate 'flakiness bucket' that runs separately, preventing them from triggering full pipeline re-runs on stable branches. This takes roughly 0.25 engineer-weeks. The total is 1.75 engineer-weeks, leaving a small buffer for integration.\n\n**Reducing CI Time**: The target of under 30 minutes is derived from the average test duration and parallelism. If the suite has 400 tests averaging 6.75 seconds, sequential execution is 45 minutes. By sharding into four independent groups (assuming tests are isolated enough to run in parallel), the critical path drops to ~12 minutes of active testing time. However, adding overhead for test splitting and reporting suggests a realistic target of 20–25 minutes for the core suite. To achieve this, ensure that unit, integration, and browser tests are separated into distinct pipelines or shards where possible. The 'fail-fast' mechanism is secondary; while it saves time on failing runs, it does not reduce average CI time for the 92% of passing runs. Therefore, sharding is the primary lever for speed. The 8% flakiness rate means roughly 8% of runs are aborted early by fail-fast, saving that portion of the total CI window, but this does not contribute to the baseline duration reduction target.\n\n**Addressing the 8% Failure Rate**: The initial 8% per-run failure rate is a function of the number of flaky tests and their individual probability of failure. If fixing five high-impact tests eliminates the majority of non-deterministic failures, the residual flakiness from remaining tests should drop significantly. The calculation assumes that the top five tests account for the bulk of the 8% false positives. For example, if these five tests have a 50% flake rate and constitute 1% of the suite, their elimination removes ~0.5% of total failures. Combined with other stabilizing fixes, this can drive the effective flakiness rate below 1%, restoring trust. This target is measurable by re-running the full suite on stable branches in Week Six.\n\n**Keeping the Suite Healthy**: The rule to prevent decay is a 'Flake Quarantine Gate'. New or modified tests must pass deterministically in three consecutive runs before being merged into the main suite. If a test flakes, it is quarantined and excluded from the standard CI run until fixed. This avoids adding heavy 10-run re-run gates to every PR, which would bloat CI time. Instead, use a lightweight local check for developers. The quarantine bucket runs separately, ensuring it does not block feature development. This rule ensures that new flakes do not enter the main pipeline, keeping the 8% rate from creeping back up. It is sustainable because it shifts the burden to the test author immediately upon creation.\n\n**Execution Timeline**: Week 1: Instrument CI for three-run re-runs, collect data, and diagnose top five flaky tests (0.5 engineer-weeks). Weeks 2–3: Fix root causes of top five tests (1.0 engineer-week), implement sharding/parallelization to target <30 min CI time (0.5 engineer-weeks). Week 4: Validate fixes, quarantine remaining flakes, and establish the 'Flake Quarantine Gate' rule (0.25 engineer-weeks). Weeks 5–6: Monitor metrics. If any engineer-time remains, address one additional persistent flake. The focus is on delivering a stable, fast pipeline by Week 3.\n\n**Constraints & Risk Management**: Deleting tests is restricted to cases where behavior is covered elsewhere or obsolete. Instead of deletion, use quarantine for flaky tests. This preserves coverage while removing noise from the main build. The two-engineer-week constraint is tight; avoid refactoring unrelated code. Focus only on the top five flaky tests and the sharding configuration. If a test cannot be fixed quickly, quarantine it immediately to stop the bleeding. This approach balances reliability with speed, ensuring the team can ship features while stabilizing the test suite.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1088,
+        "costUsd": 0,
+        "latencyMs": 21159,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2877,
+            "outputTokens": 1593,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010974000000000001
+          },
+          "latencyMs": 8175,
+          "attempts": 1,
+          "costUsd": 0.0010974000000000001,
+          "findings": [
+            {
+              "where": "Prioritized Interventions: \"Allocate 0.5 engineer-weeks ... 1.5 engineer-weeks for fixing the top 5 flaky tests\"",
+              "problem": "The engineer-time budget is inconsistent with the week-by-week plan, which assigns the CI config change plus fixing two, then three tests, and a validation script and PR gate, all within Weeks 2-3. Two engineer-weeks cannot also cover week-one instrumentation, the PR validation script, and the 10-run re-run gate. The costs for instrumentation, the PR gate and the CI sharding change are not allocated at all.",
+              "severity": "blocking",
+              "fix": "Provide an itemised engineer-time table summing to at most two engineer-weeks that covers instrumentation, diagnosis, stop-on-fail, sharding, each fix, quarantine and the PR gate, with the total stated."
+            },
+            {
+              "where": "Week One Measurement Plan: \"caches results to avoid true re-runs initially\"",
+              "problem": "Flakiness is defined by tests that pass when re-run, but the plan proposes measuring from historical variance across existing runs, and also suggests caching instead of re-running. Historical pass/fail logs cannot distinguish a flaky test from a genuinely broken one that was fixed mid-window, and caching gives no re-run signal at all, so the baseline 8% figure is not actually reproduced.",
+              "severity": "major",
+              "fix": "Week one must include a controlled re-run of the full suite (several times on the same commit) to measure per-test non-determinism directly, separate from historical churn, and report the baseline from that."
+            },
+            {
+              "where": "Week Two/Three: \"fail-fast configuration that stops the pipeline on the first critical failure\" and \"Stop on Failure flag\"",
+              "problem": "Stopping on first failure does not reduce flakiness and conflicts with the goal of removing false red builds; a flaky failure now aborts the run earlier but still requires a re-run. The answer also claims this alone could cut CI time by 50% in failure scenarios, which is unsupported: it only saves time on runs that fail, and the 8% failure rate implies roughly 92% of runs gain nothing.",
+              "severity": "major",
+              "fix": "State that fail-fast saves time only on failing runs, quantify the expected saving as roughly 8% of runs times the unused portion of the suite, and do not count it toward the flakiness target."
+            },
+            {
+              "where": "Reducing CI Time: \"configure it to run tests in parallel shards\"",
+              "problem": "The 45-minute target to under 30 minutes is asserted without any estimate of how much sharding would save. Sharding adds runner cost and only helps if tests are independent; the answer does not check for shared database state, which it itself identifies as a flakiness cause.",
+              "severity": "major",
+              "fix": "Derive the time target from the measured per-test durations in week one, show the expected saving from sharding given the critical path, and state the preconditions (test isolation) that must hold."
+            },
+            {
+              "where": "Addressing the 8% Failure Rate: \"roughly 32 tests are involved\" and \"reduce the effective flakiness rate to <1%\"",
+              "problem": "The 8% figure is a per-run failure rate, not a per-test count, so 'roughly 32 tests' is a misreading. Fixing 5-10 tests reducing the per-run rate from 8% to under 1% is asserted, not shown, and no arithmetic links the two.",
+              "severity": "major",
+              "fix": "Convert the per-run rate to a per-test flake probability using the measured data, then show how many tests must be fixed to reach the target, with the calculation."
+            },
+            {
+              "where": "Keeping the Suite Healthy: \"fails non-deterministically more than once in 10 runs\" re-run gate",
+              "problem": "Running every new or modified test 10 times in a PR gate adds substantial CI time to every change, contradicting the goal of reducing CI time, and the answer does not estimate that cost or account for it.",
+              "severity": "major",
+              "fix": "Estimate the added pipeline time of the 10-run gate, restrict it to changed tests only with an explicit time budget, and state the resulting cost to the 30-minute target."
+            },
+            {
+              "where": "Diagnosis Approach: \"Filter for tests with an inconsistent pass/fail rate of 80% or lower over the last 20 runs\"",
+              "problem": "A test passing 80% of the time is flaky, but the filter reads as pass rate of 80% or lower and will flag tests that consistently fail (0% pass) as well, mixing genuine breakage with flakiness. The 20-run window is also too small to separate a 1% flake from noise.",
+              "severity": "minor",
+              "fix": "Define flaky as passing on some runs and failing on others of the same commit, exclude consistently failing tests, and state a sample size that can distinguish the rates being targeted."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3435,
+            "outputTokens": 1455,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 23339,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1042,
+          "costUsd": 0,
+          "text": "**Recommendation**: Execute a focused two-week remediation sprint in Weeks 2–3 to eliminate the root causes of the top five flaky tests and implement parallel test sharding. The primary goal is to restore trust by reducing the false-failure rate from 8% to under 1% and cutting CI duration from 45 minutes to approximately 30 minutes through concurrency, not just suppression. This plan respects the two-engineer-week constraint by strictly limiting scope to high-impact interventions and establishing a lightweight quarantine protocol for remaining issues.\n\n**Week One Measurement Plan**: The immediate priority is data acquisition without disrupting feature work. You must establish a reliable baseline for flakiness, defined as tests that fail on one run but pass on re-run of the same code. In Week One, engineers should instrument the CI environment to capture per-test logs and durations for all 400 tests across three consecutive runs of the identical commit. This controlled re-run strategy is critical; historical data alone cannot distinguish between a flaky test and a test that was genuinely broken and subsequently fixed mid-window. Caching results is explicitly excluded as it provides no signal on non-determinism. The output must be a dataset listing every test’s pass/fail variance across the three runs, identifying the specific tests contributing to the current 8% per-run failure rate.\n\n**Diagnosis Approach**: Using the Week One data, identify the top five tests with the highest recurrence of false failures. Do not fix these immediately; first, diagnose the 'why' by analyzing failure logs for common patterns such as race conditions in parallel execution, missing synchronization for asynchronous operations, reliance on system time, or brittle DOM selectors. Group these by category (e.g., database state leakage, network timeout). This diagnostic step is essential to ensure fixes address root causes rather than symptoms. For each of the top five tests, document the specific root cause. This phase consumes approximately 0.5 engineer-weeks, leaving 1.5 engineer-weeks for implementation and validation.\n\n**Prioritized Interventions & Time Budget**: With only two engineer-weeks available, interventions must be prioritized by impact on flakiness reduction and CI speed. First, fix the root causes of the top five identified flaky tests. This is the most critical step to reduce the 8% false-failure rate. Estimate this effort at 1.0 engineer-weeks, assuming moderate complexity per test (e.g., fixing synchronization or selectors). Second, implement test sharding/parallelization to reduce total CI time. Given 400 tests in 45 minutes (average 6.75s/test), parallelizing across four cores can theoretically reduce the critical path significantly, aiming for a target of under 30 minutes. This configuration work and validation cost approximately 0.5 engineer-weeks. Third, implement a lightweight quarantine process for any remaining flaky tests not fixed in this sprint. This involves moving tests to a separate 'flakiness bucket' that runs separately, preventing them from triggering full pipeline re-runs on stable branches. This takes roughly 0.25 engineer-weeks. The total is 1.75 engineer-weeks, leaving a small buffer for integration.\n\n**Reducing CI Time**: The target of under 30 minutes is derived from the average test duration and parallelism. If the suite has 400 tests averaging 6.75 seconds, sequential execution is 45 minutes. By sharding into four independent groups (assuming tests are isolated enough to run in parallel), the critical path drops to ~12 minutes of active testing time. However, adding overhead for test splitting and reporting suggests a realistic target of 20–25 minutes for the core suite. To achieve this, ensure that unit, integration, and browser tests are separated into distinct pipelines or shards where possible. The 'fail-fast' mechanism is secondary; while it saves time on failing runs, it does not reduce average CI time for the 92% of passing runs. Therefore, sharding is the primary lever for speed. The 8% flakiness rate means roughly 8% of runs are aborted early by fail-fast, saving that portion of the total CI window, but this does not contribute to the baseline duration reduction target.\n\n**Addressing the 8% Failure Rate**: The initial 8% per-run failure rate is a function of the number of flaky tests and their individual probability of failure. If fixing five high-impact tests eliminates the majority of non-deterministic failures, the residual flakiness from remaining tests should drop significantly. The calculation assumes that the top five tests account for the bulk of the 8% false positives. For example, if these five tests have a 50% flake rate and constitute 1% of the suite, their elimination removes ~0.5% of total failures. Combined with other stabilizing fixes, this can drive the effective flakiness rate below 1%, restoring trust. This target is measurable by re-running the full suite on stable branches in Week Six.\n\n**Keeping the Suite Healthy**: The rule to prevent decay is a 'Flake Quarantine Gate'. New or modified tests must pass deterministically in three consecutive runs before being merged into the main suite. If a test flakes, it is quarantined and excluded from the standard CI run until fixed. This avoids adding heavy 10-run re-run gates to every PR, which would bloat CI time. Instead, use a lightweight local check for developers. The quarantine bucket runs separately, ensuring it does not block feature development. This rule ensures that new flakes do not enter the main pipeline, keeping the 8% rate from creeping back up. It is sustainable because it shifts the burden to the test author immediately upon creation.\n\n**Execution Timeline**: Week 1: Instrument CI for three-run re-runs, collect data, and diagnose top five flaky tests (0.5 engineer-weeks). Weeks 2–3: Fix root causes of top five tests (1.0 engineer-week), implement sharding/parallelization to target <30 min CI time (0.5 engineer-weeks). Week 4: Validate fixes, quarantine remaining flakes, and establish the 'Flake Quarantine Gate' rule (0.25 engineer-weeks). Weeks 5–6: Monitor metrics. If any engineer-time remains, address one additional persistent flake. The focus is on delivering a stable, fast pipeline by Week 3.\n\n**Constraints & Risk Management**: Deleting tests is restricted to cases where behavior is covered elsewhere or obsolete. Instead of deletion, use quarantine for flaky tests. This preserves coverage while removing noise from the main build. The two-engineer-week constraint is tight; avoid refactoring unrelated code. Focus only on the top five flaky tests and the sharding configuration. If a test cannot be fixed quickly, quarantine it immediately to stop the bleeding. This approach balances reliability with speed, ensuring the team can ship features while stabilizing the test suite.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2863,
+            "outputTokens": 1372,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009855
+          },
+          "latencyMs": 7513,
+          "attempts": 1,
+          "costUsd": 0.0009855,
+          "findings": [
+            {
+              "where": "Recommendation: \"reducing the false-failure rate from 8% to under 1%\" and \"Addressing the 8% Failure Rate\" section, \"if these five tests have a 50% flake rate and constitute 1% of the suite, their elimination removes ~0.5% of total failures\"",
+              "problem": "The arithmetic does not support the claim. Five tests at a 50% flake rate removing 0.5% of failures would leave roughly 7.5% of runs failing, nowhere near under 1%. The answer assumes without evidence that the top five account for most of the 8%, and its own example shows they would not.",
+              "severity": "blocking",
+              "fix": "Derive the target from the Week One data: show how many runs each flaky test accounts for, state what share of the 8% the top five explain, and set a six-week target that the measured contribution actually supports, or plan fixes for enough tests to reach it."
+            },
+            {
+              "where": "Reducing CI Time: \"sharding into four independent groups ... the critical path drops to ~12 minutes\" and \"target of 20–25 minutes\" versus Recommendation \"approximately 30 minutes\"",
+              "problem": "The answer gives three different CI targets (~12 min theoretical, 20–25 min realistic, ~30 min in the recommendation) and never reconciles them. Also 45/4 ≈ 11.25 min ignores that browser tests are typically the long tail, so the critical path is set by the slowest shard, not an even split.",
+              "severity": "major",
+              "fix": "State one six-week CI target, derive it from measured per-test durations grouped by level (unit, integration, browser), and show the shard-balancing estimate that yields it including setup and reporting overhead."
+            },
+            {
+              "where": "Prioritized Interventions: \"fix the root causes of the top five identified flaky tests ... 1.0 engineer-weeks\" and Diagnosis: \"approximately 0.5 engineer-weeks\"",
+              "problem": "The costs are asserted, not justified, and the total of 1.75 engineer-weeks leaves almost no room for the browser-test and shared-state issues that are typically the majority of flakiness in an 8-person web product, nor for the instrumentation and repeated re-runs of week one. The 0.25 for quarantine setup is also not reconciled with the 'Flake Quarantine Gate' rule's own tooling.",
+              "severity": "major",
+              "fix": "Give each intervention an effort estimate tied to the diagnosed categories and the number of tests in each, and show the sum fits within 2.0 engineer-weeks including measurement and validation."
+            },
+            {
+              "where": "Keeping the Suite Healthy: \"New or modified tests must pass deterministically in three consecutive runs before being merged\"",
+              "problem": "Requiring three consecutive passing runs per new test adds CI time on every PR, which the answer itself says it wants to avoid, and it contradicts its stated reason for rejecting heavier gates. Also, a test that passes three times can still flake at an 8% rate with substantial probability, so the gate does not reliably catch flakiness.",
+              "severity": "major",
+              "fix": "Specify a gate whose cost is quantified per PR, justify the number of repetitions statistically against the observed flake rate, and say where it runs (pre-merge versus nightly) so it does not inflate the CI time targets."
+            },
+            {
+              "where": "Recommendation and Prioritized Interventions: \"Third, implement a lightweight quarantine process ... moving tests to a separate 'flakiness bucket' that runs separately, preventing them from triggering full pipeline re-runs\" versus Constraints & Risk Management \"use quarantine for flaky tests. This preserves coverage\"",
+              "problem": "Quarantined tests that run separately still consume CI time and still need owners and a deadline. The answer provides no exit criterion, so quarantine can become permanent and silently remove coverage, which conflicts with the stated rule that deletion requires replacement coverage.",
+              "severity": "minor",
+              "fix": "Define an owner, a maximum quarantine duration, and the condition under which a quarantined test is fixed, rewritten with equivalent coverage, or deleted under the stated deletion rule."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3224,
+            "outputTokens": 1463,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 18972,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1040,
+          "costUsd": 0,
+          "text": "**Recommendation**: Execute a focused two-week remediation sprint in Weeks 2–3 to eliminate the root causes of identified flaky tests and implement parallel test sharding. The primary goal is to restore trust by reducing the false-failure rate from 8% to under 0.5% and cutting CI duration from 45 minutes to approximately 25 minutes through concurrency, not just suppression. This plan respects the two-engineer-week constraint by strictly limiting scope to high-impact interventions and establishing a lightweight quarantine protocol for remaining issues.\n\n**Week One Measurement Plan**: The immediate priority is data acquisition without disrupting feature work. You must establish a reliable baseline for flakiness, defined as tests that fail on one run but pass on re-run of the same code. In Week One, engineers should instrument the CI environment to capture per-test logs and durations for all 400 tests across three consecutive runs of the identical commit. This controlled re-run strategy is critical; historical data alone cannot distinguish between a flaky test and a test that was genuinely broken and subsequently fixed mid-window. Caching results is explicitly excluded as it provides no signal on non-determinism. The output must be a dataset listing every test’s pass/fail variance across the three runs, identifying the specific tests contributing to the current 8% per-run failure rate.\n\n**Diagnosis Approach**: Using the Week One data, identify the top five tests with the highest recurrence of false failures. Do not fix these immediately; first, diagnose the 'why' by analyzing failure logs for common patterns such as race conditions in parallel execution, missing synchronization for asynchronous operations, reliance on system time, or brittle DOM selectors. Group these by category (e.g., database state leakage, network timeout). This diagnostic step is essential to ensure fixes address root causes rather than symptoms. For each of the top five tests, document the specific root cause. This phase consumes approximately 0.5 engineer-weeks, leaving 1.5 engineer-weeks for implementation and validation.\n\n**Prioritized Interventions & Time Budget**: With only two engineer-weeks available, interventions must be prioritized by impact on flakiness reduction and CI speed. First, fix the root causes of the top five identified flaky tests. This is the most critical step to reduce the 8% false-failure rate. Estimate this effort at 1.0 engineer-weeks, assuming moderate complexity per test (e.g., fixing synchronization or selectors). Second, implement test sharding/parallelization to reduce total CI time. Given 400 tests in 45 minutes (average 6.75s/test), parallelizing across four cores can theoretically reduce the critical path significantly, aiming for a target of under 30 minutes. This configuration work and validation cost approximately 0.5 engineer-weeks. Third, implement a lightweight quarantine process for any remaining flaky tests not fixed in this sprint. This involves moving tests to a separate 'flakiness bucket' that runs separately, preventing them from triggering full pipeline re-runs on stable branches. This takes roughly 0.25 engineer-weeks. The total is 1.75 engineer-weeks, leaving a small buffer for integration.\n\n**Reducing CI Time**: The target of under 30 minutes is derived from the average test duration and parallelism. If the suite has 400 tests averaging 6.75 seconds, sequential execution is 45 minutes. By sharding into four independent groups (assuming tests are isolated enough to run in parallel), the critical path drops to ~12 minutes of active testing time. However, adding overhead for test splitting and reporting suggests a realistic target of 20–25 minutes for the core suite. To achieve this, ensure that unit, integration, and browser tests are separated into distinct pipelines or shards where possible. The 'fail-fast' mechanism is secondary; while it saves time on failing runs, it does not reduce average CI time for the 92% of passing runs. Therefore, sharding is the primary lever for speed. The 8% flakiness rate means roughly 8% of runs are aborted early by fail-fast, saving that portion of the total CI window, but this does not contribute to the baseline duration reduction target.\n\n**Addressing the 8% Failure Rate**: The initial 8% per-run failure rate is a function of the number of flaky tests and their individual probability of failure. If fixing five high-impact tests eliminates the majority of non-deterministic failures, the residual flakiness from remaining tests should drop significantly. The calculation assumes that the top five tests account for the bulk of the 8% false positives. For example, if these five tests have a 50% flake rate and constitute 1% of the suite, their elimination removes ~0.5% of total failures. Combined with other stabilizing fixes, this can drive the effective flakiness rate below 1%, restoring trust. This target is measurable by re-running the full suite on stable branches in Week Six.\n\n**Keeping the Suite Healthy**: The rule to prevent decay is a 'Flake Quarantine Gate'. New or modified tests must pass deterministically in three consecutive runs before being merged into the main suite. If a test flakes, it is quarantined and excluded from the standard CI run until fixed. This avoids adding heavy 10-run re-run gates to every PR, which would bloat CI time. Instead, use a lightweight local check for developers. The quarantine bucket runs separately, ensuring it does not block feature development. This rule ensures that new flakes do not enter the main pipeline, keeping the 8% rate from creeping back up. It is sustainable because it shifts the burden to the test author immediately upon creation.\n\n**Execution Timeline**: Week 1: Instrument CI for three-run re-runs, collect data, and diagnose top five flaky tests (0.5 engineer-weeks). Weeks 2–3: Fix root causes of top five tests (1.0 engineer-week), implement sharding/parallelization to target <30 min CI time (0.5 engineer-weeks). Week 4: Validate fixes, quarantine remaining flakes, and establish the 'Flake Quarantine Gate' rule (0.25 engineer-weeks). Weeks 5–6: Monitor metrics. If any engineer-time remains, address one additional persistent flake. The focus is on delivering a stable, fast pipeline by Week 3.\n\n**Constraints & Risk Management**: Deleting tests is restricted to cases where behavior is covered elsewhere or obsolete. Instead of deletion, use quarantine for flaky tests. This preserves coverage while removing noise from the main build. The two-engineer-week constraint is tight; avoid refactoring unrelated code. Focus only on the top five flaky tests and the sharding configuration. If a test cannot be fixed quickly, quarantine it immediately to stop the bleeding. This approach balances reliability with speed, ensuring the team can ship features while stabilizing the test suite.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.0020829000000000004,
+    "elapsedMs": 79158,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1040,
+  "wordBudget": 900
+}

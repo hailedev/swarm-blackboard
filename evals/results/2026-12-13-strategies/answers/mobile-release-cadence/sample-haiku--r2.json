@@ -1,0 +1,72 @@
+{
+  "problemId": "mobile-release-cadence",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:11:53.132Z",
+  "spentUsd": 0.0016598499999999998,
+  "outcome": "answered",
+  "text": "Recommendation: move to a fixed two-week release train on both iOS and Android. Cut a release branch on a set weekday, freeze features at that point, and submit to app-store review on the same weekday every cycle. Roll each release out in stages, starting at a small share of users and widening over about a week. Make most risky changes behind server-side feature flags so that many problems are fixed by a toggle rather than a new binary. Reserve a short, expedited hotfix lane for the rare crash or data-loss bug. Judge the result at three months with four measures.\n\nWhy two weeks: the current three-to-five-week gap bundles too many changes into each release, so when something breaks nobody can tell which change caused it, and every release feels like an event because it is large. A two-week train is long enough for a six-person team to finish and test a meaningful batch without a crunch, and short enough that no change waits more than about fourteen days for its train. A weekly cadence would demand more release-management effort than one part-time release manager can sustain without heroics, and a monthly one is what the team has now. Review takes one to three days and can reject a build, so a Monday cut, a Wednesday submission and a Thursday latest-safe-submit day leave room for one resubmission inside the same cycle. The predictability is what makes releases routine: people know when the train leaves and the only question is what is on it. If a change is not ready at the cut, it rides the next train rather than forcing an off-schedule release.\n\nStaged rollout is the main answer to users seeing bugs. Both stores support phased or percentage rollouts. Start each release at a small share, around 1 to 5 percent, hold for 24 to 48 hours while watching crash rate, key funnel events and support tickets, then expand in steps toward 100 percent. Write the thresholds that trigger a pause down before the release, and decide in advance who can halt. A halt stops new installs of the bad build but cannot recall it from people already using it, so it limits exposure rather than removing it. That is why the flag kill switch matters as much as the rollout percentage.\n\nFeature-flag rule. A change goes behind a flag when it is user-visible and not yet proven, when it touches a core flow such as sign-in, payment, data sync or onboarding, when it depends on a backend change that must be coordinated with the app, or when it is the kind of change that might need to be turned off during an incident. A change does not need a flag when it is a pure refactor, a copy fix, an analytics or internal tooling change, an obviously correct crash fix, or a change that could be reverted by the next patch without harm. A quick test for the release manager: if the change is risky and the honest answer to 'could we turn this off without a new build?' is no, it needs a flag. Flags carry cleanup cost, so each one gets an owner and an expiry no more than two release cycles after full rollout, and expired flags are removed at the next train. Without this discipline the codebase fills with dead branches, and that is the most likely way the process decays.\n\nHotfix path. Today's two-day delay exists because a fix needs a new binary and a new review, and about one release in four needs one. The first lever is rarity: because risky behaviour sits behind flags, most bad releases are fixed by turning a feature off from a dashboard in minutes, with no review at all. The second lever is the staged rollout, which keeps a bad build away from most users until it has been watched. The third lever is speed for the cases that still need code. Cut a patch from the released tag, keep it deliberately small, skip the wait for the next train, and request expedited review for genuinely critical crashes or security issues. Expedited review is granted at Apple's and Google's discretion, so the team should not plan around it. Realistically, a code hotfix still takes around a day or two, and the honest target is to reduce how often it is needed from roughly one in four releases toward one in ten or better. The frequency is driven far more by the pre-release gate and the flag layer than by how fast a hotfix can be submitted.\n\nTeam roles and review. The team has no QA, so the staged rollout and the kill switch carry much of the testing load, and they only work if someone watches the dashboards. Make release captaincy a rotation across the six engineers, each cycle owned by one person who runs a written checklist covering test passes, rejection-prone items such as privacy disclosures, permission strings and metadata, the rollout schedule and the go/no-go call. The captain can halt a rollout without needing consensus. Assume roughly one rejected submission every few cycles and keep the Thursday cut-off to absorb it. Keep a named backup for each captain so a single absence cannot stall a cycle.\n\nMeasuring success in three months. Track four numbers and review them at each retrospective. First, cadence adherence: how many trains shipped on their scheduled date, with a target of at least nine in ten cycles. Second, hotfix rate: the share of releases followed by a binary hotfix within ten days, with a target below one in ten, down from about one in four. Third, time to mitigate: the median time from a detected user-impacting problem to users being protected, whether by flag, halted rollout or hotfix, targeting hours for flag-driven fixes and under two days for code. Fourth, exposure: the number of issues caught during the first rollout stage that would otherwise have reached everyone, logged explicitly so the value of staging is visible, alongside crashes per session and support tickets tagged as release regressions compared with the three months before. Add one soft signal, how many release incidents the team describes as stressful, because the founders' stated goal is routine rather than stressful.\n\nCaveats and open questions. A fortnightly train will not suit every change, and some urgent fixes will still ship off-cycle. Agree in advance what counts as off-cycle and treat those exceptions as part of the design rather than as failures. Three months is enough to see cadence and hotfix rate move, but probably not enough for user-facing defect counts to settle, so read those as lagging indicators. If release intervals slip while the hotfix rate stays flat, the cadence is too ambitious for the team and should be lengthened rather than enforced through heroics. If the train is consistently empty or consistently overfull, move to three weeks. Finally, store policies on phased rollout and expedited review change, so confirm current rules before relying on them. Staging reduces exposure but cannot eliminate defects, and the founders should hear that now, so that 'stop seeing bugs' is measured as a reduction in users affected rather than an absence of bugs.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 945,
+        "costUsd": 0.0009241000000000001,
+        "latencyMs": 10431,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1063,
+        "costUsd": 0.0010206,
+        "latencyMs": 11887,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1027,
+        "costUsd": 0.0010196,
+        "latencyMs": 11707,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5981,
+        "outputTokens": 2104,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0016598499999999998
+      },
+      "latencyMs": 9888,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1193,
+      "costUsd": 0.0016598499999999998
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.0046241500000000005,
+    "elapsedMs": 43913,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1193,
+  "wordBudget": 900
+}

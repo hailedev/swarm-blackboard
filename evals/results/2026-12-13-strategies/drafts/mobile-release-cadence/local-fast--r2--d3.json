@@ -1,0 +1,31 @@
+{
+  "problemId": "mobile-release-cadence",
+  "alias": "local-fast",
+  "run": 2,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:44:41.698Z",
+  "spentUsd": 0,
+  "text": "Recommendation: Shift to a weekly release cadence with automated pre-submission checks and implement a mandatory feature-flagging protocol for any non-trivial UI or logic change. This structure reduces stress by making releases routine, minimizes the blast radius of bugs via flags, and accelerates hotfix mitigation through immediate rollback capabilities rather than waiting for app store review.\n\nThe current three-to-five-week cycle creates high anxiety because each release is a major event with significant risk exposure. By moving to a weekly cadence, we distribute the work of building, testing, and submitting across smaller, manageable chunks. Weekly releases are sustainable for a six-person team if the build pipeline is stable; they prevent the 'big bang' pressure that leads to oversight. The reasoning is simple: if a release takes two days for review and potential rejection, starting the process early in the week ensures the update is live by Friday or Monday without weekend stress. This rhythm transforms releases from emergency events into routine maintenance tasks, aligning with the founders' desire for a non-stressful process.\n\nTo address the hotfix problem, we must decouple code deployment from binary submission. Currently, a bad release hurts users for two days because you are stuck waiting for Apple/Google review. Our solution is to make hotfixes rarer by catching bugs earlier via staged rollouts enabled by feature flags, and faster when they do occur. When a critical bug is found post-release, we do not need to rebuild the binary. Instead, we deploy a quick code change that disables the offending feature flag. This change can be triggered immediately, stopping the bug for most users while the new binary sits in review. This effectively reduces the 'time to mitigate' from two days to minutes, even if the final fix isn't live yet. This approach makes hotfixes rarer by encouraging smaller, testable changes and faster when necessary by allowing immediate logical reversals.\n\nThe rule for feature flags is clear: any change that alters user-visible behavior, introduces new code paths, or affects complex logic must ship behind a flag enabled at 10%. Changes to styling, copy, or critical infrastructure fixes (like crash patches) can skip the flag and go directly live. This distinction protects the core stability of the app while allowing for experimental features to be tested with real users in small doses. If a bug is found, you flip the switch off instantly. This rule ensures that only low-risk changes are fully deployed without the safety net of a flag, reducing the likelihood of severe user-facing bugs that require hotfixes.\n\nIn three months, we will measure success by tracking two metrics: the frequency of hotfix deployments and the rate of app store rejections or post-release incidents. We expect hotfix deployment frequency to drop by 50% as teams catch issues during staging due to flag-based rollouts. Simultaneously, we should see a significant decrease in the 'pain score' of releases, measured by the number of user complaints or support tickets related to the last two weekly releases. If the team is not rushing and can predictively ship every Friday without weekend stress, the process is working. Additionally, track the time from bug identification to mitigation (via flag toggle) versus full rollback; a successful system shows immediate mitigation capability.\n\nImplementing this requires shifting culture rather than hiring. The de-facto release manager becomes a 'pipeline guardian' rather than a gatekeeper. Every engineer must adhere to the feature flag rule, ensuring that no major change goes live without being toggled. Automated tests must run before every flag enablement. This structure leverages existing resources efficiently. Without dedicated QA, engineers own quality through code reviews and staged rollouts. The weekly cadence is maintained by strict scope control; if a feature isn't ready, it stays in the next week's flag-enabled state. This prevents the three-week accumulation of pressure.\n\nThe hotfix path is now bifurcated: for minor issues or those affecting only new features, disable the flag immediately. For deep structural bugs that require code changes, submit a patch binary simultaneously but prioritize the flag toggle to stop the bleeding. This ensures that even if the app store review fails or takes three days, the user impact is negligible because the feature is already disabled for most users. This drastically reduces the 'hurt' duration from two days to near zero for the majority of the user base.\n\nTo ensure the team can keep this cadence, establish a 'release Friday' ritual where all releases are prepared by Thursday noon. This allows time for weekend review queues without weekend work. If a review is rejected, the Monday release slot absorbs it. This predictability reduces stress. The system works because it assumes failures will happen but limits their damage through feature flags. It does not eliminate app store review times but circumvents their impact on live user experience via logical switches.\n\nIn three months, review the data: are hotfixes less frequent? Is the flag toggle used effectively as a first response? Are releases consistently weekly? If yes, the process is successful. If not, analyze whether flags are being overused (causing technical debt) or underused (leading to rework). Adjust the rule for 'non-trivial' changes if necessary, but keep the weekly cadence and flagging principle intact. This data-driven adjustment ensures continuous improvement without heroics.",
+  "words": 869,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 535,
+      "outputTokens": 1115,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 16318,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

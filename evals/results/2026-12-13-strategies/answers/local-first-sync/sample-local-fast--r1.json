@@ -1,0 +1,72 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:32:32.516Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "For on-device storage, use SQLite as the primary local database for metadata and attachment pointers, combined with an embedded CRDT library like Yjs or Automerge to manage the text content. This hybrid approach rejects pure key-value stores (like Realm) that lack native conflict resolution semantics, which would require complex, bug-prone custom logic for merging concurrent edits. It also rejects storing text as raw strings in SQLite, as binary diffs cannot preserve inline edits when two users modify the same paragraph differently. The CRDT handles the text as a sequence of uniquely identified operations, ensuring deterministic merging, while SQLite manages indexes and heavy attachments efficiently.\n\nStore attachments as raw files on the local file system rather than embedding them in the database blobs. This prevents the SQLite file from bloating with large binary data, which slows down queries and syncs. The database should store only small pointers or hashes to these files. For text, serialize the CRDT state into a blob stored in SQLite for persistence, but keep the live, editable state in memory within the CRDT library. This separation allows you to leverage SQL’s powerful querying capabilities for finding notes while relying on the mathematical guarantees of CRDTs for handling edits.\n\nFor synchronization, adopt a local-first architecture where the device is always the source of truth. In the initial 'no server' phase, implement sync via local file system watchers or manual export/import if cross-device proximity sync is not strictly required for beta testing. However, to meet the requirement of seamless future sync, design the sync engine now to treat a remote endpoint as just another peer. When online, the app calculates deltas since the last sync and pushes them to the target storage interface. Reject peer-to-peer mesh networking for the first release due to high implementation complexity across different OS APIs; instead, focus on a robust file-based or simple HTTP transport that can be swapped out later.\n\nConcurrent edits are reconciled automatically by the CRDT algorithm, which treats text as a sequence of operations tagged with unique identifiers and timestamps. If two users delete disjoint parts of a note, both deletions are preserved. If they edit the same character range, the CRDT uses its total ordering logic to merge inserts deterministically, ensuring no text is lost. The user should see the merged result seamlessly in most cases. For ambiguous or nonsensical merges, present a 'Conflicts' UI pane showing side-by-side diffs of the divergent segments, allowing the user to manually select which changes to keep. This transparency builds trust that data is not silently lost.\n\nThe migration path from no server to a hosted sync service relies on decoupling the storage layer from the transport layer via an Adapter Pattern. Initially, the adapter writes to the local file system. When introducing the paid hosted service, swap the adapter to upload/download via HTTPS to your server. The data format remains identical: JSON files or SQLite blobs representing the CRDT state. Users do not need to re-import notes because their local database is the source of truth. The sync engine checks for a new configuration flag; if 'hosted sync' is enabled, it uses the remote endpoint instead of the local directory. This zero-migration path works because the server acts only as a persistent storage backend, not a replacement for the local data model.\n\nName the primary risks: first, the complexity of implementing a robust CRDT correctly under time pressure; second, attachment handling exceeding bandwidth or storage limits; and third, state corruption during partial syncs. To mitigate these, use an existing open-source library like Yjs rather than writing your own. Implement lazy loading for attachments over 1MB and add checksums for each note’s binary blob to detect corruption early. Run integration tests that simulate network drops mid-sync to ensure the local DB remains consistent. Monitor sync latency closely; if it exceeds two seconds on poor networks, users may perceive failure as data loss.\n\nTo find out early if these risks are real, build a prototype that merges 100 concurrent edits on two devices and verify the final text matches expectations across 50 test cases. Use synthetic load testing with a script that simulates multiple devices editing the same note simultaneously with high frequency. Monitor CRDT state size growth per edit; if it exceeds thresholds, implement garbage collection or tombstone cleanup early. Conduct usability tests where testers edit offline and then sync to observe if users can easily resolve conflicts or feel confused. Define success metrics for the first six months: 95% of sync operations complete within three seconds on average connections, with zero data loss reported in crash logs.\n\nFinally, ensure the team validates the 'no server' workflow rigorously before adding complexity. Use a local directory on the laptop as the initial 'sync target' to simulate the hosted service’s behavior. This allows testing of the sync logic without writing server-side code initially. The goal is to prove that client-side reconciliation works reliably before adding the central server. By sticking to this architecture, you maintain the offline-first promise while laying the groundwork for a seamless, zero-downtime transition to a paid hosted service.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 984,
+        "costUsd": 0,
+        "latencyMs": 18368,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 918,
+        "costUsd": 0,
+        "latencyMs": 16707,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1104,
+        "costUsd": 0,
+        "latencyMs": 21255,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 4788,
+        "outputTokens": 1040,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 20180,
+      "attempts": 1,
+      "truncated": false,
+      "words": 847,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0,
+    "elapsedMs": 76510,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 847,
+  "wordBudget": 900
+}

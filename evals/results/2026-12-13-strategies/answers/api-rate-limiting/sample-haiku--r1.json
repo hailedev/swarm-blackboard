@@ -1,0 +1,72 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:06:21.506Z",
+  "spentUsd": 0.0015635500000000001,
+  "outcome": "answered",
+  "text": "Recommendation: enforce each customer's quota with a token bucket whose capacity equals the plan's per-minute allowance and whose refill rate is that allowance divided by sixty seconds. Keep the bucket state in an in-process counter in each region, sized to that region's share of the customer's quota, with shares rebalanced asynchronously from a regional store every second or two. When the store is slow or unreachable, fail open with a bounded local fallback so the API keeps serving. This keeps the hot path to a local memory operation well inside the five-millisecond budget and keeps the API up under storage failure, at the cost of approximate global enforcement that must be stated honestly.\n\nWhy a token bucket. A fixed-window counter resets at the minute boundary, so a client can send its allowance at the end of one window and again at the start of the next, briefly doubling its rate; for a 600-per-minute plan that is an unacceptable error. A sliding-window log is exact but stores a timestamp per request, which is expensive at 6,000 requests per minute across three regions. A leaky bucket smooths output to a constant drain rate and would reject the scheduled job that legitimately wants its whole minute's allowance in two seconds. A token bucket accumulates unused allowance up to its capacity, so an idle client can spend the full minute's quota in one spike, while a sustained client is held to the average rate: at 600 per minute it refills ten tokens per second, so no minute can exceed the plan limit on a sustained basis. Its state is two numbers per customer, tokens remaining and last refill time, so storage and computation per request are constant and small.\n\nWhere state lives and how regions share quota. A single global counter would put a cross-region round trip on every request, often 60 to 150 milliseconds between distant regions, which blows the five-millisecond budget outright. So each region keeps a local bucket per customer holding a share of the quota: an equal third each for a three-region deployment as a starting point, rebalanced toward observed demand with a floor so no region starves. Each region reports consumption to the regional store asynchronously, and the rebalancer uses those figures. A client spread across regions can exceed its quota by roughly the consumption not yet reported, about one reconciliation interval of its rate: with a two-second interval that is on the order of 20 requests at 600 per minute, around three percent of one minute's allowance, and about 200 requests at 6,000 per minute, a larger figure in absolute terms that the team should measure. Conversely, a client sending all its traffic to one region is capped at that region's share until rebalancing moves tokens, so it can be throttled early while the global quota is unused. The design therefore guarantees the limit to within a bounded overshoot and a possible early rejection, not exactly.\n\nStorage failure. The local bucket check is an in-process operation costing well under a millisecond, so the limiter adds almost nothing when healthy, and the store is never on the synchronous request path. Store calls carry a timeout of about 20 milliseconds so the limiter cannot stall a request. When the store is slow, reporting and rebalancing are skipped and each region keeps enforcing its last-known share, which degrades accuracy but not availability. When the store is unreachable beyond a grace period of roughly 30 seconds, each region falls back to a conservative static limit, roughly the customer's share, with a cap on how far admissions may exceed the plan rate so that a store outage cannot become unlimited traffic. Errors inside the limiter itself fail open: the request is admitted, the error is logged and counted. For paying customers this is the deliberate trade, since a limiter outage must not become an API outage; the exposure during an outage is bounded by the cap times the outage duration, and it is alerted on. Free-tier clients may reasonably fail closed at a low threshold because their abuse risk is higher and their traffic matters less.\n\nWhat the client sees and how it learns its limit. Every response carries RateLimit-Limit (the plan allowance, 600 or 6,000 for paying customers, 60 for free), RateLimit-Remaining (the regional bucket's tokens, rounded down, which is a regional estimate and should be treated as a hint), and RateLimit-Reset (seconds until the bucket is full again). A rejected request receives 429 Too Many Requests with a Retry-After header giving the seconds until one token refills. For a drained 600-per-minute bucket that is about a tenth of a second, which the header must round up to a whole second, so clients should use it as a floor. Clients should retry with jittered exponential backoff bounded below by Retry-After rather than retrying immediately, since synchronised immediate retries form a thundering herd. A scheduled job that reads these headers can pace itself to finish within its minute without guessing. A 429 from one region should be taken as authoritative for the moment rather than prompting the client to route around the limiter.\n\nWhat the design gets wrong, and by how much. First, cross-region enforcement is approximate: overshoot is bounded by roughly one reconciliation interval of consumption, and undershoot occurs when traffic skews toward one region, so a customer can be rejected while part of its global quota is unused. Second, fail-open means that during a store outage a customer can exceed its plan, bounded by the fallback cap but not eliminated. Third, shares depend on a consistent customer identity and plan configuration across regions, and a plan change may take several seconds to propagate. Fourth, the five-millisecond budget is an estimate that must be validated under load, including the background reconciliation path, which can contend with request handling on busy nodes. Clock skew also affects refill, so refill should be computed from each machine's monotonic clock rather than timestamps compared across machines.\n\nOpen questions for the team: whether a worst-case overshoot of a few percent is acceptable to paying customers and to finance, what the fail-open cap and the outage fallback should be set to, and whether billing-relevant counts need an exact reconciliation job after the fact. If billing-grade accuracy is required, a centralised counter would be needed and the latency budget would have to be reopened. Measuring how often regional skew causes early rejection against real traffic should come before committing to the reconciliation interval.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 934,
+        "costUsd": 0.0009479,
+        "latencyMs": 9947,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 757,
+        "costUsd": 0.0008414,
+        "latencyMs": 8804,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 843,
+        "costUsd": 0.0008824,
+        "latencyMs": 9026,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5423,
+        "outputTokens": 2023,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0015635500000000001
+      },
+      "latencyMs": 8786,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1074,
+      "costUsd": 0.0015635500000000001
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.00423525,
+    "elapsedMs": 36563,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1074,
+  "wordBudget": 900
+}

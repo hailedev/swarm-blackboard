@@ -1,0 +1,72 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:12:32.270Z",
+  "spentUsd": 0.0016425500000000002,
+  "outcome": "answered",
+  "text": "Recommendation: store each note on the device as a CRDT-backed document inside an embedded SQLite database, keep attachments as content-addressed files referenced by SHA-256 hash, and design sync as a replication protocol that exchanges an append-only change log over a pluggable transport. The device database is always the source of truth. The first release ships with transports that need no server (a user-chosen folder, or a direct connection between devices on the same network), and the hosted service later becomes one more transport that speaks the identical format. Because the app never waits on the network, offline use is the default path rather than a special mode, and sync is a convenience, never a requirement.\n\nOn-device storage: use SQLite on phones and laptops, one row per note holding the CRDT state (Automerge or Yjs-style) plus metadata such as title, timestamps and a stable note identifier. Attachments live in a separate content-addressed file area keyed by SHA-256, and the note references them by hash. This deduplicates identical files, makes integrity checks trivial, and keeps 10 MB binaries out of the database pages, which would otherwise bloat backups and slow partial reads. Plain Markdown or JSON files are rejected as the primary store because they cannot record concurrent edit history. A document database with last-writer-wins records is rejected because it silently discards one device's text, which is precisely the failure customers must not see. Storing whole-note snapshots without history is also rejected, since two full snapshots cannot recover the characters each side typed.\n\nSync strategy: exchange changes rather than whole notes. Each device keeps an append-only log of CRDT operations per note. When two devices meet, they identify what the other lacks using version vectors, exchange only those changes, and merge locally. The merge is deterministic and order-independent, so both devices converge without a coordinator. Operational transform engines are rejected because they need a central server to order operations, which contradicts the no-server first release and adds a large correctness burden for two developers. Vendor-bundled sync databases are rejected because they create lock-in before the paid service exists and leave the team unable to control the data format.\n\nConflict handling for text: the CRDT merges concurrent insertions and deletions character by character. Two people typing in different parts of a note both see their edits, and simultaneous edits at the same spot interleave deterministically rather than one overwriting the other. Users should almost never see a conflict dialog for prose. The merged result appears immediately, with a quiet, dismissible notice such as 'This note was edited on two devices and merged', and a way to open the history and restore an earlier version so the claim that nothing was lost can be checked.\n\nConflicts a merge cannot express need explicit rules. Titles and tags are small registers, so concurrent changes use last-writer-wins ordered by a hybrid logical clock rather than wall-clock time, which phones often get wrong. The losing value is kept in the note's history, so nothing is destroyed. A deletion on one device while the other is still editing becomes a recoverable tombstone: the note is restored with a visible, non-blocking banner rather than silently resurrected or silently lost. Attachments are immutable and content-addressed, so two devices adding different files simply produce a union. Only when the same attachment is replaced on both sides do we keep both files and link them, rather than choosing one. The user is asked to choose only in the rare cases the system genuinely cannot decide.\n\nMigration path from no server to hosted service, invisible to existing users: design the on-device format and change log as if sync already existed. Every record carries a stable device identifier, a monotonic change counter, and a version field, and readers tolerate unknown fields. Release one syncs through a user-chosen folder or a local peer connection, with no account and no server. When the hosted service arrives, the app adds an optional sign-in and a sync endpoint that accepts the same log format. Users who opt in have their existing logs and blobs uploaded and reconciled with the server copy exactly as a second laptop would reconcile. Nothing is converted by hand, uploads are idempotent and resumable, and users who never sign in keep working unchanged. The one thing to avoid is storing notes as opaque blobs or in a format only one app version can read, because that forces a migration later.\n\nRisks and how to find out early. First, CRDT documents grow with edit history, so heavily edited notes may load slowly and sync expensively. Measure load time and on-disk size against synthetic edit traces of thousands of operations on a mid-range phone during the first month, and set a compaction policy before paying customers arrive. Second, merge code could interleave prose in surprising ways or, worse, corrupt text. Record real two-device editing sessions with a dogfood group, review merged output by hand, and build a property-based test suite that generates random concurrent edits across simulated devices and asserts convergence and no lost characters, running in CI from the start. Third, clock skew could produce wrong last-writer-wins outcomes; log the chosen winner and any discarded values in a debug view and watch support tickets. Fourth, users may report lost text even when none was lost; the visible history is the answer, and support volume will show whether it is enough.\n\nFurther risks. Large attachments on slow links may stall sync, so separate blob transfer from note sync and always deliver text first, instrumenting transfer times with beta users. The log format may need a breaking change before the hosted service; replaying a year of recorded logs against a newer build before each release catches this early. Sync over untrusted storage raises confidentiality and key-management questions, so decide encryption at rest and key ownership before launch, because retrofitting encryption would break the no-migration promise. Two developers may underestimate the cost of running a hosted service within six months, so keep it deliberately small, a change-log store and blob store behind authentication with no server-side merging, and trigger the paid-service decision on measured demand from the folder and peer transports rather than a calendar date.\n\nOpen questions to settle early include whether any feature needs server-side search or indexing, how deletion propagates to a device that has been offline for months, and what retention policy applies to edit history. Wrap the CRDT behind a thin interface so the library can be swapped if it proves unreliable. Fault-inject the sync layer by dropping, duplicating and reordering messages in a continuous test harness, because passing unit tests alone does not show the protocol is correct. If a merge model misbehaves for a particular field in the dogfood period, the fallback is to change the merge rule for that field while keeping the storage format, which is far cheaper than changing storage after customers arrive.\n\nSummary: choose local-first storage with mergeable documents and a portable change log now, so that the no-server release is already the first stage of the hosted service. The main things to validate early are whether merged documents stay fast and compact on real notes, and whether users trust the merge enough to stop worrying about losing text.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 857,
+        "costUsd": 0.0008562,
+        "latencyMs": 9760,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 856,
+        "costUsd": 0.0008747000000000001,
+        "latencyMs": 10174,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 792,
+        "costUsd": 0.0008442,
+        "latencyMs": 9427,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5203,
+        "outputTokens": 2225,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0016425500000000002
+      },
+      "latencyMs": 9749,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1201,
+      "costUsd": 0.0016425500000000002
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.004217650000000001,
+    "elapsedMs": 39110,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1201,
+  "wordBudget": 900
+}

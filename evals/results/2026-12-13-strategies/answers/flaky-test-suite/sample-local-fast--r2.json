@@ -1,0 +1,72 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:50:45.159Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "To restore trust in the CI pipeline within six weeks while dedicating only two engineer-weeks of effort, we must shift from reactive re-runs to proactive test hygiene and infrastructure optimization. The core strategy involves a rigorous baseline audit in Week 1, followed by targeted interventions for flaky tests in Weeks 2-3, parallelization efforts to reduce CI time in Weeks 4-5, and the implementation of a strict governance rule to prevent future decay in Week 6. This plan prioritizes high-impact changes that require minimal engineering bandwidth but deliver maximum reliability, ensuring we maintain our shipping velocity while stabilizing the feedback loop. The primary recommendation is to implement a 'Flaky Test Quarantine & Stabilization Protocol' rather than attempting to rewrite the entire codebase or delete large swathes of tests.\n\nDuring Week One, you must establish a baseline without halting feature development. The team should instrument the existing 400 tests to capture execution logs, stack traces, and timing data for every single run. Specifically, deploy a lightweight script that tags any test failure as 'suspected_flaky' if it passes on an immediate re-run of just that test. You need to measure three metrics: total runtime per test, frequency of isolated failures across the last 20 runs, and the specific error message patterns associated with those failures. This week requires roughly half an engineer-week from a dedicated resource to set up the instrumentation and generate the data; the rest of the team continues feature work. The target at the end of Week One is not a fix, but a ranked list of offenders based on frequency and impact, specifically identifying the 32 tests that constitute the 8% failure pool.\n\nBy Weeks Two and Three, shift focus to diagnosis before intervention. Do not touch code yet. Use the data from Week One to categorize failures into three buckets: Environmental (network timeouts, database state issues), Test Logic (race conditions, improper mocking), or Framework Limits (memory leaks, resource exhaustion). For the top 20 most frequent flaky tests, perform a 'blame assignment' session. This involves reproducing the failure in isolation and determining the root cause. For example, if a browser test fails due to async timing, the diagnosis is 'implicit wait dependency.' If an integration test fails due to dirty database state, the diagnosis is 'lack of transaction rollback.' This diagnostic phase consumes roughly half an engineer-week. The key output here is that you now know *why* tests fail, which determines whether they can be fixed easily or require architectural changes.\n\nIn Weeks Four and Five, execute prioritized interventions based on the diagnosis, consuming the final engineering effort. First, address Environmental issues: implement exponential backoff for network calls and ensure database cleanup after every test run. This typically fixes 50% of flakiness with minimal code change. Second, fix Test Logic issues by replacing random sleeps with explicit waits for DOM elements or API readiness. Third, for browser tests, enable parallel execution to reduce CI time, but isolate them to prevent cross-test pollution. Each intervention must be paired with a verification run of 10 consecutive executions to ensure the fix holds. Since you have limited bandwidth, one engineer focuses on unit/integration fixes (logical errors) and the other on browser/CI infrastructure (parallelization and environment stability). The target is to reduce the flaky test count from 32 to under 4, effectively eliminating the noise that causes false positives.\n\nTo bring CI time down from 45 minutes to under 20 minutes, combine parallelization with strategic test selection. Currently, engineers re-run the *whole* pipeline, which is inefficient. Implement 'Dynamic Test Sharding' where tests are distributed across four concurrent agents. This alone can cut time by approximately 60%. Additionally, implement a 'Change Impact Analysis' layer: only run tests related to modified code plus critical smoke tests for the initial stabilization period. After stabilization, make full suite runs the default but optimize them via parallelization. Ensure that unit tests run in the same pipeline but are optimized by removing IO-bound operations. The cost here is infrastructure configuration and engineering time to refactor test dependencies, which fits within the remaining half-engineer-week budget allocated for infrastructure work in Weeks 4-5.\n\nFor Week Six, finalize the 'Flake-Free' promise. Any remaining flaky tests must be either fixed or quarantined. Quarantine means moving them to a separate 'slow/flaky' test suite that runs nightly but does not block PR merges. This immediately restores trust in the main pipeline. The final rule to prevent decay is: 'No new test can merge unless it passes 10 consecutive runs in the staging environment.' Additionally, implement a mandatory code review check for any test involving sleep() or network calls. This rule requires minimal enforcement via CI gates and team agreement. It prevents future flakiness by shifting left on testing reliability, ensuring that quality is built in rather than inspected out.\n\nThe measurable targets at Week Six are: a flaky test rate drops from 8% to <1% (i.e., fewer than 4 tests failing intermittently); CI time reduces from 45 minutes to <20 minutes via parallelization; and 100% of PRs are trusted based on single runs. The baseline measurement plan in Week One established the 'Flakiness Score' for each test. Interventions were prioritized by impact: environment fixes first, then logic fixes, then parallelization. Deletion of tests is only allowed if the feature is deprecated or replaced by a higher-level integration test, which aligns with the constraint that behavior must be covered. The rule preventing decay is the '10-run stability gate' for new code and mandatory review for non-deterministic patterns.\n\nThe total engineering effort for this plan is two engineer-weeks distributed as follows: 0.5 weeks in Week 1 for instrumentation and baseline data generation; 0.5 weeks in Weeks 2-3 for diagnosis and root cause analysis of top offenders; and 1.0 week in Weeks 4-6 for implementing fixes, parallelization, and establishing the governance rule. This allocation ensures that no single phase starves resources, allowing the team to continue shipping features. The key insight is that flakiness is a hygiene metric; treating it as such prevents the 'red build' syndrome where engineers lose trust in the pipeline. By eliminating the need for full-suite re-runs and reducing flakiness, you save significant engineering capacity, making the two-week investment pay for itself within the first month of reduced downtime.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1010,
+        "costUsd": 0,
+        "latencyMs": 19014,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 879,
+        "costUsd": 0,
+        "latencyMs": 17196,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1054,
+        "costUsd": 0,
+        "latencyMs": 20299,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 4838,
+        "outputTokens": 1375,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 22639,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1035,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0,
+    "elapsedMs": 79148,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1035,
+  "wordBudget": 900
+}

@@ -1,0 +1,203 @@
+{
+  "problemId": "mobile-release-cadence",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:18:22.786Z",
+  "spentUsd": 0.00489626,
+  "outcome": "answered",
+  "text": "Recommendation: move to a fixed two-week release train, cut from a main branch that is always releasable, with a staged rollout to a small percentage of users before full promotion, feature flags for anything that is not a bug fix or a small copy change, and a hotfix path that uses remote configuration and flags wherever possible so that many fixes never need a new binary. The train runs on a fixed calendar: the release candidate is cut on day 0, submitted to the store on day 1, and if review passes in its expected one-to-three-day window it is promoted to a staged rollout by about day 4, with full availability around day 5 to 6 after the rollout holds for at least 24 hours. Work merged after the cut goes into the next train, so review of one release overlaps with development and testing of the next.\n\nRejection timeline: review is not guaranteed to pass on the first submission. Suppose the day-1 submission is rejected after a two-day review, so the rejection arrives on day 3. The fix and resubmission take half a day, and a second review of one to three days lands promotion between day 5 and day 7 instead of day 4. Full availability then slips to roughly day 8 to 10, which is still inside the two-week cycle as long as the next train's candidate is cut on day 14 and not earlier. The team should not cut the next candidate from a branch that still contains the unresolved fix. If a rejection is not resolved before the next cut, the release manager should decide on day 3 whether to ship the rejected build's fix as the next candidate or to hold that release and let it ride with the next train, and this decision should be written down in the checklist. Slack is therefore real but finite: one rejection with a quick fix fits, while two rejections or a rejection late in the cycle push a release into the next train. That is acceptable, because a missed train is counted and visible rather than a hidden slip.\n\nWhy two weeks: today's three-to-five-week gaps mean each release bundles many changes, so when something breaks it is hard to tell which change caused it and the team feels pressure to ship everything at once. A two-week cadence halves the batch size while staying short enough that a missed train is not a disaster. Weekly would be ideal for batch size, but with six engineers, one of whom is also release manager, and review that can take three days or reject the build, weekly trains would mean a constant stream of submissions and a release manager who is never off duty. The train is a schedule, not a deadline that forces unfinished work out the door: a feature that is not ready simply waits for the next train, behind a flag if it has already been merged.\n\nHow a hotfix reaches users faster or is needed less often: the largest saving comes from needing fewer hotfixes. A staged rollout starting at around one percent of users, held for at least 24 hours and watched against crash-free rate and a small set of key funnel metrics, limits how many users a regression can reach before it is caught, and halting a rollout is immediate with no store involvement.\n\nFor the hotfixes that remain, the paths differ by class of fix, and the answer should not claim they all shorten equally. Changes that were shipped behind a flag can be turned off in minutes by flipping the flag or changing a remote config value, with no new binary and no review. Values that were deliberately placed in remote config can be corrected the same way. A halted staged rollout stops further exposure immediately. These classes reach users in minutes to hours. Unflagged bug fixes do not get that shortcut: they need a new binary, and the only faster route is an expedited review request for crashes or security issues. Expedited review is granted at the discretion of Apple and Google and is not guaranteed, so the team should plan for it as a possibility and not as a reliable two-day shortcut. Ordinary unflagged bugs take the full one-to-three-day review and wait for the next train unless a flag can be added. The team should keep the previous release's build reproducible so that a rollback is a rebuild and resubmit rather than a fresh investigation, though that rollback also passes through review. The realistic measure is the median time to mitigation after the first quarter, split by fix class, rather than a promised figure in hours.\n\nWhen a change goes behind a feature flag, and when it does not. Rule: any change that alters user-visible behaviour in a way that could plausibly break a flow, touches payments, sign-in, onboarding, data writes, or a server contract the app depends on, or is larger than a few days of work, ships behind a flag, and is merged dark and enabled first for internal users, then a small percentage, then everyone. Changes that do not ship behind a flag are bug fixes with a clear test, copy and asset changes, dependency bumps that pass the existing test suite, and internal refactors with no behaviour change. Flags carry a cost, so each one gets an owner and a removal date set when it is created, and the team deletes the flag and its dead branch once the feature has been at full rollout for two release cycles. Without this discipline flags accumulate and become the new source of bugs.\n\nCaveats and open questions. A six-person team without QA will find that the staged rollout only protects users if someone actually watches the dashboards during the first 24 hours after each release, so the release manager needs a short written checklist and a rule that the release is not promoted until it has been checked. The staged rollout gate is only as good as the detection signal behind it, and whether the team's analytics and crash reporting are good enough to make that gate meaningful is an open question to answer in the first two weeks. If detection is slow or coverage is thin, expect longer mitigation times and say so rather than assume the rollout is protecting users. The release manager role should rotate across the six engineers so it does not become a single point of heroics. Review rejections will still happen; if they recur for the same reason, fix that root cause, for example a privacy manifest or a permissions description, rather than treat it as bad luck.\n\nHow the team will know in three months whether it worked. Measure five things from the first release on the new cadence. Release frequency should be about one every two weeks, with a missed train counted explicitly. The share of releases followed by a hotfix should fall from about one in four toward one in ten or better. The median time from a bad release reaching users to mitigation should fall, with flag flips and halts counted as mitigation even when no new binary ships, split by fix class so that the effect of flags is visible separately from the effect of expedited review. Record detection time separately so slow detection shows as its own cause. Track the number of user sessions affected by a regression, measured against the staged rollout's exposure. Finally, ask each engineer for an anonymous rating of release stress on a five-point scale before and after, since the founders' goal is that releases feel routine. If by three months the hotfix share has not dropped or the stress rating has not improved, examine which gate is failing, such as detection, review or flag hygiene, rather than adding more process.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 942,
+        "costUsd": 0.0009006,
+        "latencyMs": 10573,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2068,
+            "outputTokens": 1481,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1320,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011122999999999999
+          },
+          "latencyMs": 8007,
+          "attempts": 1,
+          "costUsd": 0.0011122999999999999,
+          "findings": [
+            {
+              "where": "Recommendation: \"Review a release candidate on day 0 of the cycle and submit it to the store on a fixed day\" alongside \"Two weeks gives roughly one week of development and testing overlapping with the previous release's review\"",
+              "problem": "A fixed two-week train with review of 1 to 3 days plus a 1-day staged-rollout hold means the candidate must be cut and submitted early in the cycle, leaving at most about a week of feature work. The answer does not state the submit day or when the cut happens, so the claimed slack for absorbing a rejection is not demonstrated against the stated review times.",
+              "severity": "major",
+              "fix": "Specify concrete cut day, submit day, and promotion day within the two-week cycle, show the timeline accounts for a 3-day review plus one rejection and a 24-hour staged hold, and state which work lands before the cut."
+            },
+            {
+              "where": "\"Apple and Google both accept requests for urgent fixes\" and \"keep a pre-agreed expedited review request ready\"",
+              "problem": "The answer asserts an expedited review path exists and can be relied on as a standing pre-agreed mechanism. Expedited review is granted case by case on request, not as a guaranteed pre-agreed channel, so the two-day hotfix reduction depends on an unverified assumption.",
+              "severity": "major",
+              "fix": "State that expedited review is discretionary and not guaranteed, and make the hotfix target conditional on it or drop it from the estimate of how much faster hotfixes reach users."
+            },
+            {
+              "where": "\"Together these should make most user-visible bad releases end within hours\"",
+              "problem": "This is a quantitative claim with no basis given. Mitigation time depends on how fast a regression is detected, and the answer itself says the staged rollout only protects users if someone watches dashboards, and that analytics adequacy is unknown. The claim is asserted, not supported.",
+              "severity": "major",
+              "fix": "Qualify the claim by detection time and dashboard coverage, and make the target a measured median rather than an asserted outcome."
+            },
+            {
+              "where": "\"a staged rollout starting at around one percent of users, held for at least 24 hours\" and the staged-rollout gate",
+              "problem": "The answer treats the 1 percent rollout as catching most regressions, but it does not address that the store's phased release and the team's own percentage control may differ, nor whether 1 percent gives enough sessions to detect a crash-rate change within 24 hours for a consumer app of unknown size. The protection claim is unverified.",
+              "severity": "minor",
+              "fix": "Name the mechanism used for the percentage rollout on each platform and state the minimum session count needed to detect the regression threshold, or state that this is unknown until the open analytics question is answered."
+            },
+            {
+              "where": "\"Changes that do not ship behind a flag are ... dependency bumps that pass the existing test suite\"",
+              "problem": "The answer exempts changes from the flag rule that touch server contracts or data writes only in the flag rule's first clause; a dependency bump or refactor can still alter payments, sign-in or data writes. The exemption list conflicts with the rule stated just before it.",
+              "severity": "minor",
+              "fix": "Make the exemption explicit that changes touching payments, sign-in, onboarding, data writes or server contracts always ship behind a flag, even if they are refactors or dependency bumps."
+            },
+            {
+              "where": "\"measured against the staged rollout's exposure\" and \"release frequency should be about one every two weeks\"",
+              "problem": "The five measures are partly undefined: the answer does not define a baseline for today's hotfix share or stress rating, so the three-month comparison has no starting point; the exposure metric is not operationalised.",
+              "severity": "minor",
+              "fix": "Record baseline values for hotfix share, mitigation time and stress rating from the last several releases before the first new-cadence release, and define the exposure metric as affected sessions per rollout percentage."
+            },
+            {
+              "where": "\"The release manager role should rotate across the six engineers\" vs \"a release manager who is never off duty\" and the one-engineer-as-release-manager constraint",
+              "problem": "Rotation is mentioned only as a caveat and is not reconciled with the stated constraint that one engineer is the de-facto release manager; the plan does not say how the rotation affects the two-week train's capacity or who covers the 24-hour watch when the owner is away.",
+              "severity": "minor",
+              "fix": "Specify the rotation schedule, the cover rule for the 24-hour post-release watch, and how a handover is done, consistent with the six-person team."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2815,
+            "outputTokens": 1926,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1076,
+            "reasoningTokens": 0,
+            "costUsd": 0.001379
+          },
+          "latencyMs": 7810,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1144,
+          "costUsd": 0.001379,
+          "text": "Recommendation: move to a fixed two-week release train, cut from a main branch that is always releasable, with a staged rollout to a small percentage of users before full promotion, feature flags for anything that is not a bug fix or a small copy change, and a hotfix path that uses remote configuration and flags wherever possible so that most fixes never need a new binary. The train runs on a fixed calendar: the release candidate is cut on day 0 of the cycle, submitted to the store on day 1, and given the two-to-three-day review window it is ready to promote to a staged rollout by about day 4. The staged rollout holds for at least 24 hours before promotion, so full availability lands around day 5 to 6 of the cycle. Work merged after the cut goes into the next train, so the review of one release overlaps with development and testing of the next. A rejection costs a few days but does not cost a whole cycle, because the next candidate is already cut and can be resubmitted once the fix is made.\n\nWhy two weeks: today's three-to-five-week gaps mean each release bundles many changes, so when something breaks it is hard to tell which change caused it and the team feels pressure to ship everything at once. A two-week cadence halves the batch size while staying short enough that a missed train is not a disaster. Weekly would be ideal for batch size, but with six engineers, one of whom is also release manager, and review that can take three days or reject the build, weekly trains would mean a constant stream of submissions and a release manager who is never off duty. Two weeks leaves roughly one week of development and testing overlapping with the previous release's review, which is enough slack to absorb one rejection if the fix is quick. The cut-to-submit gap is deliberately short so that the schedule, not the review queue, sets the rhythm. The train is a schedule, not a deadline that forces unfinished work out the door: a feature that is not ready simply waits for the next train, behind a flag if it has already been merged.\n\nHow a hotfix reaches users faster or is needed less often: the largest saving comes from needing fewer hotfixes. A staged rollout starting at around one percent of users, held for at least 24 hours and watched against crash-free rate and a small set of key funnel metrics, limits how many users a regression can reach before it is caught, and halting a rollout is immediate with no store involvement. For the hotfixes that remain, three levers shorten the two-day path. First, anything that can be turned off with a flag or a remote config value should be, because flipping a flag reaches users in minutes. Second, the release manager should prepare an expedited review request for crashes or security issues. Expedited review is granted at the discretion of Apple and Google and is not guaranteed, so the team should plan for it as a possibility and not as a reliable two-day shortcut; ordinary bugs do not qualify and wait for the next train or a flag flip. Third, the team should keep the previous release's build reproducible so a rollback to a known-good state is a rebuild and resubmit rather than a fresh investigation. Together these should shorten most bad-release episodes considerably, and the realistic measure of success is the measured median time to mitigation after the first quarter, not a promised figure in hours, because that median depends on how quickly regressions are detected.\n\nWhen a change goes behind a feature flag, and when it does not. Rule: any change that alters user-visible behaviour in a way that could plausibly break a flow, touches payments, sign-in, onboarding, data writes, or a server contract the app depends on, or is larger than a few days of work, ships behind a flag, and is merged dark and enabled first for internal users, then a small percentage, then everyone. Changes that do not ship behind a flag are bug fixes with a clear test, copy and asset changes, dependency bumps that pass the existing test suite, and internal refactors with no behaviour change. Flags carry a cost, so each one gets an owner and a removal date set when it is created, and the team deletes the flag and its dead branch once the feature has been at full rollout for two release cycles. Without this discipline flags accumulate and become the new source of bugs.\n\nCaveats and open questions. A six-person team without QA will find that the staged rollout only protects users if someone actually watches the dashboards during the first 24 hours after each release, so the release manager needs a short written checklist and a rule that the release is not promoted until it has been checked. The staged rollout gate is only as good as the detection signal behind it, and whether the team's analytics and crash reporting are good enough to make that gate meaningful is an open question that should be answered in the first two weeks. If detection is slow or coverage is thin, the team should expect longer mitigation times and should say so rather than assume the rollout is protecting users. The release manager role should rotate across the six engineers so it does not become a single point of heroics. Review rejections will still happen; if they recur for the same reason the team should fix that root cause, for example a privacy manifest or a permissions description, rather than treat it as bad luck.\n\nHow the team will know in three months whether it worked. Measure five things from the first release on the new cadence. Release frequency should be about one every two weeks, with a missed train counted explicitly. The share of releases followed by a hotfix should fall from about one in four toward one in ten or better. The median time from a bad release reaching users to it being mitigated should fall, with flag flips and halts counted as mitigation even when no new binary ships, and the team should record how long detection took separately so that slow detection is visible as its own cause. The number of user sessions affected by a crash or regression in a release, measured against the staged rollout's exposure, should fall. Finally, the team should ask each engineer for a short anonymous rating of release stress on a five-point scale before and after, since the founders' stated goal is that releases feel routine. If by three months the hotfix share has not dropped, or the stress rating has not improved, the answer is to examine which gate is failing, such as detection, review or flag hygiene, rather than to add more process.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2390,
+            "outputTokens": 1474,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009892
+          },
+          "latencyMs": 8274,
+          "attempts": 1,
+          "costUsd": 0.0009892,
+          "findings": [
+            {
+              "where": "Cadence paragraph: \"release candidate is cut on day 0 ... submitted to the store on day 1 ... ready to promote to a staged rollout by about day 4 ... full availability lands around day 5 to 6\"",
+              "problem": "The schedule ignores that a 1-3 day review can reject the build. The answer says a rejection 'does not cost a whole cycle' because the next candidate is already cut, but a rejection of the day-1 submission plus a 1-3 day resubmission review pushes promotion past day 4 and can overrun the next train's own submission, so the claimed slack is asserted rather than shown.",
+              "severity": "major",
+              "fix": "Show the timeline with a rejection case: a rejected candidate resubmitted on day 3 or 4 with a 1-3 day review lands at day 6-7, which must be checked against when the next cycle's candidate is cut and submitted. State what happens if the rejection happens on the candidate the team had planned to promote."
+            },
+            {
+              "where": "Hotfix paragraph: \"Expedited review is granted at the discretion of Apple and Google ... plan for it as a possibility\" alongside the claim that these levers \"should shorten most bad-release episodes considerably\"",
+              "problem": "The main hotfix lever for non-flagged fixes is an expedited review that is not guaranteed, and flag flips only cover flagged features. Bug fixes that are not flagged (the rule explicitly says bug fixes do not ship behind flags) still need a binary and the ordinary 1-3 day review, so the claim that most bad releases are shortened considerably is unsupported and the two-day path is not clearly improved for those cases.",
+              "severity": "major",
+              "fix": "State which bad-release classes get a faster path (flagged features, remote-config values, halted rollouts) and which still take the full review time, and drop the unqualified 'most episodes' claim or back it with a stated share of release changes that are flaggable."
+            },
+            {
+              "where": "Hotfix paragraph: \"Third, the team should keep the previous release's build reproducible so a rollback ... is a rebuild and resubmit\"",
+              "problem": "A rollback is still a new binary that must pass review, so it inherits the 1-3 day delay and possible rejection. Calling it a rebuild and resubmit without noting this overstates how fast it reaches users, given that the problem states a hotfix takes about two days to reach users.",
+              "severity": "minor",
+              "fix": "Say explicitly that a rollback binary goes through review like any other build, and that its speed benefit is in avoiding investigation time rather than store time."
+            },
+            {
+              "where": "Staged rollout: \"starting at around one percent of users, held for at least 24 hours\" and the claim that it 'limits how many users a regression can reach before it is caught'",
+              "problem": "Store phased rollout and percentage controls are not something the answer verifies for both platforms; more importantly, the answer relies on dashboards being watched for 24 hours, while the constraints say there is no QA and one release manager. The protection depends on detection that the answer itself admits is an open question, yet the success measure is built on it.",
+              "severity": "minor",
+              "fix": "Name which platform mechanism provides the percentage gate on iOS and on Android, and state the minimum detection signal needed before promotion, with a fallback if it does not exist in the first two weeks."
+            },
+            {
+              "where": "Success measures: \"share of releases followed by a hotfix should fall from about one in four toward one in ten or better\" over three months",
+              "problem": "Three months at a two-week cadence yields about six releases, so a one-in-four to one-in-ten change is not statistically distinguishable from noise, and the measure gives no baseline or threshold for judging success.",
+              "severity": "minor",
+              "fix": "Specify the window in releases rather than months, a count threshold for calling the result (e.g. hotfixes in at most one of the six releases), and how the team will judge a result that is inconclusive."
+            },
+            {
+              "where": "Cadence rationale: \"Two weeks leaves roughly one week of development and testing overlapping with the previous release's review\"",
+              "problem": "With a two-week train and review consuming days 1-4 or longer, the overlap is not one week of testing for the next release, since the next candidate is cut on day 14 and the change list is frozen at the cut; the claim of usable overlap is loosely reasoned.",
+              "severity": "minor",
+              "fix": "Show the day-by-day allocation for one cycle, including how much testing time the next candidate actually receives before its cut, and confirm the six-person team can fit it."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3100,
+            "outputTokens": 2190,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00141576
+          },
+          "latencyMs": 8653,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1299,
+          "costUsd": 0.00141576,
+          "text": "Recommendation: move to a fixed two-week release train, cut from a main branch that is always releasable, with a staged rollout to a small percentage of users before full promotion, feature flags for anything that is not a bug fix or a small copy change, and a hotfix path that uses remote configuration and flags wherever possible so that many fixes never need a new binary. The train runs on a fixed calendar: the release candidate is cut on day 0, submitted to the store on day 1, and if review passes in its expected one-to-three-day window it is promoted to a staged rollout by about day 4, with full availability around day 5 to 6 after the rollout holds for at least 24 hours. Work merged after the cut goes into the next train, so review of one release overlaps with development and testing of the next.\n\nRejection timeline: review is not guaranteed to pass on the first submission. Suppose the day-1 submission is rejected after a two-day review, so the rejection arrives on day 3. The fix and resubmission take half a day, and a second review of one to three days lands promotion between day 5 and day 7 instead of day 4. Full availability then slips to roughly day 8 to 10, which is still inside the two-week cycle as long as the next train's candidate is cut on day 14 and not earlier. The team should not cut the next candidate from a branch that still contains the unresolved fix. If a rejection is not resolved before the next cut, the release manager should decide on day 3 whether to ship the rejected build's fix as the next candidate or to hold that release and let it ride with the next train, and this decision should be written down in the checklist. Slack is therefore real but finite: one rejection with a quick fix fits, while two rejections or a rejection late in the cycle push a release into the next train. That is acceptable, because a missed train is counted and visible rather than a hidden slip.\n\nWhy two weeks: today's three-to-five-week gaps mean each release bundles many changes, so when something breaks it is hard to tell which change caused it and the team feels pressure to ship everything at once. A two-week cadence halves the batch size while staying short enough that a missed train is not a disaster. Weekly would be ideal for batch size, but with six engineers, one of whom is also release manager, and review that can take three days or reject the build, weekly trains would mean a constant stream of submissions and a release manager who is never off duty. The train is a schedule, not a deadline that forces unfinished work out the door: a feature that is not ready simply waits for the next train, behind a flag if it has already been merged.\n\nHow a hotfix reaches users faster or is needed less often: the largest saving comes from needing fewer hotfixes. A staged rollout starting at around one percent of users, held for at least 24 hours and watched against crash-free rate and a small set of key funnel metrics, limits how many users a regression can reach before it is caught, and halting a rollout is immediate with no store involvement.\n\nFor the hotfixes that remain, the paths differ by class of fix, and the answer should not claim they all shorten equally. Changes that were shipped behind a flag can be turned off in minutes by flipping the flag or changing a remote config value, with no new binary and no review. Values that were deliberately placed in remote config can be corrected the same way. A halted staged rollout stops further exposure immediately. These classes reach users in minutes to hours. Unflagged bug fixes do not get that shortcut: they need a new binary, and the only faster route is an expedited review request for crashes or security issues. Expedited review is granted at the discretion of Apple and Google and is not guaranteed, so the team should plan for it as a possibility and not as a reliable two-day shortcut. Ordinary unflagged bugs take the full one-to-three-day review and wait for the next train unless a flag can be added. The team should keep the previous release's build reproducible so that a rollback is a rebuild and resubmit rather than a fresh investigation, though that rollback also passes through review. The realistic measure is the median time to mitigation after the first quarter, split by fix class, rather than a promised figure in hours.\n\nWhen a change goes behind a feature flag, and when it does not. Rule: any change that alters user-visible behaviour in a way that could plausibly break a flow, touches payments, sign-in, onboarding, data writes, or a server contract the app depends on, or is larger than a few days of work, ships behind a flag, and is merged dark and enabled first for internal users, then a small percentage, then everyone. Changes that do not ship behind a flag are bug fixes with a clear test, copy and asset changes, dependency bumps that pass the existing test suite, and internal refactors with no behaviour change. Flags carry a cost, so each one gets an owner and a removal date set when it is created, and the team deletes the flag and its dead branch once the feature has been at full rollout for two release cycles. Without this discipline flags accumulate and become the new source of bugs.\n\nCaveats and open questions. A six-person team without QA will find that the staged rollout only protects users if someone actually watches the dashboards during the first 24 hours after each release, so the release manager needs a short written checklist and a rule that the release is not promoted until it has been checked. The staged rollout gate is only as good as the detection signal behind it, and whether the team's analytics and crash reporting are good enough to make that gate meaningful is an open question to answer in the first two weeks. If detection is slow or coverage is thin, expect longer mitigation times and say so rather than assume the rollout is protecting users. The release manager role should rotate across the six engineers so it does not become a single point of heroics. Review rejections will still happen; if they recur for the same reason, fix that root cause, for example a privacy manifest or a permissions description, rather than treat it as bad luck.\n\nHow the team will know in three months whether it worked. Measure five things from the first release on the new cadence. Release frequency should be about one every two weeks, with a missed train counted explicitly. The share of releases followed by a hotfix should fall from about one in four toward one in ten or better. The median time from a bad release reaching users to mitigation should fall, with flag flips and halts counted as mitigation even when no new binary ships, split by fix class so that the effect of flags is visible separately from the effect of expedited review. Record detection time separately so slow detection shows as its own cause. Track the number of user sessions affected by a regression, measured against the staged rollout's exposure. Finally, ask each engineer for an anonymous rating of release stress on a five-point scale before and after, since the founders' goal is that releases feel routine. If by three months the hotfix share has not dropped or the stress rating has not improved, examine which gate is failing, such as detection, review or flag hygiene, rather than adding more process.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00579686,
+    "elapsedMs": 43317,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1299,
+  "wordBudget": 900
+}

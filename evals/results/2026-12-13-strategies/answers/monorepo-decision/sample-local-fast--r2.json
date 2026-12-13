@@ -1,0 +1,72 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:57:39.185Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "I recommend staying in your current multi-repo structure but adopting a 'middle path' focused on automated pre-merge integration via snapshot publishing. A full monorepo migration is too disruptive, requiring complex build orchestration tools like Bazel or Turborepo that will inevitably stall feature work beyond your one-sprint limit. Conversely, the current fragmented approach fails because shared library changes drift in Git for days before consumers sync, causing late-breaking failures after version bumps. By decoupling the *publishing* of a library from its *consumption* via automated snapshot builds, you can eliminate propagation latency without restructuring codebases or surrendering deploy autonomy.\n\nThis recommendation fixes the shared-library propagation problem by shifting validation from post-deployment to pre-merge. Currently, a change to a shared library sits in Git until the consumer manually updates their dependency and deploys. In this middle path, any commit to a shared library automatically triggers a 'snapshot' build that publishes an internal package version tagged with the commit SHA. Consumer teams are required to update their local manifests to depend on this snapshot version before merging their own feature branches into `main`. This ensures that when a PR is merged, it has already been tested against the exact code that will be deployed. The 'days' of propagation are compressed into minutes, and late-breaking changes are caught while they are still cheap to fix in the context of the pull request.\n\nTo plan this change within the one-sprint limit, we treat the migration as a configuration and process update rather than a codebase rewrite. Sprint 1 is dedicated exclusively to infrastructure setup by a small pod of DevOps engineers, leaving feature work untouched for the five teams. The pod configures an internal package registry (e.g., Artifactory or GitHub Packages) to accept and serve snapshot versions. They also implement CI scripts that inject `go mod replace` directives for Go consumers or update `package.json` version pins for TypeScript consumers automatically in the test pipeline. By the end of the sprint, teams switch their local development workflows to pull the latest snapshot SHA instead of stable releases. Deploy ownership remains entirely with the teams; because the library is now validated in the consumer's CI against the specific commit they are about to merge, there is no need for synchronized release windows or centralized deploy gates.\n\nCI costs will be managed through intelligent caching and parallelization rather than brute-force reduction. The immediate cost is an increase in test triggers: every library commit now runs tests against all dependent consumers. However, this is offset by aggressive caching of `node_modules` and Go build artifacts. Since the library code changes infrequently compared to application logic, cache invalidation can be tied to the library's commit hash. We project a net 20% reduction in total CI minutes over time because the cost of re-running failed integration tests days later is eliminated. Finance should approve this as an investment in quality assurance, with the understanding that parallel execution of consumer tests against snapshot builds is more efficient than sequential hotfixes. The one-sprint constraint is respected because no engineering hours are diverted from feature development; the CI configuration is handled by the platform team.\n\nThe primary risk of this approach is 'snapshot drift,' where teams forget to update their local manifests, leading to false confidence in locally passing tests. To mitigate this, enforce a mandatory CI check that fails if a PR does not depend on the latest available snapshot of the affected library. Another risk is increased CI queue times if many libraries are updated simultaneously. Mitigation involves prioritizing library integration jobs over general feature tests and scaling runner capacity if needed. The intellectual cost is a cultural shift: engineers must understand that validating against the upstream snapshot is part of their responsibility, replacing the passive 'publish and forget' model. This requires training in the first sprint to explain the new workflow, but it preserves team autonomy by allowing them to merge and deploy on their own schedules as long as they pass the updated CI gates.\n\nIn conclusion, this middle path solves the core pain point of late-breaking changes without the heavy lift of a monorepo migration. It respects the one-sprint limit by avoiding data migration, preserves team-owned deploy schedules by decoupling validation from release timing, and manages CI costs through caching and parallelization. By enforcing pre-merge integration against snapshot builds, you ensure that shared library changes are verified across all consumers before they become production dependencies, effectively eliminating the propagation delay.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 865,
+        "costUsd": 0,
+        "latencyMs": 16105,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1019,
+        "costUsd": 0,
+        "latencyMs": 19014,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1202,
+        "costUsd": 0,
+        "latencyMs": 22813,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 4896,
+        "outputTokens": 905,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 18594,
+      "attempts": 1,
+      "truncated": false,
+      "words": 739,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0,
+    "elapsedMs": 76526,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 739,
+  "wordBudget": 900
+}

@@ -1,0 +1,31 @@
+{
+  "problemId": "mobile-release-cadence",
+  "alias": "haiku",
+  "run": 1,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:04:56.529Z",
+  "spentUsd": 0.0008771,
+  "text": "Recommendation: move to a fixed two-week release train, cut from a release branch every other Tuesday, with a staged rollout to users, and make feature flags the default for any user-facing change that is not trivially safe. Pair this with a standing hotfix lane that avoids the review queue wherever possible and a short list of three metrics reviewed at three months. The aim is a cadence the six engineers can sustain without a heroic release manager, and a process where a bad change is caught on a small slice of users rather than all of them.\n\nWhy two weeks: today's three-to-five-week gap means each release bundles many changes, so when one breaks, the team cannot tell which, and the review that matters most (rejection, or a regression) lands at a random moment. A two-week train is long enough that a release branch can soak and get real testing time, and short enough that a missed train costs little. A one-week train would double the number of review cycles, and with one-to-three-day reviews plus the occasional rejection, the team would spend a large share of its time waiting on Apple and Google. Three weeks is also defensible, but two aligns well with a fixed cut-off day and gives the release manager a predictable rhythm. Submitting early in the week leaves slack for a rejection to be fixed before the train closes.\n\nThe hotfix path is where most of the pain lives, so attack it in two ways. First, make hotfixes rarer: a staged rollout (for example, 1 percent, then 10, 50, 100 over several days) means a defect hits a small population before it reaches everyone, and the release can be halted in the store console without an update. Second, make the remaining hotfixes faster: keep a server-side kill switch and remote config for anything that can be disabled, so a broken feature can be turned off in minutes with no binary change at all. Only a defect that cannot be switched off needs a new build, and that build should be prepared in advance on the release branch so it can be submitted the same day. Realistic outcome: most incidents resolve in minutes through flags, the rest take the same one-to-three-day review, and a hotfix that needs review should be expected rather than treated as an emergency.\n\nFeature flag rule: a change goes behind a flag when it is user-visible, touches a critical path (sign-in, payments, data writes), changes a backend contract the app depends on, or is large enough that it cannot be reviewed as a whole in one sitting. It does not need a flag when it is a copy fix, an internal refactor with test coverage, a crash fix, or a change confined to a single screen with no shared state. Every flag gets an owner and an expiry date, and flags are removed within one release after full rollout, so the flag system does not become its own source of bugs. Without that discipline flags accumulate and the team is no safer than before.\n\nStaged rollout mechanics: release to a small percentage on both stores, watch crash-free sessions and the key funnel for at least a day at each stage, and set a clear halt threshold in advance (for example, a crash-free rate drop of more than a set number of points against the prior release). Who may halt is decided ahead of time so nobody debates it under pressure. Because the release manager is also an engineer, rotate the role across the six people so no one becomes a single point of failure, and keep a written checklist so the work does not depend on memory.\n\nMeasuring success in three months: pick three numbers and record a baseline now. First, release interval and on-time rate: the share of trains that ship on the scheduled date, target above 80 percent, which tests whether the cadence is actually sustainable. Second, hotfix rate: the share of releases followed by a shipped hotfix that needed a new binary, which should fall from about one in four toward one in ten, and the median time from defect report to user fix, which should drop well below two days for flag-addressable issues. Third, user-facing defect exposure: the fraction of users who hit a defect that a staged rollout would have caught, which is harder to measure but can be approximated by counting incidents that reached 100 percent rollout. Add one qualitative check: a short survey of the team on whether releases feel routine, since the founders' stated goal is reduced stress as well as fewer bugs.\n\nCaveats and open questions: a two-week train will not fix a review queue that periodically rejects builds for reasons unrelated to the change, so track rejection count separately and raise it with the stores if it persists. Staged rollouts and flags add some complexity and a small amount of engineering work up front; the team should budget a portion of the first cycle for building the kill-switch and remote config support. It is unclear whether the app's backend can support per-user flag targeting today, which would limit what can be flagged cleanly. Finally, the thresholds above are starting points, not promises; if the three-month numbers show the train is not holding, the honest response is to lengthen it to three weeks rather than to add pressure on the same six people.",
+  "words": 897,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 986,
+      "outputTokens": 1557,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008771
+    },
+    "latencyMs": 10035,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

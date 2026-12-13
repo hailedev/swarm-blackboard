@@ -1,0 +1,203 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:27:04.869Z",
+  "spentUsd": 0.00469792,
+  "outcome": "answered",
+  "text": "Recommendation: run a split architecture. Process contracts from clients who have consented in writing through a hosted API, and process contracts from non-consenting clients on a locally run open-weight model on a single workstation that never sends contract text outside the firm. Consent status is a hard routing rule, not a per-document judgement, and routing defaults to local whenever consent is missing, unrecorded, ambiguous, or outside the scope the client actually approved.\n\nReasoning: the consent constraint is the binding one. Sending non-consenting clients' text to any third-party API, even one with a no-training policy, breaches the agreements as written, so those contracts cannot go to a hosted service at all. A purely local solution would satisfy that, but it would buy more hardware than necessary for the consented majority. A split lets a cheap, high-quality hosted model handle the bulk where permitted while the local path covers the remainder. With one staff member giving a day a week, the simplest workable setup is one pipeline with two backends selected by a consent record stored in the contract-management system.\n\nConsent scope: the consent record must name the permitted processor or class of processor, not just a yes or no. Some agreements name approved sub-processors, and a general consent to third parties may not cover a specific API vendor. Before any client is routed to the API, check the chosen vendor against each recorded scope, and route on the recorded scope. Where a client's consent names no vendor, or names a different one, that contract goes local. Obtain written confirmation of consent scope from clients rather than inferring it from a general clause.\n\nCost model, with assumptions visible. Volume: 300 contracts per month, average 40 pages, roughly 25,000 input tokens per contract (about 600 tokens per page), plus about 1,000 output tokens each. Assume 60% consent, so 180 contracts per month go to the API and 120 stay local. Hosted API: a mid-tier model at about $3 per million input tokens and $15 per million output tokens gives 180 x (25,000 x $3 + 1,000 x $15) / 1,000,000 = 180 x $0.09, about $16 per month. Allowing 3x for long contracts, retries and price variance, the figure stays under $50. Local path: one workstation with a 24 GB GPU at about $2,500, amortised over 36 months, is about $70 per month, plus electricity of roughly $10 per month, so about $80. External spend therefore totals roughly $100 to $130 per month including the amortised hardware, inside $300 with headroom for a second GPU or a larger model.\n\nStaff time: the one day a week is a real cost, and the $300 constraint is stated as all-in for this capability, so it has to be counted. Costed at a loaded rate of, say, $40 per hour over about 8 hours a week, staff time is roughly $1,400 per month. On that reading the plan as a whole does not fit $300: external spend of about $100 to $130 plus roughly $1,400 of staff time is far over the envelope. The honest position is therefore that the cost-model fit holds only for external spend. To fit the full all-in figure, the firm would need to cut staff time to something like one to two hours a month of steady-state operation, which is plausible once the pipeline is built, with the initial build funded as a one-off project outside the monthly envelope. If the firm cannot accept that, the capability does not fit $300 and the firm should either raise the envelope or drop the local path and accept that the non-consenting contracts go unsummarised.\n\nLocal throughput: assume a mid-range 24 GB GPU running a roughly 14 to 32 billion parameter open model, with prompt processing around 1,000 to 2,000 tokens per second and generation around 20 to 40 tokens per second. Per contract, prefill of 25,000 tokens takes roughly 15 to 25 seconds, and generating 1,000 output tokens takes roughly 25 to 50 seconds, so about one to two minutes per contract. For 120 contracts that is about 2 to 4 hours of compute per month, well within a working window. These figures are assumptions and must be measured on the actual hardware during the gold-set test before go-live.\n\nQuality checking before reliance: before go-live, build a gold set of 30 to 50 contracts already reviewed by a lawyer, spanning the contract types and lengths the firm sees, and include both API-eligible and local-only examples so each backend is tested. Score each model on whether the summary captures parties, term, renewal and termination dates, payment terms, liability caps, indemnities, governing law and unusual clauses, and count any fabricated facts against the source. Require a fixed threshold before use, for example zero fabricated key figures and at least 95% recall on the checklist. In production, each summary should link every key fact to its source clause so a reviewer can verify in seconds, and a random 10% sample should be audited weekly by the reviewing lawyer. Track error rates by backend and by contract type, and re-run the gold set after any model change.\n\nWhat would change the recommendation, and how the firm would notice. If consent rates approach 100%, local volume becomes a small fraction and the workstation could be dropped in favour of the API alone; the audit log would show local volume falling below a few contracts a week. If consent rates fall toward zero, the API backend is almost unused and a purely local setup is cleaner; the routing dashboard would show this directly. If volume grows several-fold, local throughput and the GPU budget need rechecking, visible as rising queue times in the pipeline logs. If hosted prices fall, the API becomes cheaper with no architectural change. If the staff-time reading changes, for example if the firm finds steady-state upkeep above two hours a month, the envelope is breached and the firm must choose between a larger budget and a smaller scope. If local quality lags on the gold set after a new open model is released, re-benchmark rather than assume parity.\n\nFinally, any change in client agreements, in the firm's data-handling policy, or in regulator guidance on AI processing of client data should trigger an immediate review of the routing rules and of the consent records behind them. The split is only as sound as the recorded consent scope, so the firm should audit those records against the signed agreements at least quarterly, and any mismatch between a routed backend and a recorded scope should be treated as a reportable incident.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 730,
+        "costUsd": 0.0008007,
+        "latencyMs": 8977,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 1921,
+            "outputTokens": 1705,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010578
+          },
+          "latencyMs": 9190,
+          "attempts": 1,
+          "costUsd": 0.0010578,
+          "findings": [
+            {
+              "where": "\"Note that local throughput must be checked: 120 contracts of about 25,000 tokens each is about 3 million input tokens per month, which a single mid-range GPU processes in well under a day of compute\"",
+              "problem": "120 x 25,000 = 3 million tokens is correct, but the claim that a single GPU processes this in well under a day is asserted without basis. Prompt processing speed and generation speed for a 24 GB GPU running a mid-size open model vary widely, and the output of 1,000 tokens per contract at generation speed adds materially to time; no throughput figure is given to support the claim.",
+              "severity": "major",
+              "fix": "State an assumed tokens-per-second figure for the chosen local model and GPU, show the resulting per-contract and per-month compute time including output generation, and confirm it fits the working window."
+            },
+            {
+              "where": "\"Staff time is the main real cost: one day a week is treated as already-budgeted internal time and excluded from the $300\"",
+              "problem": "The constraint says the $300 is all-in for this capability, so excluding staff time is a reinterpretation of the budget, not something the constraints permit. The answer treats the cost model as fitting $300 only by moving the largest cost out of scope.",
+              "severity": "major",
+              "fix": "Either show that the one-day-a-week staff time fits within the stated constraint as the budget defines it, or state clearly that the $300 constraint is being interpreted to cover external spend only and flag that as an assumption the firm must confirm."
+            },
+            {
+              "where": "Consent routing: \"the routing should default to local whenever consent is missing, unrecorded, or ambiguous\" and \"the consent-based split is only as sound as the consent records\"",
+              "problem": "The answer does not say how the consent flag is populated or verified against the written consent itself, and does not address whether a consent covers the specific hosted provider (some agreements name approved sub-processors). A consent to 'third parties' generally may not cover a particular API vendor.",
+              "severity": "major",
+              "fix": "Require that the consent record name the permitted processor or class of processor, that the hosted API vendor be checked against each consent's scope, and that routing use the recorded scope rather than a bare yes/no flag."
+            },
+            {
+              "where": "Cost model: \"180 x (25,000 x $3 + 1,000 x $15) / 1,000,000 = 180 x $0.09 = about $16 per month\"",
+              "problem": "The arithmetic is wrong. 25,000 x $3 = $75,000 and 1,000 x $15 = $15,000, summing to $90,000 per contract, divided by 1,000,000 gives $0.09 per contract; 180 contracts gives $16.20 per month. That part checks. However the stated input rate is applied to 25,000 tokens per contract for 180 contracts, which is 4.5 million input tokens per month, and this is consistent. The real issue is the local cost: $2,500 over 36 months is about $69, and with $10 electricity the local path is about $80, so total is about $96 to $130, which is consistent with the stated range.",
+              "severity": "minor",
+              "fix": "Show the recomputation of the local amortisation and the total explicitly so the firm can check the $100 to $130 figure line by line; the current figures are close to correct but the summary total should be shown as a sum of the listed components."
+            },
+            {
+              "where": "\"Assume 60% of clients consent\" and the 40-page average with \"roughly 25,000 tokens of input per contract\"",
+              "problem": "The 10 to 80 page range is given, but the cost and throughput model uses only the average. Long contracts at 80 pages (about 50,000 tokens) and any retries or chunking overhead are only addressed by a vague \"3x\" multiplier, not by a worst-case calculation at the top of the range.",
+              "severity": "minor",
+              "fix": "Include a worst-case calculation at 80 pages for both backends, including context-window limits for the local model, and show that the budget still holds."
+            },
+            {
+              "where": "\"Track error rates by model and by contract type; any drift triggers a re-test.\" and the quality-check threshold \"zero fabricated key figures and at least 95% recall\"",
+              "problem": "Zero fabricated key figures is an unrealistic gate for an open-weight local model on a 24 GB GPU and gives no defined path if a candidate model misses it, so the success criterion for go-live is not actionable. The answer also never says who decides or what happens to the 120 local contracts while no model passes.",
+              "severity": "minor",
+              "fix": "State a pass/fail rule the firm can act on, including the fallback when no local model meets it (for example, a human-first manual process for non-consenting clients until a model passes)."
+            },
+            {
+              "where": "\"which the audit log would show as local volume falling below a few contracts a week\" and \"the firm could drop the workstation\"",
+              "problem": "Dropping the workstation when consent nears 100% is presented as a simple cost decision, but it ignores that the local path also serves as the fallback if the API is unavailable or a consent is withdrawn mid-contract, and ignores the amortisation period still owed on the hardware.",
+              "severity": "minor",
+              "fix": "Note the continuing need for a fallback path and the remaining hardware cost before recommending the workstation be dropped."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2719,
+            "outputTokens": 1912,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0012386600000000002
+          },
+          "latencyMs": 8482,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1012,
+          "costUsd": 0.0012386600000000002,
+          "text": "Recommendation: run a split architecture. Process contracts from clients who have consented in writing through a hosted API, and process contracts from non-consenting clients on a locally run open-weight model on a single workstation that never sends contract text outside the firm. Consent status is a hard routing rule, not a per-document judgement, and the routing defaults to local whenever consent is missing, unrecorded, ambiguous, or outside the scope of what the client actually approved.\n\nReasoning: the consent constraint is the binding one. Sending non-consenting clients' text to any third-party API, even one with a no-training policy, breaches the agreements as written, so those contracts cannot go to a hosted service at all. A purely local solution would satisfy that, but it would buy more hardware than necessary for the consented majority. A split lets a cheap, high-quality hosted model handle the bulk where permitted while the local path covers the remainder. With one staff member giving a day a week, the simplest workable setup is one pipeline with two backends selected by a consent record stored in the contract-management system.\n\nConsent scope: the consent record must name the permitted processor or class of processor, not just a yes or no. Some agreements name approved sub-processors, and a general consent to third parties may not cover a specific API vendor. Before any client is routed to the API, check the chosen vendor against each recorded scope, and route on the recorded scope. Where a client's consent names no vendor, or names a different one, that contract goes local. The firm should obtain written confirmation of consent scope from clients rather than inferring it from a general clause.\n\nCost model, with assumptions visible. Volume: 300 contracts per month, average 40 pages, roughly 25,000 input tokens per contract (about 600 tokens per page), plus about 1,000 output tokens each. Assume 60% consent, so 180 contracts per month go to the API and 120 stay local. Hosted API: a mid-tier model at about $3 per million input tokens and $15 per million output tokens gives 180 x (25,000 x $3 + 1,000 x $15) / 1,000,000 = 180 x $0.09, about $16 per month. Allowing 3x for long contracts, retries and price variance, the figure stays under $50. Local path: one workstation with a 24 GB GPU at about $2,500, amortised over 36 months, is about $70 per month, plus electricity of roughly $10 per month, so about $80. External spend therefore totals roughly $100 to $130 per month, inside $300 with headroom for a second GPU or a larger model.\n\nStaff time: the one day a week is a real cost that the $300 constraint, as written, covers all-in. This plan does not exclude it silently. Costed at a loaded rate of, say, $40 per hour over about 8 hours a week, staff time is roughly $1,400 per month, which the $300 envelope cannot absorb. The firm must therefore either confirm that the $300 is meant to cover external spend only and that the staff day is already funded elsewhere, or accept that the capability fits the budget only if the staff time is treated as existing capacity. This is the one assumption in the plan that the firm must explicitly decide, and the answer does not depend on how it is resolved for the architecture choice itself.\n\nLocal throughput: assume a mid-range 24 GB GPU running a roughly 14 to 32 billion parameter open model, with prompt processing around 1,000 to 2,000 tokens per second and generation around 20 to 40 tokens per second. Per contract, prefill of 25,000 tokens takes roughly 15 to 25 seconds, and generating 1,000 output tokens takes roughly 25 to 50 seconds, so about one to two minutes per contract. For 120 contracts that is about 2 to 4 hours of compute per month, well within a working window. These figures are assumptions and must be measured on the actual hardware during the gold-set test before go-live.\n\nQuality checking before reliance: before go-live, build a gold set of 30 to 50 contracts already reviewed by a lawyer, spanning the contract types and lengths the firm sees, and include both API-eligible and local-only examples so each backend is tested. Score each model on whether the summary captures parties, term, renewal and termination dates, payment terms, liability caps, indemnities, governing law and unusual clauses, and count any fabricated facts against the source. Require a fixed threshold before use, for example zero fabricated key figures and at least 95% recall on the checklist. In production, each summary should link every key fact to its source clause so a reviewer can verify in seconds, and a random 10% sample should be audited weekly by the reviewing lawyer. Track error rates by backend and by contract type, and re-run the gold set after any model change.\n\nWhat would change the recommendation, and how the firm would notice. If consent rates approach 100%, local volume becomes a small fraction and the workstation could be dropped in favour of the API alone; the audit log would show local volume falling below a few contracts a week. If consent rates fall toward zero, the API backend is almost unused and a purely local setup is cleaner; the routing dashboard would show this directly. If volume grows several-fold, local throughput and the GPU budget need rechecking, visible as rising queue times in the pipeline logs. If hosted prices fall, the API becomes cheaper with no architectural change. If local quality lags on the gold set after a new open model is released, re-benchmark rather than assume parity.\n\nFinally, any change in client agreements, in the firm's data-handling policy, or in regulator guidance on AI processing of client data should trigger an immediate review of the routing rules and of the consent records behind them. The split is only as sound as the recorded consent scope, so the firm should audit those records against the signed agreements at least quarterly, and any mismatch between a routed backend and a recorded scope should be treated as a reportable incident.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2442,
+            "outputTokens": 1640,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010774
+          },
+          "latencyMs": 8467,
+          "attempts": 1,
+          "costUsd": 0.0010774,
+          "findings": [
+            {
+              "where": "Staff time paragraph: \"which the $300 envelope cannot absorb. The firm must therefore either confirm that the $300 is meant to cover external spend only ... or accept that the capability fits the budget only if the staff time is treated as existing capacity.\"",
+              "problem": "The constraint says the $300 is all-in for this capability, and staff time is explicitly one of the costs the staff day represents. The answer offers the reader a choice that the constraint has already closed, and then asserts the answer 'does not depend on how it is resolved', which is not true: if the staff day is a cost of this capability, the plan as a whole does not fit $300, and the answer's claim that it fits is false under the stated constraint.",
+              "severity": "blocking",
+              "fix": "Acknowledge plainly that under the all-in reading the plan does not fit $300 once staff time is counted, and either show a configuration that fits with staff time included (for example by reducing the staff day or outsourcing setup) or state that the recommendation fits only if staff time is excluded, and say which reading the constraint supports."
+            },
+            {
+              "where": "Cost model: \"Allowing 3x for long contracts, retries and price variance, the figure stays under $50.\"",
+              "problem": "The base figure is about $16 for 180 contracts, and 3x gives about $48, so the stated under-$50 is roughly right, but the 3x multiplier is applied without basis. The per-contract API estimate assumes 25,000 input tokens at a flat average, so contracts of 80 pages (about 48,000 tokens) are not separately modelled. The margin is asserted rather than shown.",
+              "severity": "minor",
+              "fix": "Show the cost at the 80-page upper bound and at the 10-page lower bound separately, state the input-token distribution assumption, and derive the safety factor from those cases instead of a flat 3x."
+            },
+            {
+              "where": "Local path: \"one workstation with a 24 GB GPU at about $2,500, amortised over 36 months, is about $70 per month\"",
+              "problem": "$2,500 over 36 months is about $69.44 per month, so the figure is correct, but the local path cost omits the cost of the workstation's own maintenance, replacement of failed parts, and software/OS support, which the constraint's all-in budget requires. Electricity of $10 per month is also unsupported: a 24 GB GPU drawing several hundred watts for 2 to 4 hours per month is plausibly a few dollars, but the figure is not derived.",
+              "severity": "minor",
+              "fix": "State the wattage and hours used to derive electricity, and include a maintenance or contingency line in the local cost so the all-in figure covers ownership costs beyond the purchase price."
+            },
+            {
+              "where": "Local throughput: \"Per contract, prefill of 25,000 tokens takes roughly 15 to 25 seconds\"",
+              "problem": "At 1,000 to 2,000 tokens per second, 25,000 tokens takes 12.5 to 25 seconds, so the range is consistent. However the answer then says 'about one to two minutes per contract' by adding 25 to 50 seconds of generation, which gives 40 seconds to 75 seconds, not one to two minutes at the upper end. The stated total is inflated at the top and the 2 to 4 hours figure is built on it.",
+              "severity": "minor",
+              "fix": "Correct the per-contract range to about 40 to 75 seconds and recompute the monthly compute: 120 contracts at that range is about 1.3 to 2.5 hours, and state that figure."
+            },
+            {
+              "where": "Consent scope paragraph: \"Where a client's consent names no vendor, or names a different one, that contract goes local.\" versus Recommendation: consent is a hard routing rule.",
+              "problem": "The answer treats consent to the hosted API as a routing decision but the 60% consent assumption in the cost model is not tied to any evidence. Routing defaults to local when consent is missing, so the cost model's 180/120 split is an unstated guess, and if consent is scoped to named vendors the API share could be much lower, which the cost model does not test.",
+              "severity": "minor",
+              "fix": "State the 60% consent rate as an explicit assumption, show costs at 0% and 100% API share, and note that the local workstation must be sized for the full volume in the worst case."
+            },
+            {
+              "where": "Quality checking: \"Score each model on whether the summary captures ... and count any fabricated facts against the source. Require a fixed threshold before use\"",
+              "problem": "The gold set is 30 to 50 contracts, which is small for detecting a fabrication rate near zero; with 0 fabricated key figures as a threshold, a 30-contract set can only show that no failures appeared, not that the rate is below any meaningful level. The threshold is therefore not statistically supported as a go-live criterion.",
+              "severity": "minor",
+              "fix": "State what the gold-set size can and cannot demonstrate, and pair the zero-fabrication threshold with the ongoing weekly audit as the real evidence, or enlarge the gold set for the local backend."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2863,
+            "outputTokens": 2054,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00132406
+          },
+          "latencyMs": 7336,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1092,
+          "costUsd": 0.00132406,
+          "text": "Recommendation: run a split architecture. Process contracts from clients who have consented in writing through a hosted API, and process contracts from non-consenting clients on a locally run open-weight model on a single workstation that never sends contract text outside the firm. Consent status is a hard routing rule, not a per-document judgement, and routing defaults to local whenever consent is missing, unrecorded, ambiguous, or outside the scope the client actually approved.\n\nReasoning: the consent constraint is the binding one. Sending non-consenting clients' text to any third-party API, even one with a no-training policy, breaches the agreements as written, so those contracts cannot go to a hosted service at all. A purely local solution would satisfy that, but it would buy more hardware than necessary for the consented majority. A split lets a cheap, high-quality hosted model handle the bulk where permitted while the local path covers the remainder. With one staff member giving a day a week, the simplest workable setup is one pipeline with two backends selected by a consent record stored in the contract-management system.\n\nConsent scope: the consent record must name the permitted processor or class of processor, not just a yes or no. Some agreements name approved sub-processors, and a general consent to third parties may not cover a specific API vendor. Before any client is routed to the API, check the chosen vendor against each recorded scope, and route on the recorded scope. Where a client's consent names no vendor, or names a different one, that contract goes local. Obtain written confirmation of consent scope from clients rather than inferring it from a general clause.\n\nCost model, with assumptions visible. Volume: 300 contracts per month, average 40 pages, roughly 25,000 input tokens per contract (about 600 tokens per page), plus about 1,000 output tokens each. Assume 60% consent, so 180 contracts per month go to the API and 120 stay local. Hosted API: a mid-tier model at about $3 per million input tokens and $15 per million output tokens gives 180 x (25,000 x $3 + 1,000 x $15) / 1,000,000 = 180 x $0.09, about $16 per month. Allowing 3x for long contracts, retries and price variance, the figure stays under $50. Local path: one workstation with a 24 GB GPU at about $2,500, amortised over 36 months, is about $70 per month, plus electricity of roughly $10 per month, so about $80. External spend therefore totals roughly $100 to $130 per month including the amortised hardware, inside $300 with headroom for a second GPU or a larger model.\n\nStaff time: the one day a week is a real cost, and the $300 constraint is stated as all-in for this capability, so it has to be counted. Costed at a loaded rate of, say, $40 per hour over about 8 hours a week, staff time is roughly $1,400 per month. On that reading the plan as a whole does not fit $300: external spend of about $100 to $130 plus roughly $1,400 of staff time is far over the envelope. The honest position is therefore that the cost-model fit holds only for external spend. To fit the full all-in figure, the firm would need to cut staff time to something like one to two hours a month of steady-state operation, which is plausible once the pipeline is built, with the initial build funded as a one-off project outside the monthly envelope. If the firm cannot accept that, the capability does not fit $300 and the firm should either raise the envelope or drop the local path and accept that the non-consenting contracts go unsummarised.\n\nLocal throughput: assume a mid-range 24 GB GPU running a roughly 14 to 32 billion parameter open model, with prompt processing around 1,000 to 2,000 tokens per second and generation around 20 to 40 tokens per second. Per contract, prefill of 25,000 tokens takes roughly 15 to 25 seconds, and generating 1,000 output tokens takes roughly 25 to 50 seconds, so about one to two minutes per contract. For 120 contracts that is about 2 to 4 hours of compute per month, well within a working window. These figures are assumptions and must be measured on the actual hardware during the gold-set test before go-live.\n\nQuality checking before reliance: before go-live, build a gold set of 30 to 50 contracts already reviewed by a lawyer, spanning the contract types and lengths the firm sees, and include both API-eligible and local-only examples so each backend is tested. Score each model on whether the summary captures parties, term, renewal and termination dates, payment terms, liability caps, indemnities, governing law and unusual clauses, and count any fabricated facts against the source. Require a fixed threshold before use, for example zero fabricated key figures and at least 95% recall on the checklist. In production, each summary should link every key fact to its source clause so a reviewer can verify in seconds, and a random 10% sample should be audited weekly by the reviewing lawyer. Track error rates by backend and by contract type, and re-run the gold set after any model change.\n\nWhat would change the recommendation, and how the firm would notice. If consent rates approach 100%, local volume becomes a small fraction and the workstation could be dropped in favour of the API alone; the audit log would show local volume falling below a few contracts a week. If consent rates fall toward zero, the API backend is almost unused and a purely local setup is cleaner; the routing dashboard would show this directly. If volume grows several-fold, local throughput and the GPU budget need rechecking, visible as rising queue times in the pipeline logs. If hosted prices fall, the API becomes cheaper with no architectural change. If the staff-time reading changes, for example if the firm finds steady-state upkeep above two hours a month, the envelope is breached and the firm must choose between a larger budget and a smaller scope. If local quality lags on the gold set after a new open model is released, re-benchmark rather than assume parity.\n\nFinally, any change in client agreements, in the firm's data-handling policy, or in regulator guidance on AI processing of client data should trigger an immediate review of the routing rules and of the consent records behind them. The split is only as sound as the recorded consent scope, so the firm should audit those records against the signed agreements at least quarterly, and any mismatch between a routed backend and a recorded scope should be treated as a reportable incident.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00549862,
+    "elapsedMs": 42452,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1092,
+  "wordBudget": 900
+}

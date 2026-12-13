@@ -1,0 +1,33 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:03:04.879Z",
+  "spentUsd": 0.0028782,
+  "outcome": "answered",
+  "text": "Recommendation: keep application logs for 30 days, infrastructure logs for 30 days, audit logs for 12 months with personal data minimised, and cut daily database backups from 90 days to a 30-day rolling window. Under this schedule, a tenant's data in live systems, logs and backups is gone within 30 days of termination without special handling for backups, because any backup holding that data at termination expires by termination plus 30 days. The one real conflict is audit logs, which the security lead wants for a year. That is resolved by minimising what audit records contain, not by exempting them from the promise.\n\nApplication logs (30 days): these hold user identifiers and sometimes free text users typed, which can contain personal data nobody intended to log. GDPR storage limitation (Art. 5(1)(e)) requires keeping personal data no longer than necessary, and 30 days covers nearly all incident investigation for a six-person team. Scrub free text and tokens at ingestion and stop logging request bodies. Pattern-based scrubbing is imperfect, so treat the 30-day deletion as the real control rather than the scrubber.\n\nInfrastructure logs (30 days): IP addresses are personal data where the controller or another party can reasonably link them to a person (GDPR Recital 30; CJEU Breyer, C-582/14). Thirty days serves operations and abuse detection. Anything copied into an incident record should be kept with that record's own documented reason and deleted under that record's schedule.\n\nAudit logs (12 months): these record who accessed or changed what, which supports security obligations (Art. 32) and the security lead's need to investigate incidents over a realistic detection window. The likely basis is legitimate interest (Art. 6(1)(f)) backed by a written balancing test, or a legal obligation where one applies. Minimise the content: record an internal actor ID, the action, the tenant ID and a timestamp, and never free text or customer record contents. On termination, purge any customer-content fields within 30 days. Records keyed only to the tenant ID can then be kept for the audit period under the documented basis. Whether that is acceptable is an open question for counsel and for customers' DPAs.\n\nDatabase backups (30 days rolling): the main alternative is keeping 90 days and amending the contract so backups expire within 90 days, with a deletion list replayed on restore. That is workable but it changes what is promised to customers. Thirty days is the simpler choice that makes the promise true as written. The cost is a shorter point-in-time recovery window. If recovery requirements, such as detecting ransomware late, need more than 30 days, do not add longer-lived backups quietly. Instead, make the 90-day contract amendment explicit and tell customers.\n\nHow the 30-day promise is kept: define deletion as live rows and objects purged by a tenant deletion job within 30 days of the termination record; logs and backups aging out inside the same window; audit personal fields purged on the same timeline; and a deletion receipt issued to the customer. Restores need a rule too: before a restored backup serves traffic, re-run deletion for every tenant terminated since that backup date. Per-tenant encryption keys with key destruction (crypto-shredding) would be a stronger control, but it is a larger build than six engineers should take on now.\n\nEnforcement mechanisms: log platform index lifecycle rules, object storage lifecycle rules, backup tool retention settings, and a scheduled tenant deletion job triggered by termination records. Keep all of these in version control so changes are reviewed, and alert on any job failure.\n\nProving they ran: each job writes a run record (job name, start and end time, tenant IDs, counts of rows and objects deleted, exit status) to an append-only store that engineers cannot edit. A weekly reconciliation query checks that no data older than its threshold remains, and the result is logged. Each quarter, export the backup inventory and lifecycle configuration as evidence. What this proves: the jobs ran, what they reported, and that the configured rules are in force. What it does not prove: that every replica, cache or vendor copy is gone. Vendor retention must be checked against the subprocessor terms.\n\nGDPR concepts the schedule rests on: for end-user data processed on customers' behalf, the company is most likely a processor (Art. 4(8)), so deletion duties flow from customer instructions and Art. 28(3)(g), which requires deletion or return at the end of services. For the company's own account and staff data it is a controller. The schedule also relies on storage limitation (Art. 5(1)(e)), data minimisation (Art. 5(1)(c)), accountability and records of processing (Art. 5(2), Art. 30), security of processing (Art. 32), and erasure with its exceptions (Art. 17, including Art. 17(3)). It does not claim that GDPR sets a 30-day deadline, since that comes from the contracts. It does not claim backups are exempt from deletion. It does not claim GDPR governs US customers; US state privacy laws are a separate question this policy has not assessed.\n\nOpen questions and caveats: with no compliance function, outside counsel should review the audit log basis, the DPA wording and the backup change before rollout. Confirm that customers accept 30-day backups, or agree the 90-day amendment. Run a restore drill to test the replay rule. Review the schedule annually and whenever a new log source or data class is added.",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2695,
+    "usage": {
+      "inputTokens": 1062,
+      "outputTokens": 5544,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 3783,
+      "costUsd": 0.0028782
+    },
+    "latencyMs": 27932,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "words": 881,
+  "wordBudget": 900
+}

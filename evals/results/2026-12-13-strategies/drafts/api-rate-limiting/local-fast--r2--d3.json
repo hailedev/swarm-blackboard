@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "local-fast",
+  "run": 2,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:47:10.389Z",
+  "spentUsd": 0,
+  "text": "To address the requirements for this global HTTP API, we must design a rate limiting system that prioritizes low latency, availability, and burst tolerance while operating across three distinct regions. The core algorithm choice should be a Sliding Window Counter with an in-memory local cache and asynchronous distributed synchronization, rather than a Strict Leaky Bucket or a pure Token Bucket. The Sliding Window Counter is superior for bursty clients because it accurately tracks the rolling rate of requests over a specific time window (e.g., one minute) without discarding early bursts. A Leaky Bucket, by contrast, smooths out bursts, which conflicts with legitimate use cases where a scheduled job sends its entire quota in two seconds. A Token Bucket allows bursts but can be complex to synchronize perfectly across regions for a single user's aggregate limit. The Sliding Window Counter strikes the right balance: it allows a client to consume their full 600 or 6,000 requests rapidly, provided they do not exceed the count within any moving 60-second slice. This algorithm fits bursty patterns perfectly because it validates the total volume in the window rather than enforcing a strict output rate, accommodating the \n\nState management for this distributed system requires careful consideration to ensure that three regions can collectively respect a single customer's quota without introducing significant latency or single points of failure. The state should primarily reside in an in-memory data structure (such as an off-heap memory store or a highly optimized key-value cache like Redis Cluster in a specific availability zone, but ideally local memory for speed) with periodic synchronization to a shared backend. However, given the five-millisecond constraint and the requirement to survive storage outages, relying on a synchronous call to a distributed database is impossible. Instead, each region maintains a local view of the client's usage counts in memory. To share the quota, we employ a hybrid approach: each region acts as an authority for requests landing within its zone but reports updates asynchronously to a shared state store (like Redis or a distributed counter service). The inaccuracy implied here is that the global window count may lag slightly behind reality. If Client A sends 600 requests to Region 1 and then 5 requests to Region 2, Region 2 might not immediately see the depletion of the total quota by Region 1, potentially allowing a slight overage. To mitigate this, we can use a \n\nWhen the state store becomes slow or unavailable, the system must fail open to ensure the API remains accessible, as per the constraint. The design dictates that if the synchronous synchronization to the shared backend fails or times out (exceeding the 5ms budget), the local region continues to service requests based on its local in-memory count only. This means the rate limiter effectively becomes regional rather than global during an outage. For a bursty client, this implies they could potentially exceed their global quota by roughly 10% per region if they distribute traffic evenly across all three regions while the backend is down. To handle this gracefully, we implement a \n\nClient interaction with the rate limiter must be explicit to allow for proper retry logic. The API should return standard HTTP status code 429 Too Many Requests when a client exceeds their limit. Crucially, the response headers must include 'X-RateLimit-Limit' (the total allowed requests, e.g., 600), 'X-RateLimit-Remaining' (requests left in the current window), and 'Retry-After' (seconds until the window resets or capacity frees up). This transparency allows clients to implement exponential backoff with jitter. For bursty clients, the 'Retry-After' value is dynamic; it should indicate when the oldest request in the sliding window expires, freeing up a slot. Clients should be instructed to retry immediately if the 'Remaining' count is non-zero but high, or wait if zero. This approach ensures that even if the rate limiter adds latency (up to 5ms for local cache lookup), the client can intelligently manage bursts by spacing out retries rather than hammering the API with immediate re-submissions.",
+  "words": 660,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 573,
+      "outputTokens": 848,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 12211,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

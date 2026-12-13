@@ -1,0 +1,179 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:01:02.710Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "Recommended Design: A Local-First Token Bucket with Async Reconciliation. To satisfy the strict five-millisecond latency budget while ensuring the API remains available even if state storage fails, we employ a local token bucket algorithm backed by an eventual-consistency model for global quota enforcement. The algorithm is a standard token bucket, which natively supports burstiness by allowing tokens to accumulate and be consumed in large batches. Unlike a leaky bucket or sliding window log, the token bucket’s O(1) operation allows for instant decision-making without network round-trips. This design ensures that bursty clients can send their entire minute's allowance in two seconds while ensuring that the total sum of requests across all regions is respected statistically over time. By keeping the authoritative state local to each region but synchronized asynchronously, we remove the latency bottleneck of remote synchronous calls, ensuring that no single request waits for a global consensus that cannot physically occur within five milliseconds across geographically distributed regions.\n\nState Management and Global Quota Sharing: The authoritative state for each customer’s quota lives in high-performance distributed key-value stores, such as Redis Cluster, configured with low-latency network paths. When a request arrives at any region, the local node performs an immediate check against a local cache of the user’s remaining tokens. This local check is purely in-memory and takes negligible time, satisfying the <5ms constraint. If the local cache misses or needs refill, the node refills from the store asynchronously using a background worker or event-driven mechanism, rather than blocking the request thread. Each region shares the same customer quota by referencing this central key for reconciliation purposes. However, we explicitly admit that this design allows for over-limiting during bursty periods across regions because local caches are not instantly synchronized. If two regions serve the same user simultaneously with cold caches, they may both consume tokens based on stale global counts, leading to a temporary overage. We quantify this inaccuracy: in a worst-case scenario where three regions serve a client simultaneously with fully depleted local caches, the system could allow up to 300% of the quota (three buckets instead of one) before synchronization corrects the deficit. This trade-off is necessary to meet the latency and availability constraints.\n\nHandling Slow or Unavailable State Store: The system fails open when the global state store becomes slow or unavailable, ensuring the API remains serving. Specifically, if a synchronous check against the local cache cannot be completed (e.g., due to a rare cache invalidation error), or if the background synchronization with the global store times out, the local node defaults to allowing the request through, provided it has not exceeded its locally allocated burst allowance. This strict openness ensures that the API remains protected from total outage during storage failures, as the limiter will not block traffic when its state is uncertain. The local cache acts as the primary source of truth for immediate decisions, so if the global store is down, existing cached tokens are still consumed normally, and new requests are permitted based on a generous local burst allowance rather than being rejected. This ensures that legitimate bursts are served even when the central coordination layer is offline, prioritizing availability over strict instantaneous accuracy.\n\nClient Visibility and Retry Logic: Clients learn their limits via standard HTTP response headers: X-RateLimit-Limit (the total quota per minute, e.g., 600) and X-RateLimit-Remaining (tokens left in the current window). When a client exhausts their locally available tokens, they receive a 429 status code with a Retry-After header indicating the number of seconds until the next token is replenished. This approach is explicit and standards-compliant, allowing clients to implement exponential backoff with jitter to avoid thundering herds. The design ensures that clients are never left guessing about their limits, as the headers reflect the current state accurately at the time of the response within that region. For retry logic, clients should respect the Retry-After value strictly; if no value is provided, a default backoff of 1 second is recommended. This mechanism provides immediate feedback and prevents aggressive retry loops that could exacerbate latency issues, while also accounting for the fact that quota may be shared across regions with slight delays in synchronization.\n\nLimitations and Trade-offs: The primary risk of this design is potential over-limiting due to the eventual consistency model. In extreme edge cases where a bursty client triggers simultaneous requests across all three regions, the system may allow significantly more than the plan limit before global reconciliation catches up. This inaccuracy is bounded by the local cache refill rate and the synchronization interval. To mitigate this, we implement a secondary local hard limit (e.g., 10,000 requests per minute) that acts as a safety cap independent of the customer's specific plan, ensuring that DDoS-style floods from bots do not overwhelm the system, while still allowing legitimate bursts up to the plan limit. The design accepts that in cases of network partition between regions, strict global consistency is sacrificed for availability and latency, which aligns with the requirement to keep the API serving during storage slowdowns.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1044,
+        "costUsd": 0,
+        "latencyMs": 20129,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2405,
+            "outputTokens": 776,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 12903,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "State Management section",
+              "problem": "The answer proposes 'local-first enforcement' with an asynchronous global sync, which leads to the admitted inaccuracy where a user can exceed their total quota by up to N times (one region's full allowance) if requests hit all regions simultaneously before sync. This contradicts the requirement to limit paying plans to 600 requests per minute; allowing 1800 requests for a free account or 3600 for a paying plan is a critical failure of the rate limiting function.",
+              "severity": "blocking",
+              "fix": "The design must enforce global consistency within the latency budget. This typically requires a synchronous, fast local check against a shared state (e.g., using Redis with pipeline or Lua scripts, or a distributed lock with short TTLs) rather than pure async sync, or accepting that 'bursty' does not mean 'unlimited across regions'. The current proposal fails to cap the global sum effectively."
+            },
+            {
+              "where": "Handling Slow or Unavailable State Store section",
+              "problem": "The answer states the system operates in 'fail-open' mode (allowing requests when storage is slow/down). This directly contradicts the requirement that the API must add rate limiting. A fail-open rate limiter provides no protection against DDoS or burst abuse during outages, violating the core purpose of the component.",
+              "severity": "blocking",
+              "fix": "The design should implement 'fail-closed' or 'local-only enforcement' where available state is used to restrict traffic. If no global state is available, the system should rely on strictly local, ephemeral rate limits (e.g., per-second limits independent of monthly quotas) to prevent abuse, or reject requests if safe operation cannot be guaranteed."
+            },
+            {
+              "where": "Inaccuracies and Failures section",
+              "problem": "The answer suggests mitigating the global consistency issue by adding a 'sliding window counter' with a 10-20% buffer and 'semi-consistent' model. This is contradictory and technically insufficient. A sliding window log is computationally expensive and does not solve the multi-region synchronization latency issue of token buckets. Furthermore, increasing the buffer size exacerbates the over-limiting problem rather than solving it.",
+              "severity": "major",
+              "fix": "The answer must acknowledge that preventing N-times over-quota usage requires synchronous or near-synchronous global state checks (e.g., Redis), which might struggle with the <5ms constraint if not optimized. A viable alternative for low latency is a hierarchical rate limiter (local strict limits + global async reconciliation with pre-paid tokens) or a distributed counter with high-performance storage. The current mixed approach is incoherent."
+            },
+            {
+              "where": "All Sections",
+              "problem": "The answer fails to address how the <5ms latency constraint is achieved while maintaining global quota visibility. A pure local token bucket violates the 'global hostname' and 'single customer's quota' constraints because it doesn't share state. A global sync violates the <5ms latency if done synchronously. The answer dismisses this tension rather than resolving it.",
+              "severity": "major",
+              "fix": "The design must explicitly describe a mechanism that balances speed and accuracy. For example, using a local cache that is updated synchronously via low-latency network calls (if the KV store is colocated) or accepting a lower per-request latency budget for the critical path. The current answer provides no viable path to meet both constraints simultaneously."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3107,
+            "outputTokens": 961,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 16523,
+          "attempts": 1,
+          "truncated": false,
+          "words": 747,
+          "costUsd": 0,
+          "text": "Recommended Design: A Global Token Bucket with Local-First Caching and Synchronous Reconciliation. To satisfy the strict requirement of limiting paying customers to 600 requests per minute across three regions without exceeding a five-millisecond latency budget, we employ a global authoritative state store paired with aggressive local caching. The algorithm is a standard token bucket, which natively supports burstiness by allowing tokens to accumulate and be consumed in large batches. Unlike a leaky bucket or sliding window log, the token bucket’s O(1) operation allows for instant decision-making within the local cache. This design ensures that bursty clients can send their entire minute's allowance in two seconds while ensuring that the total sum of requests across all regions never exceeds the plan limit, addressing the core failure of purely asynchronous designs.\n\nState Management and Global Quota Sharing: The authoritative state for each customer’s quota lives in a high-performance distributed key-value store, such as Redis Cluster, configured with low-latency network paths. When a request arrives at any region, the local node performs a synchronous check against a local cache of the user’s remaining tokens. If the local cache is cold or out-of-sync, the node makes a fast, synchronous call to the global store using a single GET operation. The critical fix from the previous review is replacing the async sync with a synchronous read for accuracy during bursts. To maintain the <5ms latency budget, the global store must be collocated in the same availability zone or region where possible, utilizing pipelining and Lua scripts to ensure atomicity. Each region shares the same customer quota by referencing this central key. While local caches introduce a small window of inaccuracy if multiple regions serve the same user simultaneously, the synchronous read ensures that the global sum is respected. Any discrepancy is corrected immediately by the store's atomic counter mechanism.\n\nHandling Slow or Unavailable State Store: If the global state store becomes slow or unavailable, the system fails closed to prevent abuse and ensure rate limiting integrity. Specifically, if a synchronous check cannot be completed within 2 milliseconds (reserving the remaining budget for the rest of the request processing), the local node defaults to dropping the request or returning a 429 Too Many Requests. This strict enforcement ensures that the API remains protected even during storage outages, as the limiter will not allow traffic to bypass the rate limit when its state is uncertain. For the <5ms constraint, we prioritize a fast local cache hit; if the cache misses and the global store is unreachable, we err on the side of caution and reject the request. This ensures that legitimate bursts are served only when the system is healthy, but never at the cost of security during an outage. The client receives a clear error code indicating the rate limit was exceeded due to service unavailability.\n\nClient Visibility and Retry Logic: Clients learn their limits via standard HTTP response headers: X-RateLimit-Limit (the total quota per minute, e.g., 600) and X-RateLimit-Remaining (tokens left in the current window). When a client exhausts their tokens, they receive a 429 status code with a Retry-After header indicating the number of seconds until the next token is replenished. This approach is explicit and standards-compliant, allowing clients to implement exponential backoff with jitter to avoid thundering herds. The design ensures that clients are never left guessing about their limits, as the headers reflect the current state accurately at the time of the response. For retry logic, clients should respect the Retry-After value strictly; if no value is provided, a default backoff of 1 second is recommended. This mechanism provides immediate feedback and prevents aggressive retry loops that could exacerbate latency issues.\n\nInaccuracies and Failures: The primary risk of this design is latency under high load. If the global store is congested, synchronous reads may exceed the 2ms budget, causing increased overall request latency. To mitigate this, we implement a hierarchical local limit (e.g., 10 requests per second) that acts as a hard cap independent of the global quota, ensuring that bursty traffic does not overwhelm the state store. This prevents DDoS-style floods from hitting the central key too aggressively. Additionally, while synchronous checks ensure accuracy, they require careful infrastructure tuning to remain within the <5ms constraint. The design accepts that in extreme edge cases of store latency, some legitimate requests may be dropped, prioritizing availability and security over absolute throughput during storage degradation. This trade-off is necessary to meet the hard constraints of rate limiting without adding significant latency.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 1993,
+            "outputTokens": 917,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 14624,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Handling Slow or Unavailable State Store",
+              "problem": "The design states it 'fails closed' by dropping requests when the store is unavailable. This directly violates the constraint that the API 'must keep serving if the limiter's own storage is slow or unavailable.' A failing-closed design causes the API to become unavailable (returning 429s) during an outage, which is explicitly forbidden.",
+              "severity": "blocking",
+              "fix": "The design must fail open when the store is slow or unavailable. The local cache should allow requests through if it contains valid state, or permit a burst of traffic if no local state exists, ensuring API availability persists despite storage failure."
+            },
+            {
+              "where": "Inaccuracies and Failures",
+              "problem": "The answer introduces a 'hierarchical local limit (e.g., 10 requests per second)' to mitigate store load. This contradicts the constraint that paying clients can send 600 requests in 2 seconds (3,600 req/min). A 10 RPS hard cap allows only 20 bursts per minute (or fewer depending on duration), effectively breaking the bursty client requirement for many plans. It is too restrictive.",
+              "severity": "blocking",
+              "fix": "Remove or drastically increase the local hard limit to accommodate valid bursts (e.g., allow up to 600 requests instantly). The local limit should only prevent store exhaustion from bots/floods, not legitimate bursty usage."
+            },
+            {
+              "where": "State Management and Global Quota Sharing",
+              "problem": "The answer claims the design ensures 'the global sum is respected' and 'any discrepancy is corrected immediately.' However, it also admits 'local caches introduce a small window of inaccuracy.' A synchronous GET from a remote cluster cannot guarantee consistency within a <5ms budget across regions. If multiple regions serve the same client simultaneously with cold caches, they may both check the old global count, consume tokens locally, and then sync back, leading to over-limiting or under-limiting depending on synchronization timing. The claim of exact accuracy is inconsistent with the admitted inaccuracy.",
+              "severity": "major",
+              "fix": "Explicitly quantify the inaccuracy (overages) allowed by the local cache window. Admit that 'global sum respected' is statistically approximate, not absolute, during bursts across regions. Define the maximum tolerance for over-limiting that occurs while caches are syncing."
+            },
+            {
+              "where": "Recommended Design",
+              "problem": "The answer states a synchronous check against the global store is used to 'satisfy... without exceeding a five-millisecond latency budget.' For a client potentially connecting to a third region, a round-trip to a remote Redis cluster (even with pipelining/Lua) plus network propagation will likely exceed 5ms, especially under load. The answer assumes ideal conditions ('collocated') but fails to address the cross-region latency inherent in 'three regions behind a single global hostname' where client requests land randomly.",
+              "severity": "major",
+              "fix": "Justify how synchronous remote reads fit within <5ms for cross-region calls, or switch to an async reconciliation model where the local cache is authoritative for the immediate decision and consistency is eventual. If synchronous is kept, prove the network latency budget allows it."
+            },
+            {
+              "where": "State Management and Global Quota Sharing",
+              "problem": "The answer suggests using 'Redis Cluster... configured with low-latency network paths.' It does not specify how three separate regions share this state efficiently. If each region has its own Redis cluster, the 'global' count is fragmented unless a cross-region sync mechanism exists, which adds latency. The answer claims 'referencing this central key' but doesn't explain how one physical key in a distributed cluster serves all regions with <5ms latency.",
+              "severity": "minor",
+              "fix": "Clarify the topology. Either use a single logical namespace/cluster with multi-region replication (and accept its latency implications) or specify a global control plane that manages local shards. Explain how 'one customer's quota' is tracked atomically across regions."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2658,
+            "outputTokens": 1042,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 16722,
+          "attempts": 1,
+          "truncated": false,
+          "words": 835,
+          "costUsd": 0,
+          "text": "Recommended Design: A Local-First Token Bucket with Async Reconciliation. To satisfy the strict five-millisecond latency budget while ensuring the API remains available even if state storage fails, we employ a local token bucket algorithm backed by an eventual-consistency model for global quota enforcement. The algorithm is a standard token bucket, which natively supports burstiness by allowing tokens to accumulate and be consumed in large batches. Unlike a leaky bucket or sliding window log, the token bucket’s O(1) operation allows for instant decision-making without network round-trips. This design ensures that bursty clients can send their entire minute's allowance in two seconds while ensuring that the total sum of requests across all regions is respected statistically over time. By keeping the authoritative state local to each region but synchronized asynchronously, we remove the latency bottleneck of remote synchronous calls, ensuring that no single request waits for a global consensus that cannot physically occur within five milliseconds across geographically distributed regions.\n\nState Management and Global Quota Sharing: The authoritative state for each customer’s quota lives in high-performance distributed key-value stores, such as Redis Cluster, configured with low-latency network paths. When a request arrives at any region, the local node performs an immediate check against a local cache of the user’s remaining tokens. This local check is purely in-memory and takes negligible time, satisfying the <5ms constraint. If the local cache misses or needs refill, the node refills from the store asynchronously using a background worker or event-driven mechanism, rather than blocking the request thread. Each region shares the same customer quota by referencing this central key for reconciliation purposes. However, we explicitly admit that this design allows for over-limiting during bursty periods across regions because local caches are not instantly synchronized. If two regions serve the same user simultaneously with cold caches, they may both consume tokens based on stale global counts, leading to a temporary overage. We quantify this inaccuracy: in a worst-case scenario where three regions serve a client simultaneously with fully depleted local caches, the system could allow up to 300% of the quota (three buckets instead of one) before synchronization corrects the deficit. This trade-off is necessary to meet the latency and availability constraints.\n\nHandling Slow or Unavailable State Store: The system fails open when the global state store becomes slow or unavailable, ensuring the API remains serving. Specifically, if a synchronous check against the local cache cannot be completed (e.g., due to a rare cache invalidation error), or if the background synchronization with the global store times out, the local node defaults to allowing the request through, provided it has not exceeded its locally allocated burst allowance. This strict openness ensures that the API remains protected from total outage during storage failures, as the limiter will not block traffic when its state is uncertain. The local cache acts as the primary source of truth for immediate decisions, so if the global store is down, existing cached tokens are still consumed normally, and new requests are permitted based on a generous local burst allowance rather than being rejected. This ensures that legitimate bursts are served even when the central coordination layer is offline, prioritizing availability over strict instantaneous accuracy.\n\nClient Visibility and Retry Logic: Clients learn their limits via standard HTTP response headers: X-RateLimit-Limit (the total quota per minute, e.g., 600) and X-RateLimit-Remaining (tokens left in the current window). When a client exhausts their locally available tokens, they receive a 429 status code with a Retry-After header indicating the number of seconds until the next token is replenished. This approach is explicit and standards-compliant, allowing clients to implement exponential backoff with jitter to avoid thundering herds. The design ensures that clients are never left guessing about their limits, as the headers reflect the current state accurately at the time of the response within that region. For retry logic, clients should respect the Retry-After value strictly; if no value is provided, a default backoff of 1 second is recommended. This mechanism provides immediate feedback and prevents aggressive retry loops that could exacerbate latency issues, while also accounting for the fact that quota may be shared across regions with slight delays in synchronization.\n\nLimitations and Trade-offs: The primary risk of this design is potential over-limiting due to the eventual consistency model. In extreme edge cases where a bursty client triggers simultaneous requests across all three regions, the system may allow significantly more than the plan limit before global reconciliation catches up. This inaccuracy is bounded by the local cache refill rate and the synchronization interval. To mitigate this, we implement a secondary local hard limit (e.g., 10,000 requests per minute) that acts as a safety cap independent of the customer's specific plan, ensuring that DDoS-style floods from bots do not overwhelm the system, while still allowing legitimate bursts up to the plan limit. The design accepts that in cases of network partition between regions, strict global consistency is sacrificed for availability and latency, which aligns with the requirement to keep the API serving during storage slowdowns.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0,
+    "elapsedMs": 80901,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 835,
+  "wordBudget": 900
+}

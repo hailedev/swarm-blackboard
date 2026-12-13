@@ -1,0 +1,197 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:21:57.038Z",
+  "spentUsd": 0.00451102,
+  "outcome": "answered",
+  "text": "Recommendation: adopt a tiered retention schedule in which application logs are kept 30 days, infrastructure logs 30 days by default (with a documented exception to 90 days for security forensics), audit logs 13 months, and database backups 35 days. Make an explicit decision on backups: the company will disclose in the customer contract and DPA that encrypted backups may hold a terminated customer's data for up to 35 days after termination, and will not claim a 30-day erasure guarantee for backups. Customer-specific deletion is executed by a termination workflow that purges the tenant from live stores and logs within 30 days rather than waiting for natural expiry. The schedule is deliberately short for data holding personal data and long only where security accountability requires it. Keep the policy to one page, owned by the security lead, reviewed annually, and enforced by automation so six engineers are not performing manual deletions.\n\nApplication logs: 30 days. These carry user identifiers and free text users typed, the riskiest content the company holds. Their operational purpose (debugging, incident response) is served by a few weeks of history, and thirty days aligns the log horizon with the contractual promise and minimises the population of personal data to govern. Where a specific incident requires longer retention, export the relevant slice to an incident record with a documented justification and its own expiry date rather than extending the whole log store. Redact or hash free-text fields at ingestion so sensitive content never reaches long-lived stores.\n\nInfrastructure logs: 30 days by default, extended to 90 days only for network and security forensics where the justification is written down. IP addresses are personal data under GDPR where they can be linked to a person, and the Court of Justice has treated dynamic IPs as such in several contexts, so treat them as personal data. Pseudonymise or truncate addresses, for example by zeroing the last octet, after a short window to reduce identifiability while preserving aggregate analytics. Any forensic copy held beyond 30 days is tagged with the tenant so the termination workflow can purge it within the 30-day deadline.\n\nAudit logs: 13 months. Security wants at least a year. Thirteen months covers a full annual cycle plus a margin for a review that starts late, and matches common practice for access and admin-action records. Audit logs record who did what to customer data, so they are themselves personal data. The termination workflow purges a terminated tenant's identifiers from them within 30 days, except where a legal obligation or a documented legitimate interest in defending claims requires retention, and any such retained residue is minimised and access-restricted. Store audit logs in a separate, access-restricted location with their own schedule so they do not leak into application-log handling.\n\nDatabase backups: 35 days. Current 90-day daily backups are the hardest item, because backups are where a 30-day deletion promise is most often broken. A 35-day window gives about a month of point-in-time recovery plus margin. It does not fit inside a 30-day promise. A backup taken on day 1 of a tenant's life persists until about day 36 after it is taken, so a customer's data can remain in backups for up to 35 days after termination even if live deletion completes on day 30. We recommend keeping 35 days and disclosing this persistence period in the contract and DPA, rather than shortening to 30 days, which would leave almost no recovery margin. If operational recovery truly needs 90 days, that is a materially larger gap (up to about 90 days after termination) and should be disclosed as such, with a restore prohibition in place; we do not recommend it as the default.\n\nHonouring the 30-day promise when backups and logs live longer. The honest position is that live data, application logs, infrastructure logs and audit logs for a terminated tenant can be purged within 30 days through the workflow below, including any extended forensic copies and exception slices. Backups cannot be instantly purged. The contract should say so: the customer's data persists in encrypted backups until they age out under the backup schedule (up to 35 days after termination), and backup restores are not performed to reintroduce deleted data. The GDPR does not set a specific rule for backup erasure. Rotation-based deletion is a position the controller or processor must justify under its documented instructions and technical protections: encryption, restricted access, and no restoration into active use. Counsel should confirm that position before the company relies on it, and the company should not claim an erasure guarantee it cannot deliver.\n\nAutomatic enforcement and proof. Use scheduled jobs (cron or the cloud provider's lifecycle rules) to expire objects by age: log-store retention policies, object-storage lifecycle rules for backups, and a nightly job that deletes audit-log entries beyond 13 months. For termination, a workflow ticket triggers deletion of the tenant's identifiers across all stores, with a checklist and a 30-day deadline tracked on the ticket. To prove the schedule ran, have each job write a structured record (job name, timestamp, rows or objects deleted, result) to an append-only store, periodically sample stores to confirm no data older than the limit remains, and alert on job failure. Keep deletion certificates for terminated customers. Be precise about what is claimed: the logs show the job ran and deleted what it reported, not that every replica was erased.\n\nGDPR concepts the schedule rests on. Storage limitation (Article 5(1)(e)): personal data is kept no longer than necessary for the purposes, which is the basis for the short periods. Data minimisation (Article 5(1)(c)): collect and keep only what is needed, supporting redaction of free text. Security of processing (Article 32) and accountability (Article 5(2)) justify audit logs and the need to evidence the controls. Controller and processor roles: the company is likely a processor for customer data, acting on the customer's documented instructions including deletion on termination, and the data processing agreement should state retention and deletion terms. The right to erasure (Article 17) is a data-subject obligation that the controller decides and the processor supports. For US customers, state-level laws and contract terms govern similarly but differ in detail, so GDPR analysis should not be assumed to transfer unchanged.\n\nCaveats and open questions. This is a design, not legal advice. Counsel should confirm the processor position, the backup-erasure position, the 35-day backup disclosure and any sector rules that impose longer retention. Open questions: whether any customer requires longer retention by contract, whether the 35-day backup window meets recovery objectives, where audit logs will be hosted and who can access them, and whether a privacy impact assessment is needed given the free-text content. Revisit the schedule annually and whenever a new data class is added.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 935,
+        "costUsd": 0.0010206,
+        "latencyMs": 10771,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2368,
+            "outputTokens": 1334,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.000917
+          },
+          "latencyMs": 7220,
+          "attempts": 1,
+          "costUsd": 0.000917,
+          "findings": [
+            {
+              "where": "Honouring the 30-day promise... for backups, state that the customer's data persists in encrypted backups until they age out under the backup schedule",
+              "problem": "With a 35-day backup window, backups taken before termination persist up to 35 days, so a tenant terminated on day 1 can have data in backups past day 30; the answer does not say that 35 days exceeds the promise, nor how that is reconciled, and the 90-day exception path would make the gap 60 days yet the answer still recommends the promise as 'tractable'.",
+              "severity": "major",
+              "fix": "State explicitly that a 35-day backup window itself exceeds the 30-day promise and that the contract must disclose a backup persistence period, or the backup window must be shortened to fit the promise; give the arithmetic for the worst case under both 35 and 90 days."
+            },
+            {
+              "where": "Some regulators accept deletion from backups on rotation rather than instant erasure... Confirm this position with counsel",
+              "problem": "The answer asserts a regulatory acceptance it does not substantiate, and the GDPR position on backup erasure is a principle to be stated carefully rather than a regulator-accepted safe harbour; the claim is stated without basis.",
+              "severity": "major",
+              "fix": "Reword to say the GDPR does not set a specific backup-erasure rule, that rotation-based deletion is a position to be justified under the controller's documented instructions and technical protections, and that counsel must confirm it."
+            },
+            {
+              "where": "Audit logs: 13 months. Security wants at least a year... Thirteen months covers a full annual cycle plus a margin",
+              "problem": "The answer asserts 13 months matches 'a common practice' without basis, and the stated rationale is thin; more importantly it does not reconcile audit-log retention with the 30-day deletion promise for terminated customers beyond a brief exception clause, leaving the schedule for terminated-customer audit entries underspecified.",
+              "severity": "minor",
+              "fix": "State the basis for the 13-month figure concretely (e.g. a review cycle requirement) and specify exactly how audit entries for a terminated tenant are handled within 30 days versus the legal-claims exception."
+            },
+            {
+              "where": "the Court of Justice has treated dynamic IPs as such in several contexts",
+              "problem": "The claim is vague and unsourced; the CJEU's relevant ruling (Breyer, C-582/14) concerned dynamic IP addresses held by a website operator where the user could be identified via third-party data, and the answer does not state the identifiability condition that actually governs the conclusion.",
+              "severity": "minor",
+              "fix": "Cite the identifiability test from Breyer accurately: an IP is personal data where the holder can reasonably identify the person, including via additional data held by others."
+            },
+            {
+              "where": "Controller and processor roles: the company is likely a processor... The right to erasure (Article 17) is a customer-level and data-subject-level obligation that the processor supports",
+              "problem": "Mostly correct, but the answer gives no basis for the 'likely' processor characterisation beyond assertion, and it does not note that where the company determines purposes for its own telemetry or audit logs it may act as controller for those data, which affects the retention analysis for infrastructure and audit logs.",
+              "severity": "minor",
+              "fix": "State that the processor role applies to customer content, while logs the company generates for its own security and operations may make it a controller for those, and the schedule must be analysed under the controller role for those classes."
+            },
+            {
+              "where": "Keep the deletion certificates for terminated customers... logs show the job ran and deleted what it reported",
+              "problem": "The proof mechanism is sound in principle, but the answer does not address that the audit log recording deletions itself holds personal data (tenant identifiers, timestamps), so the deletion record must be retained while the data it describes is deleted; this tension is unresolved.",
+              "severity": "minor",
+              "fix": "Specify that deletion records are kept with tenant-pseudonymous identifiers or a retention basis separate from the deleted data, and state that this is a documented accountability justification."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2920,
+            "outputTokens": 1984,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00129476
+          },
+          "latencyMs": 7191,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1032,
+          "costUsd": 0.00129476,
+          "text": "Recommendation: adopt a tiered retention schedule in which application logs are kept 30 days, infrastructure logs 30 to 90 days, audit logs 13 months, and database backups 35 days, with a documented exception path to 90 days. Customer-specific deletion is executed by a termination workflow rather than by waiting for natural expiry. The schedule is deliberately short for data that holds personal data and long only for data whose purpose, security accountability, requires it. Keep the policy to one page, owned by the security lead, reviewed annually, and enforced by automation so six engineers are not performing manual deletions.\n\nApplication logs: 30 days. These carry user identifiers and free text users typed, the riskiest content the company holds. Their operational purpose (debugging, incident response) is served by a few weeks of history. Thirty days aligns the log horizon with the contractual promise and minimises the population of personal data to be governed. Where a specific incident requires longer retention, export the relevant slice to an incident record with a documented justification and its own expiry date, rather than extending the whole log store. Consider redacting or hashing free-text fields at ingestion so sensitive content never reaches long-lived stores.\n\nInfrastructure logs: 30 to 90 days. IP addresses are personal data under GDPR where they can be linked to a person, and the Court of Justice has treated dynamic IPs as such in several contexts, so treat them as personal data. Keep them 30 days by default, extending to 90 days only for network and security forensics where the justification is written down. Pseudonymise or truncate IP addresses, for example by zeroing the last octet, after a short window. This reduces identifiability while preserving aggregate analytics.\n\nAudit logs: 13 months. Security wants at least a year. Thirteen months covers a full annual cycle plus a margin for a review that starts late, and matches common practice for access and admin-action records. Audit logs record who did what to customer data, so they are themselves personal data and must be covered by the deletion workflow for terminated customers, except where a legal obligation or a documented legitimate interest in defending claims requires retention. Store them in a separate, access-restricted location with their own schedule so they do not leak into application-log handling.\n\nDatabase backups: 35 days, with a documented path to 90. Current 90-day daily backups are the hardest item, because backups are where a 30-day deletion promise is most often broken. A 35-day window gives about a month of point-in-time recovery plus margin. It does not, however, fit inside a 30-day promise by itself. A backup taken on day 1 of a tenant's life persists until about day 36 after it is taken, so a customer's data can remain in backups for up to 35 days after termination even if live deletion is completed on day 30. If the window is kept at 35 days, the contract must disclose a backup persistence period of up to 35 days after termination. Worst case under 90-day retention is about 90 days after termination, which is a materially larger gap and should be stated as such. If operational recovery needs 90 days, keep it only with that disclosure and a restore prohibition in place.\n\nHonouring the 30-day promise when backups and logs live longer. The honest position is that live data and application and infrastructure logs can be deleted within 30 days through the workflow below, while backups cannot be instantly purged. The contract should say so. For backups, state that the customer's data persists in encrypted backups until they age out under the backup schedule (up to 35 days, or up to 90 days on the exception path), and that backup restores are not performed to reintroduce deleted data. The GDPR does not set a specific rule for backup erasure. Rotation-based deletion is a position the controller or processor must justify under its documented instructions and technical protections, namely encryption, restricted access, and no restoration into active use. Counsel should confirm that position before the company relies on it, and the company should not claim an erasure guarantee it cannot deliver.\n\nAutomatic enforcement and proof. Use scheduled jobs (cron or the cloud provider's lifecycle rules) to expire objects by age: log-store retention policies, object-storage lifecycle rules for backups, and a nightly job that deletes audit-log entries beyond 13 months. For termination, a workflow ticket triggers deletion of the tenant's identifiers across stores, with a checklist. To prove the schedule ran, have each job write a structured record (job name, timestamp, rows or objects deleted, result) to an append-only store, and periodically sample stores to confirm no data older than the limit remains. Alert on job failure. Keep deletion certificates for terminated customers. Be precise in what is claimed: the logs show the job ran and deleted what it reported, not that every replica was erased.\n\nGDPR concepts the schedule rests on. Storage limitation (Article 5(1)(e)): personal data kept no longer than necessary for the purposes, which is the basis for the short periods. Data minimisation (Article 5(1)(c)): collect and keep only what is needed, supporting redaction of free text. Security of processing (Article 32) and accountability (Article 5(2)) justify audit logs and the need to evidence the controls. Controller and processor roles: the company is likely a processor for customer data, acting on the customer's documented instructions, including deletion on termination, and the data processing agreement should state retention and deletion terms. The right to erasure (Article 17) is a customer-level and data-subject-level obligation that the processor supports rather than decides. For US customers, state-level laws and contract terms govern similarly but differ in detail, so GDPR analysis should not be assumed to transfer unchanged.\n\nCaveats and open questions. This is a design, not legal advice. Counsel should confirm the processor position, the backup-erasure position and any sector rules that impose longer retention. Open questions: whether any customer requires longer retention by contract, whether the 35-day backup window meets recovery objectives, where audit logs will be hosted and who can access them, and whether a privacy impact assessment is needed given the free-text content. Revisit the schedule annually and whenever a new data class is added.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2523,
+            "outputTokens": 1262,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0008965
+          },
+          "latencyMs": 6505,
+          "attempts": 1,
+          "costUsd": 0.0008965,
+          "findings": [
+            {
+              "where": "Honouring the 30-day promise ... live data and application and infrastructure logs can be deleted within 30 days through the workflow below",
+              "problem": "The answer says the termination workflow deletes live data and logs within 30 days, but the 30-day application-log and infrastructure-log horizons already expire on their own. Infrastructure logs held 30 to 90 days, and any exception path to 90 days, are not covered by the 30-day guarantee, and the answer does not say the workflow purges them early for terminated tenants.",
+              "severity": "major",
+              "fix": "State explicitly that the termination workflow purges the tenant's identifiers from application logs, infrastructure logs (including any extended forensic copies) and audit logs within 30 days, and that the 90-day exception is excluded from or handled within that deadline."
+            },
+            {
+              "where": "Database backups: 35 days ... A backup taken on day 1 of a tenant's life persists until about day 36 after it is taken, so a customer's data can remain in backups for up to 35 days after termination",
+              "problem": "The arithmetic is internally consistent, but the recommendation to keep a 35-day window still leaves a backup persistence gap of up to 35 days after termination, which the answer itself acknowledges breaks the 30-day promise; the answer then leaves the contract disclosure as optional ('If the window is kept') rather than deciding it.",
+              "severity": "major",
+              "fix": "Make a definite choice: either shorten backup retention to 30 days or less so the promise holds for backups, or commit to disclosing the up-to-35-day backup persistence in the contract and DPA, and state which option is recommended."
+            },
+            {
+              "where": "Audit logs: 13 months ... matches common practice for access and admin-action records",
+              "problem": "The answer asserts that 13 months matches common practice without any basis; no source or rationale beyond 'a full annual cycle plus margin' is given, and the security lead's stated requirement is only 'at least a year'.",
+              "severity": "minor",
+              "fix": "State the basis for 13 months as a reasoned choice (annual review cycle plus margin) and drop or substantiate the claim of common practice."
+            },
+            {
+              "where": "Infrastructure logs: ... Keep them 30 days by default, extending to 90 days only for network and security forensics",
+              "problem": "The answer claims IP addresses are personal data and that the CJEU has 'treated dynamic IPs as such in several contexts', which is vague and unsourced; the stated authority is not named, so the claim cannot be checked.",
+              "severity": "minor",
+              "fix": "Name the specific CJEU judgment (for example Breyer, C-582/14) and state the holding accurately: dynamic IP addresses are personal data where the controller has legal means to identify the user, rather than an open-ended 'several contexts' claim."
+            },
+            {
+              "where": "The GDPR does not set a specific rule for backup erasure. Rotation-based deletion is a position the controller or processor must justify",
+              "problem": "The answer leaves the company's role ambiguous (processor for customer data, yet it frames erasure decisions as controller-or-processor), and never says which party bears the Article 17 erasure duty for backups.",
+              "severity": "minor",
+              "fix": "Clarify that as processor the company acts on the customer's documented deletion instruction, and that the customer as controller decides whether rotation-based backup deletion is an acceptable erasure position, subject to counsel review."
+            },
+            {
+              "where": "Automatic enforcement and proof ... periodically sample stores to confirm no data older than the limit remains",
+              "problem": "The answer says job logs prove deletion ran, but a job that reports success can still miss data; the sampling step is described without a method or frequency, so it does not show the schedule is enforced.",
+              "severity": "minor",
+              "fix": "Specify the sampling method and frequency (for example a weekly query for records older than each limit in each store) and record the sampling results in the same append-only store."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3135,
+            "outputTokens": 2157,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00140276
+          },
+          "latencyMs": 7866,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1117,
+          "costUsd": 0.00140276,
+          "text": "Recommendation: adopt a tiered retention schedule in which application logs are kept 30 days, infrastructure logs 30 days by default (with a documented exception to 90 days for security forensics), audit logs 13 months, and database backups 35 days. Make an explicit decision on backups: the company will disclose in the customer contract and DPA that encrypted backups may hold a terminated customer's data for up to 35 days after termination, and will not claim a 30-day erasure guarantee for backups. Customer-specific deletion is executed by a termination workflow that purges the tenant from live stores and logs within 30 days rather than waiting for natural expiry. The schedule is deliberately short for data holding personal data and long only where security accountability requires it. Keep the policy to one page, owned by the security lead, reviewed annually, and enforced by automation so six engineers are not performing manual deletions.\n\nApplication logs: 30 days. These carry user identifiers and free text users typed, the riskiest content the company holds. Their operational purpose (debugging, incident response) is served by a few weeks of history, and thirty days aligns the log horizon with the contractual promise and minimises the population of personal data to govern. Where a specific incident requires longer retention, export the relevant slice to an incident record with a documented justification and its own expiry date rather than extending the whole log store. Redact or hash free-text fields at ingestion so sensitive content never reaches long-lived stores.\n\nInfrastructure logs: 30 days by default, extended to 90 days only for network and security forensics where the justification is written down. IP addresses are personal data under GDPR where they can be linked to a person, and the Court of Justice has treated dynamic IPs as such in several contexts, so treat them as personal data. Pseudonymise or truncate addresses, for example by zeroing the last octet, after a short window to reduce identifiability while preserving aggregate analytics. Any forensic copy held beyond 30 days is tagged with the tenant so the termination workflow can purge it within the 30-day deadline.\n\nAudit logs: 13 months. Security wants at least a year. Thirteen months covers a full annual cycle plus a margin for a review that starts late, and matches common practice for access and admin-action records. Audit logs record who did what to customer data, so they are themselves personal data. The termination workflow purges a terminated tenant's identifiers from them within 30 days, except where a legal obligation or a documented legitimate interest in defending claims requires retention, and any such retained residue is minimised and access-restricted. Store audit logs in a separate, access-restricted location with their own schedule so they do not leak into application-log handling.\n\nDatabase backups: 35 days. Current 90-day daily backups are the hardest item, because backups are where a 30-day deletion promise is most often broken. A 35-day window gives about a month of point-in-time recovery plus margin. It does not fit inside a 30-day promise. A backup taken on day 1 of a tenant's life persists until about day 36 after it is taken, so a customer's data can remain in backups for up to 35 days after termination even if live deletion completes on day 30. We recommend keeping 35 days and disclosing this persistence period in the contract and DPA, rather than shortening to 30 days, which would leave almost no recovery margin. If operational recovery truly needs 90 days, that is a materially larger gap (up to about 90 days after termination) and should be disclosed as such, with a restore prohibition in place; we do not recommend it as the default.\n\nHonouring the 30-day promise when backups and logs live longer. The honest position is that live data, application logs, infrastructure logs and audit logs for a terminated tenant can be purged within 30 days through the workflow below, including any extended forensic copies and exception slices. Backups cannot be instantly purged. The contract should say so: the customer's data persists in encrypted backups until they age out under the backup schedule (up to 35 days after termination), and backup restores are not performed to reintroduce deleted data. The GDPR does not set a specific rule for backup erasure. Rotation-based deletion is a position the controller or processor must justify under its documented instructions and technical protections: encryption, restricted access, and no restoration into active use. Counsel should confirm that position before the company relies on it, and the company should not claim an erasure guarantee it cannot deliver.\n\nAutomatic enforcement and proof. Use scheduled jobs (cron or the cloud provider's lifecycle rules) to expire objects by age: log-store retention policies, object-storage lifecycle rules for backups, and a nightly job that deletes audit-log entries beyond 13 months. For termination, a workflow ticket triggers deletion of the tenant's identifiers across all stores, with a checklist and a 30-day deadline tracked on the ticket. To prove the schedule ran, have each job write a structured record (job name, timestamp, rows or objects deleted, result) to an append-only store, periodically sample stores to confirm no data older than the limit remains, and alert on job failure. Keep deletion certificates for terminated customers. Be precise about what is claimed: the logs show the job ran and deleted what it reported, not that every replica was erased.\n\nGDPR concepts the schedule rests on. Storage limitation (Article 5(1)(e)): personal data is kept no longer than necessary for the purposes, which is the basis for the short periods. Data minimisation (Article 5(1)(c)): collect and keep only what is needed, supporting redaction of free text. Security of processing (Article 32) and accountability (Article 5(2)) justify audit logs and the need to evidence the controls. Controller and processor roles: the company is likely a processor for customer data, acting on the customer's documented instructions including deletion on termination, and the data processing agreement should state retention and deletion terms. The right to erasure (Article 17) is a data-subject obligation that the controller decides and the processor supports. For US customers, state-level laws and contract terms govern similarly but differ in detail, so GDPR analysis should not be assumed to transfer unchanged.\n\nCaveats and open questions. This is a design, not legal advice. Counsel should confirm the processor position, the backup-erasure position, the 35-day backup disclosure and any sector rules that impose longer retention. Open questions: whether any customer requires longer retention by contract, whether the 35-day backup window meets recovery objectives, where audit logs will be hosted and who can access them, and whether a privacy impact assessment is needed given the free-text content. Revisit the schedule annually and whenever a new data class is added.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00553162,
+    "elapsedMs": 39553,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1117,
+  "wordBudget": 900
+}

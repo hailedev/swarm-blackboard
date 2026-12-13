@@ -1,0 +1,72 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:09:04.363Z",
+  "spentUsd": 0.00170675,
+  "outcome": "answered",
+  "text": "Recommendation: adopt a tiered retention policy in which application logs are kept 30 days, infrastructure logs 30 days by default (extendable to 90 days only with a written forensic justification), audit logs 13 months, and database backups 35 days on a rolling basis. Customer-specific deletion on termination is executed by a tenant-scoped workflow that clears live data and identifiable log entries within 30 days, and backup copies are disclosed in the contract as persisting until their rotation expires. The schedule is short for data that holds personal data and long only for the record that security accountability genuinely requires. It should be a short written policy owned by one named engineer, reviewed annually, and enforced by automation so six engineers are not performing manual deletions.\n\nApplication logs (30 days). These carry user identifiers and sometimes free text typed by users, which is the riskiest content the company holds. Their operational purpose, debugging and incident response, is served by a few weeks of history, and thirty days aligns the horizon with the contractual promise and shrinks the population of personal data to govern. Where an incident needs longer retention, the relevant slice should be exported to an incident record with its own documented justification and expiry date, rather than extending the whole store. Free-text fields should be redacted or hashed at ingestion and request bodies should not be logged at all, so sensitive content never reaches long-lived stores.\n\nInfrastructure logs (30 days, up to 90 on justification). IP addresses are personal data under GDPR Article 4(1) where the controller can reasonably identify the individual, which is generally true for a SaaS provider holding authenticated account data. The Court of Justice's Breyer judgment supports treating them this way. A 30-day default is preferable; extend to 90 days only for a concrete, documented network-security or DDoS-analysis need, since longer retention must be justified under storage limitation. Truncating IPv4 addresses (for example to /24) or hashing them with a rotating salt after a short window reduces identifiability while preserving aggregate analytics.\n\nAudit logs (13 months). The security lead's requirement of at least a year is reasonable for records of administrative and security-relevant actions. Thirteen months gives a margin so that a full year of activity can always be reconstructed, and it supports detecting account compromise and answering customer security reviews, which usually look back twelve months. Audit records should capture actor, action and timestamp rather than customer content, which keeps their personal-data footprint small. They are still personal data, so on termination they fall under the same deletion rule, with a documented exception only where a legal obligation or a defined legitimate interest in defending claims requires retention. Store them in a separate, access-restricted location with their own schedule.\n\nDatabase backups (35 days rolling). The current 90-day daily backup is the hardest item, because backups are where a 30-day deletion promise is most often broken. Thirty-five days gives a month of recovery points with margin and shortens the period in which deleted data persists. If the business genuinely needs 90 days for disaster recovery, keep it, but record that as a deliberate decision with its reason, and accept that the contract must then describe a longer residual window.\n\nHonouring the 30-day promise. Backups and some logs will outlive thirty days, so the promise cannot be met by deleting from production alone, and the contract should say so plainly. On termination, a tenant-scoped deletion job removes the customer's live data from all stores within 30 days. Application and infrastructure logs are purged of that tenant's entries within the same window where they are indexed by tenant; where they are not, they expire under their own short schedule, which is why the 30-day log horizons matter. For backups, state in the customer contract and data processing agreement that copies persist in encrypted backups until the 35-day rotation expires, that they are not restored except for recovery, and that any restore re-runs the deletion job for terminated tenants so deleted data cannot be reintroduced. The effective maximum persistence after termination is then stated as 30 days for live data and up to about 65 days for backups. Do not claim instant erasure or that backups are purged within 30 days, because the arithmetic does not support it. Crypto-shredding through per-tenant keys is a worthwhile improvement if the platform can support it, but it should be verified against the provider's actual key-destruction behaviour before it is promised.\n\nAutomatic enforcement and proof. Use scheduled automation rather than people: object-storage lifecycle rules on log buckets, backup rotation settings, a nightly job that expires audit entries beyond thirteen months, and a tenant-deletion job triggered by a termination ticket with a checklist. Each job writes a structured record (job name, tenant identifier where relevant, timestamp, objects or rows affected, success or failure) to an append-only store, and failures raise alerts. To show the schedule ran, retain these run records, export and version-control the lifecycle and retention configuration, keep deletion records for terminated customers, and sample stores periodically to confirm no data older than its window remains. Be precise about what this proves: the records show that each mechanism executed and what it reported, not that every replica was physically erased, so spot-check restores in a test environment and keep the deletion records minimal so they do not become another personal-data store.\n\nGDPR concepts the schedule rests on. Storage limitation (Article 5(1)(e)) requires personal data to be kept no longer than necessary for its purposes and is the basis for the short periods. Data minimisation (Article 5(1)(c)) supports redaction, truncation and not logging request bodies. Security of processing (Article 32) and accountability (Article 5(2)) justify the audit logs and the need to evidence that controls operate. Controller and processor roles matter: for customer data the company is typically a processor under Article 28, acting on the customer's documented instructions, including deletion and return on termination, and the data processing agreement should state these terms. The right to erasure (Article 17) belongs to the customer's end users and is supported by the processor through the customer rather than decided by the company. US customers raise state-law and contract questions that differ in detail, so GDPR analysis should not be assumed to transfer unchanged.\n\nCaveats and open questions. This is a design, not legal advice, and it does not by itself establish compliance with either the EU or US regimes. Counsel should confirm the controller or processor position for each data class, the backup-erasure wording, any sector or tax rule requiring longer retention of billing records, and any customer contract that demands different periods. Open questions include whether the 35-day backup window meets recovery objectives, where audit logs will be hosted and who may access them, whether 30 days suffices for security monitoring of infrastructure logs, and whether a privacy impact assessment is warranted given the free-text content. Treat the first real termination, handled end to end, as the best test of whether the mechanisms work, and revisit the schedule annually and whenever a new data class is added.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 935,
+        "costUsd": 0.0010206,
+        "latencyMs": 10771,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 812,
+        "costUsd": 0.0009266,
+        "latencyMs": 9616,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 792,
+        "costUsd": 0.0008691,
+        "latencyMs": 9730,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5715,
+        "outputTokens": 2251,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00170675
+      },
+      "latencyMs": 9907,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1174,
+      "costUsd": 0.00170675
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.00452305,
+    "elapsedMs": 40024,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1174,
+  "wordBudget": 900
+}

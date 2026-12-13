@@ -1,0 +1,31 @@
+{
+  "problemId": "eu-log-retention",
+  "alias": "haiku",
+  "run": 2,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:15:28.755Z",
+  "spentUsd": 0.0009066,
+  "text": "Recommendation: adopt a tiered retention schedule in which application logs are kept 30 days, infrastructure logs 30 to 90 days, audit logs 13 months, and backups 35 days, with customer-data deletion on termination completed within 30 days for all live systems and within the backup expiry window for backups, documented as a contractual exception that customers are told about in advance. Keep the schedule short enough that six engineers can run it without a compliance team, and make every deletion automatic rather than a manual task someone must remember.\n\nApplication logs contain user identifiers and free text, which is the most sensitive and least necessary class. Thirty days covers debugging, incident response for recent events, and short-horizon abuse investigation; there is little operational reason to keep raw free text longer. Where a longer view is needed, store aggregated or pseudonymised metrics rather than raw records. Infrastructure logs carrying IP addresses serve security monitoring and capacity work. Thirty days of full-fidelity logs with IP addresses, extended to 90 days only for security-relevant events such as authentication failures, gives a defensible balance; IP addresses are personal data under GDPR, so the shorter the period the better, and the 90-day tier should be justified by a named purpose.\n\nAudit logs record who did what to customer data and administrative settings. The security lead's requirement for at least one year is reasonable: 13 months gives a rolling year plus a margin for an annual review. Audit logs should exclude free text and minimise identifiers where possible, which reduces the personal-data footprint and makes the longer period easier to justify. Backups are kept 35 days rather than 90 because the 90-day window is longer than any recovery scenario the team has described; shortening it reduces the period in which deleted customer data still exists. If a longer restore horizon is genuinely needed, it should be a separate, explicitly approved decision.\n\nThe 30-day promise cannot be met by deleting live data alone while backups and some logs survive longer. The honest approach is layered. Live databases and application logs are purged within 30 days of termination through an automated job keyed to the tenant. Backups are not edited in place, which is technically unsafe; instead the policy relies on backup expiry: after termination, the tenant's data persists in backups only until the last backup containing it ages out, which the 35-day cap bounds to roughly 35 days plus the processing window. Where the contract requires strictly 30 days, the contract should state that backups are purged on their normal rotation, no later than 35 days, and sales should not sign stricter terms without an engineering check. Restores of backups must not reinstate data for a terminated tenant; a restore procedure should include a deletion step that reapplies termination purges.\n\nEnforcement should use automation the team does not have to remember. Concretely: a scheduled job (cron or the cloud scheduler) runs nightly, deletes log records and database rows past their retention, and writes a structured record of each run (timestamp, scope, rows or objects removed, exit status). Object-storage lifecycle rules handle log archives and backups natively. A termination event triggers a tenant purge workflow with a ticket and a completion record. Proof comes from retaining the run records themselves, which contain no personal data, and from periodic spot checks: query for records older than the limit and confirm zero results, and restore a test backup to confirm terminated tenants are absent. Monitoring should alert when a job fails or produces no output, because a silent failure is the main risk.\n\nThe schedule relies on several GDPR concepts. Storage limitation (Article 5(1)(e)) requires personal data to be kept no longer than necessary for the purpose, which is the basis for each period. Data minimisation (Article 5(1)(c)) supports excluding free text from audit logs and aggregating where possible. Controllers and processors matter here: for customer data the company is usually a processor under Article 28, acting on the customer's instructions, so the 30-day deletion promise is a processor obligation and retention beyond it needs the customer's agreement; for its own account and usage data it is a controller. Article 17 (erasure) and Article 32 (security of processing, which covers retaining audit logs) are also relevant. Storage limitation does not prohibit retaining data for legitimate security purposes; it requires that the period be justified and documented.\n\nCaveats and open questions: the periods are proposals that need a documented legal review, and I am not giving a legal opinion. Whether the company is controller or processor for each dataset, whether EU-US transfers create additional obligations, and whether any sector rules apply should be confirmed with counsel. The backup window assumes the restore horizon is genuinely shorter than 35 days; that should be tested. Claims about automatic deletion are only as good as the jobs that implement them, so the policy should be treated as true only after a first full run has been verified. Finally, a six-person team should name one owner for the schedule and review it annually.",
+  "words": 838,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2695,
+    "usage": {
+      "inputTokens": 1061,
+      "outputTokens": 1601,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0009066
+    },
+    "latencyMs": 10277,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

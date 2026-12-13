@@ -1,0 +1,72 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:15:48.715Z",
+  "spentUsd": 0.0016720500000000002,
+  "outcome": "answered",
+  "text": "Recommendation: adopt a tiered retention policy in which application logs are kept 30 days, infrastructure logs 30 days by default with a justified 90-day tier for security-relevant events, audit logs 13 months, and daily backups 35 days. Customer-data deletion on termination is completed within 30 days across all live stores, and backup copies age out within the 35-day rotation after that purge. The central design choice is to separate the 30-day contractual promise from the physical lifetime of backups, and to state that difference openly in the contract rather than claiming every copy disappears on day 30. Because six engineers run this with no compliance function, every period should be enforced by platform configuration and scheduled jobs rather than by people remembering to delete things.\n\nApplication logs carry user identifiers and free text, the highest-risk class, because users sometimes type personal data into fields that end up in logs. Keep them 30 days. That covers incident investigation, recent support escalations and a monthly review cycle, and it keeps the set of personal data held short. Hash or pseudonymise user identifiers at ingestion where debugging does not need them, and strip or redact free-text fields by default, with known patterns such as email addresses and card numbers removed before storage. Where a longer view is needed, keep aggregated or pseudonymised metrics rather than raw records.\n\nInfrastructure logs contain IP addresses, which are personal data under GDPR when they can be linked to a person, as they usually can for authenticated sessions. Keep full-fidelity records for 30 days for operational and security triage. Extend only security-relevant sources, such as firewall and authentication-failure events, to 90 days, and record the named purpose for that tier in writing so it is not an unexplained exception. Truncate or pseudonymise IP addresses where full precision is not needed.\n\nAudit logs record who did what to customer data and to administrative settings. The security lead's requirement for at least a year is reasonable for accountability and incident reconstruction. Thirteen months gives a rolling year plus a month of slack, so an incident found late in the year still has full coverage. Limit content to actor, action, target and timestamp, and exclude customer free text and payloads, so the longer tier holds the minimum personal data. Where a legal claim is anticipated, a legal hold can suspend deletion for specific records, and that hold must be logged.\n\nBackups are the hardest case. Daily backups kept for 90 days mean a deleted record can persist up to 90 days after removal from live systems, which breaks a 30-day promise read literally. Reduce retention to 35 days. That covers a typical recovery need and the 30-day promise plus a short buffer, and it roughly halves the window in which deleted data persists. A longer point-in-time window should be an explicit exception with an owner and a review date, not a default.\n\nHonouring the 30-day promise: the company controls live stores, so it commits to purging a terminated tenant's rows, caches, search indexes, object storage and log records within 30 days of the termination effective date. Backups cannot be edited to remove one customer's rows without corrupting the backup set, so the honest position is that the last backup containing the tenant's data expires within the 35-day rotation after the live purge. The contract and data processing addendum must state this precisely, as a bounded backup-expiry window rather than an immediate purge from every copy. If an enterprise customer demands stricter treatment, the alternative is per-tenant encryption with destruction of the tenant key (crypto-shredding), which renders backup copies unreadable without rewriting them. That adds engineering cost the team should weigh before promising it. A restore procedure must reapply termination purges so that restored backups do not reinstate a terminated tenant's data.\n\nAutomatic enforcement: use native platform features rather than custom scripts. Set lifecycle rules on the log store and object storage, set database backup retention to 35 days, and run a scheduled, idempotent tenant-purge job triggered by the termination event in the account or billing system. Each run writes a structured record containing the job identifier, scope (tenant or data class), counts of records and objects removed, start and end times, and outcome, stored in an append-only location separate from the data being deleted. Keep lifecycle and job configuration in version control so changes are reviewable.\n\nProving the mechanisms ran: a log that says a job succeeded is weak evidence alone. Pair it with a monitor that alerts when an expected run is missing or produces no output, because silent failure is the main risk, and with a weekly independent query that looks for data belonging to terminated tenants older than 30 days and alerts on any non-empty result. Retain the run records, the query results and periodic exports of lifecycle configuration as the evidence bundle. Be precise about the claim: the team can show that scheduled deletions executed and that sampled stores conformed at the times checked. It cannot prove that no copy exists anywhere, including laptops, exports and third-party tools, unless those are inventoried and covered by the same controls.\n\nGDPR concepts: the schedule rests on storage limitation (Article 5(1)(e)), which requires personal data to be kept no longer than necessary for the purpose, and data minimisation (Article 5(1)(c)), which drives stripping free text and hashing identifiers. Accountability (Article 5(2)) requires the company to demonstrate compliance, which is what the run records serve. For customer data the company is usually a processor under Article 28, so the deletion duty at the end of services, including Article 28(3)(g), flows from the customer's instructions and the processing addendum, and retention beyond the promise needs the customer's agreement. For its own account and usage data it is a controller. Security logging may rely on legitimate interests (Article 6(1)(f)) or Article 32, but that basis must be documented in a balancing assessment rather than assumed. Erasure under Article 17 is also relevant.\n\nCaveats and open questions: this is not legal advice and has not been reviewed by counsel. Counsel should confirm controller or processor status per dataset, whether the audit-log content and the 90-day security look-back are lawful as set out, whether EU-US transfers add obligations, whether US state privacy laws differ, whether legal holds or sector rules override these periods, and whether the backup-expiry wording in the contracts is acceptable. The 35-day backup window assumes the genuine restore horizon is shorter, which should be tested. Treat the automatic deletion claims as true only after a first full run has been verified. Name one owner for the schedule, and review it annually and whenever a new data source is added.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1002,
+        "costUsd": 0.0010431,
+        "latencyMs": 10913,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 838,
+        "costUsd": 0.0009066,
+        "latencyMs": 10277,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 913,
+        "costUsd": 0.0009756,
+        "latencyMs": 10632,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5933,
+        "outputTokens": 2138,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0016720500000000002
+      },
+      "latencyMs": 9311,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1107,
+      "costUsd": 0.0016720500000000002
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.00459735,
+    "elapsedMs": 41133,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1107,
+  "wordBudget": 900
+}

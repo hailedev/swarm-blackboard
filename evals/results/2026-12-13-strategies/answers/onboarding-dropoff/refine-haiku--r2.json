@@ -1,0 +1,203 @@
+{
+  "problemId": "onboarding-dropoff",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:28:39.135Z",
+  "spentUsd": 0.00455022,
+  "outcome": "answered",
+  "text": "Recommendation: spend the first two weeks confirming where the 40% loss concentrates and why, using funnel cuts and cheap qualitative probes. Then run one primary experiment in weeks three and four that reorders and defers steps rather than removing anything. Be clear from the outset that at current traffic (about 1,200 sign-ups a month, roughly 600 per arm) a readable result on a five-point effect takes two to three months, not four weeks. The four-week decision therefore rests on diagnostics and a provisional interim read, unless the team accepts a larger minimum detectable effect that fits the window.\n\nRanked likely causes. (1) Connect a data source is the most probable main drop-off: it needs credentials, permissions and data the user may not have at sign-up time, and it is often the first step that blocks on someone else. Confirm by checking whether drop-off concentrates at this step, with many users who reached it and left without an error event, and whether completion rises for teams whose admin already had credentials ready. Rule out if the drop concentrates earlier and the connect step's entry rate is itself low. (2) Invite teammates is second: many small-team founders sign up alone and cannot invite anyone yet, so a mandatory invite with no skip creates a dead end. Confirm if the step shows a sharp exit among single-seat accounts or among users who entered zero emails; rule out if completion is flat across team-size proxies such as email domain. (3) First dashboard is third: users without data see a blank builder that feels like failure. Confirm if users who connect a source complete the dashboard at a much lower rate than those with sample data available; rule out if dashboard completion is high among those who reach it. (4) Account and workspace naming are least likely, since they are short. Confirm only if time-on-step data shows unexpectedly high exits there, which would point to form friction or validation errors.\n\nTwo-week diagnostic plan. Week one: instrument the flow with per-step timing, error events and exit reasons on each screen. Segment funnels by plan, team-size proxy, acquisition channel and device, and check whether drop-off is driven by a small set of browser or validation errors. In parallel, run five to eight short remote calls with recent non-completers, recruited from users who did not finish within 48 hours, asking them to narrate what they were trying to do where they stopped. Add a one-question exit survey on the abandonment screen. Week two: analyse the segmented funnels against the ranked hypotheses, write each cause up with what the data showed, and select the one or two hypotheses best testable by a reorder or deferral. Record the single-seat share of sign-ups, since it sets the traffic available to any segment-level test. Keep the designer on wireframes for the chosen variants so engineering time is not wasted.\n\nExperiment A (weeks three and four): move the connect-data-source step after the first dashboard, offering a sample dataset so the dashboard can be built immediately, and make connection a deferred prompt on the dashboard. Hypothesis: users who reach a value moment before the credential-heavy step will complete setup at a higher rate, because the dashboard supplies motivation and lowers the cost of stopping. Control is the current order; variant is the reordered flow with sample data. Primary metric: proportion of sign-ups completing all five steps within seven days. Sample: with a baseline near 60% completion, a five-point minimum detectable effect, 80% power and alpha 0.05 require roughly 1,250 to 1,400 users per arm. At about 600 sign-ups per arm per month, that is two to two and a half months of elapsed traffic plus the seven-day window. Experiment A therefore cannot reach a pre-registered read inside this cycle at the five-point effect. If the team wants a readable result within the window, it must accept a much larger minimum detectable effect, which only a large structural change is likely to clear; otherwise the experiment is a longer-running test whose week-four status is interim only.\n\nExperiment B, deferred unless traffic allows: make the invite step optional with a deferred nudge after first login, and allow a solo-workspace path. Hypothesis: single-user founders stop at the invite gate, and a skippable step with a later prompt converts them without reducing invitations among users who would have invited anyway. Running it alongside Experiment A would halve the traffic each sees and risk interaction effects. Restricting it to single-seat sign-ups shrinks the sample further: if single-seat accounts are a small fraction of the 1,200 monthly sign-ups, its per-arm sample will not be reached in two weeks. Use the single-seat share from week two to compute its sample explicitly; if that sample is not reachable in the window, drop Experiment B from this cycle and keep the invite change as a candidate for shipping on diagnostics. Primary metric: setup completion within seven days; guardrail: teammate invitations sent within fourteen days.\n\nDeciding what to ship at week four. Decide in advance and fix one minimum detectable effect (five points) so the experiment design and the ship rule use the same number. Ship a variant if its primary metric improves by at least that effect with a confidence interval excluding zero, and no guardrail such as invitation rate or dashboard quality degrades beyond a set margin. Where an experiment is still running at week four, treat its interim read as provisional and never ship on it alone. A reversible structural change may ship on directional evidence only if both conditions hold: the week-one and week-two diagnostics point clearly at the same cause the change targets, and the interim read meets a numeric floor set in advance, for example a point estimate of at least plus two points on the primary metric with all guardrails within their margins. The change ships behind a feature flag with the control kept available and labelled provisional. If results are inconclusive and the diagnostics are weak, do not ship a structural change; ship only copy and error fixes found in week one, which carry little risk, and schedule a longer test.\n\nCaveats: two to four weeks of data cannot reliably detect small lifts; seasonal sign-up mix can bias comparisons; and five interviews reveal hypotheses rather than proportions, so treat qualitative findings as direction only.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 892,
+        "costUsd": 0.0009743999999999999,
+        "latencyMs": 10608,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2318,
+            "outputTokens": 1624,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.001057
+          },
+          "latencyMs": 8597,
+          "attempts": 1,
+          "costUsd": 0.001057,
+          "findings": [
+            {
+              "where": "Experiment A sample calculation: \"detecting a five-point lift at 80% power and alpha 0.05 needs roughly 1,500 users per arm, so about three to four weeks at current traffic\"",
+              "problem": "Arithmetic is inconsistent. With ~1,200 sign-ups/month split into two arms (~600 per arm per month) and about 1,500 needed per arm, the test takes roughly 2.5 months, not 3-4 weeks. Also a 60% baseline with a 5-point lift needs roughly 1,250-1,400 per arm at 80% power, but the timing claim does not follow from the stated traffic.",
+              "severity": "blocking",
+              "fix": "Recompute per-arm sample from baseline and effect size, convert to elapsed time at 600 sign-ups per arm per month (or the actual split), and state honestly that a readable result needs roughly two to three months at current traffic, or change the primary metric/effect to something detectable in two to four weeks (e.g. earlier-step completion or a larger minimum effect)."
+            },
+            {
+              "where": "Experiment B: \"at full traffic each arm needs roughly 1,500 users, which will take about three weeks\" and the proposal to run it alongside Experiment A",
+              "problem": "The same traffic error recurs: 1,500 per arm at ~600 per arm per month is about 2.5 months, not three weeks. Running two overlapping experiments on the same population also halves the traffic each one sees, further lengthening the time, which the answer does not account for.",
+              "severity": "blocking",
+              "fix": "Recompute sample time for each experiment at the traffic each actually receives under overlap, and either restrict Experiment B to a segment (e.g. single-seat sign-ups, where the hypothesis applies) with an explicit sample for that segment, or drop one experiment so the four-week constraint can be met."
+            },
+            {
+              "where": "Experiment A: \"baseline near 60% completion\"",
+              "problem": "The problem states 40% never finish setup, so baseline completion is about 60%, which is consistent, but the answer then says the four-week window is tight while also planning a seven-day primary metric starting in week three; combined with the timing error, the experiment cannot both start in week three and read in week four as the answer implies.",
+              "severity": "major",
+              "fix": "State the actual read date: experiments starting in week three with a seven-day completion window cannot be read until the sample fills, so the ship decision at week four must be made on interim or provisional data, and the plan should say so explicitly rather than implying a clean read."
+            },
+            {
+              "where": "Deciding what to ship: \"Ship a variant if its primary metric improves by at least the pre-set minimum effect (suggest three to five points) with a confidence interval that excludes zero\"",
+              "problem": "The decision rule conflicts with the sample size stated for a five-point lift. If the minimum effect is three points, the sample needed is substantially larger than the five-point figure used to justify timing, so the threshold and the power calculation are not matched.",
+              "severity": "major",
+              "fix": "Fix one minimum detectable effect, compute the sample for that exact value at the stated power, and use the same value in both the experiment design and the ship rule."
+            },
+            {
+              "where": "Ranked causes: \"(1) Connect a data source is the most probable main drop-off\" with no basis given beyond reasoning",
+              "problem": "The ranking is asserted as typical without evidence from the problem; the team has per-step funnel numbers that could check this in the first hour, yet the answer ranks causes before the funnel data is examined and presents the ranking as the likely answer.",
+              "severity": "minor",
+              "fix": "Present the ranking as a prior to be tested, and state that the step with the largest absolute exit count in the existing funnel data should override it."
+            },
+            {
+              "where": "Experiment A: \"move the connect-data-source step after the first dashboard, offering a sample dataset\"",
+              "problem": "Moving the connect step after the dashboard while offering sample data is a reorder, but the answer does not address whether a dashboard built on sample data is a value moment that persists or whether users will churn once they see fake data; the hypothesis that this reduces stopping cost is asserted without evidence.",
+              "severity": "minor",
+              "fix": "State the mechanism risk and add a guardrail for dashboard-to-connection conversion within seven days so a sample-data dashboard cannot inflate the primary metric while the real connection rate falls."
+            },
+            {
+              "where": "Two-week diagnostic plan: \"recruited from a cohort who did not finish within 48 hours\" and five to eight calls",
+              "problem": "Five to eight calls from a cohort is sufficient for direction but the plan does not say how these interviews fit the ranked hypotheses to confirm or rule out each cause, leaving the success criterion on evidence-to-hypothesis mapping only partly met.",
+              "severity": "minor",
+              "fix": "Specify which hypothesis each interview question and exit-survey item is designed to confirm or rule out, and a target count of non-completers per step."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3440,
+            "outputTokens": 1797,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00125326
+          },
+          "latencyMs": 7320,
+          "attempts": 1,
+          "truncated": false,
+          "words": 938,
+          "costUsd": 0.00125326,
+          "text": "Recommendation: spend the first two weeks confirming where the 40% loss concentrates and why, using funnel cuts and cheap qualitative probes, then run one primary experiment in weeks three and four that reorders and defers steps rather than removing anything. Ship only changes that clear a pre-registered threshold on completion within the setup flow. Be clear from the outset that at current traffic (about 1,200 sign-ups a month) a readable result on a five-point effect takes two to three months, not four weeks, so the week-four decision will rest on interim and directional evidence unless the team accepts a larger minimum detectable effect.\n\nRanked likely causes. (1) Connect a data source is the most probable main drop-off: it requires credentials, permissions and data the user may not have at sign-up time, and it is typically the first step that blocks on someone else. Confirm by checking whether drop-off concentrates at the connect step, with a high share of users who reached it and left without an error event, and whether completion rises for teams whose admin already had credentials ready. Rule out if the drop concentrates earlier and the connect step's entry rate is itself low. (2) Invite teammates is second: many small-team founders sign up alone and cannot invite anyone yet, and a mandatory invite with no skip creates a dead end. Confirm if the invite step shows a sharp exit among single-seat accounts or among users who entered zero emails; rule out if completion is flat across team-size proxies such as email domain. (3) First dashboard is third: users may not yet have data, so a blank builder feels like failure. Confirm if users who connect a source complete the dashboard at a much lower rate than those with sample data available; rule out if dashboard completion is high among those who reach it. (4) Account and workspace naming are least likely, since they are short and low-effort. Confirm only if these steps show unexpectedly high exits in time-on-step data, which would suggest form friction or validation errors.\n\nTwo-week diagnostic plan. Week one: instrument the flow with per-step timing, error events and exit reasons on each screen; segment funnels by plan, team-size proxy, acquisition channel and device; check whether step-level drop-off is driven by a small set of browser or validation errors. In parallel, run five to eight short remote calls with recent non-completers, recruited from users who did not finish within 48 hours, asking them to narrate what they were trying to do where they stopped, and run a one-question exit survey on the abandonment screen. Week two: analyse the segmented funnels against the ranked hypotheses, write each cause up with what the data showed, and select the one or two hypotheses best testable by a reorder or deferral. Keep the designer working on wireframes for those variants so engineering time is not wasted.\n\nExperiment A (weeks three and four): move the connect-data-source step after the first dashboard, offering a sample dataset so the dashboard can be built immediately, and make connection a deferred prompt on the dashboard. Hypothesis: users who reach a value moment before the credential-heavy step will complete setup at a higher rate, because the dashboard supplies motivation and reduces the cost of stopping. Control is the current order; variant is the reordered flow with sample data. Primary metric: proportion of sign-ups completing all five steps within seven days. Sample: with a baseline near 60% completion and a five-point minimum detectable effect at 80% power and alpha 0.05, roughly 1,250 to 1,400 users are needed per arm. With about 600 sign-ups per arm per month, that is roughly two to two and a half months of elapsed traffic, plus the seven-day completion window.\n\nExperiment B, deferred to a later cycle unless traffic allows: make the invite step optional with a deferred nudge after first login, and allow a solo-workspace path. Hypothesis: single-user founders stop at the invite gate, and a skippable step with a later prompt converts them without reducing invitations among users who would have invited anyway. Running it alongside Experiment A would halve the traffic each sees and risk interaction effects. If the team wants both in the window, restrict Experiment B to the single-seat segment with its own explicit sample calculation, and accept that it will read only at the edge of the four weeks; otherwise drop it and keep the invite change as a ship-on-diagnostics candidate. Primary metric: setup completion within seven days; guardrail: teammate invitations sent within fourteen days.\n\nDeciding what to ship at week four. Decide in advance, and fix one minimum detectable effect (use five points) so the experiment design and the ship rule use the same number. Ship a variant if its primary metric improves by at least that effect with a confidence interval that excludes zero, and if no guardrail such as invitation rate or dashboard quality degrades beyond a set margin. Where the experiment is still running at week four, treat its interim read as provisional and do not ship on it alone. Ship the reversible reorder on directional evidence only if the diagnostics strongly support it and the interim result is not negative, labelled as provisional, with the control kept available by feature flag. If results are inconclusive and the diagnostics are weak, do not ship a structural change; ship only copy and error fixes found in week one, which carry little risk, and schedule a longer test. Caveats: two to four weeks of data cannot reliably detect small lifts, seasonal sign-up mix can bias comparisons, and five interviews reveal hypotheses rather than proportions, so treat qualitative findings as direction only.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2389,
+            "outputTokens": 1305,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009046
+          },
+          "latencyMs": 7049,
+          "attempts": 1,
+          "costUsd": 0.0009046,
+          "findings": [
+            {
+              "where": "Experiment A timing: \"With about 600 sign-ups per arm per month, that is roughly two to two and a half months of elapsed traffic\" versus the recommendation to run it in weeks three and four and decide at week four",
+              "problem": "The answer's own sample figures show the experiment cannot read within the four-week window, yet the plan still specifies a week-four ship decision on this experiment; the timeline and sample requirement are inconsistent with the stated constraint that experiments need at least two weeks.",
+              "severity": "blocking",
+              "fix": "Either state explicitly that Experiment A cannot be read to a pre-registered threshold in this cycle and restructure the ship decision around it, or change the design (larger MDE, or a single-step primary metric with higher event rate) so the sample is reachable in the available window, and make the timeline consistent with it."
+            },
+            {
+              "where": "Experiment B: \"Running it alongside Experiment A would halve the traffic each sees\" combined with \"restrict Experiment B to the single-seat segment\"",
+              "problem": "Restricting Experiment B to single-seat sign-ups reduces its traffic further, yet the answer gives no sample figure for that segment and still says it will read at the edge of four weeks; a segment-level test on an unspecified fraction of 1,200 sign-ups cannot be assumed readable.",
+              "severity": "major",
+              "fix": "Give the single-seat share from the diagnostics, compute the per-arm sample for that segment, and state whether it is reachable in two weeks; otherwise drop Experiment B from this window."
+            },
+            {
+              "where": "Ship rule: \"Ship the reversible reorder on directional evidence only if the diagnostics strongly support it and the interim result is not negative\"",
+              "problem": "This allows shipping a structural change on an underpowered interim read with no threshold on what counts as not negative, which conflicts with the stated rule that interim reads are provisional and should not be shipped on alone.",
+              "severity": "major",
+              "fix": "Define a numeric interim criterion (for example, point estimate above a stated floor and guardrails clean) and a diagnostic threshold, and make the ship-on-direction path explicitly conditional on both."
+            },
+            {
+              "where": "Experiment A sample calculation: \"baseline near 60% completion and a five-point minimum detectable effect at 80% power and alpha 0.05, roughly 1,250 to 1,400 users are needed per arm\"",
+              "problem": "Standard two-proportion sample size for 60% vs 65% at 80% power, alpha 0.05 (two-sided) is about 1,470 per arm, so the stated 1,250 to 1,400 range is understated; the answer also never shows the calculation.",
+              "severity": "minor",
+              "fix": "Show the calculation with its inputs and report the correct per-arm sample (about 1,450 to 1,500 for a 5-point effect at these settings)."
+            },
+            {
+              "where": "Ranked causes: \"Connect a data source is the most probable main drop-off... it is typically the first step that blocks on someone else\"",
+              "problem": "The ranking is asserted from general SaaS pattern without any evidence from the team's data; the answer then bases Experiment A's hypothesis on it, though the funnel data is available and should be checked before ranking.",
+              "severity": "minor",
+              "fix": "State that the ranking is a prior to be checked against the step-level funnel data in week one, and tie the choice of experiment to observed per-step loss rather than the prior."
+            },
+            {
+              "where": "Two-week diagnostic plan: \"recruited from users who did not finish within 48 hours\" and \"five to eight short remote calls\"",
+              "problem": "Five to eight interviews across a 40% non-completion population cannot establish which step drives loss; the answer acknowledges this in caveats but the plan still treats the interviews as a basis for selecting the experiment.",
+              "severity": "minor",
+              "fix": "Use the interviews only to generate hypotheses to test in the funnel data, and say which quantitative result would override a qualitative finding."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3181,
+            "outputTokens": 2013,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0013353599999999998
+          },
+          "latencyMs": 7977,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1048,
+          "costUsd": 0.0013353599999999998,
+          "text": "Recommendation: spend the first two weeks confirming where the 40% loss concentrates and why, using funnel cuts and cheap qualitative probes. Then run one primary experiment in weeks three and four that reorders and defers steps rather than removing anything. Be clear from the outset that at current traffic (about 1,200 sign-ups a month, roughly 600 per arm) a readable result on a five-point effect takes two to three months, not four weeks. The four-week decision therefore rests on diagnostics and a provisional interim read, unless the team accepts a larger minimum detectable effect that fits the window.\n\nRanked likely causes. (1) Connect a data source is the most probable main drop-off: it needs credentials, permissions and data the user may not have at sign-up time, and it is often the first step that blocks on someone else. Confirm by checking whether drop-off concentrates at this step, with many users who reached it and left without an error event, and whether completion rises for teams whose admin already had credentials ready. Rule out if the drop concentrates earlier and the connect step's entry rate is itself low. (2) Invite teammates is second: many small-team founders sign up alone and cannot invite anyone yet, so a mandatory invite with no skip creates a dead end. Confirm if the step shows a sharp exit among single-seat accounts or among users who entered zero emails; rule out if completion is flat across team-size proxies such as email domain. (3) First dashboard is third: users without data see a blank builder that feels like failure. Confirm if users who connect a source complete the dashboard at a much lower rate than those with sample data available; rule out if dashboard completion is high among those who reach it. (4) Account and workspace naming are least likely, since they are short. Confirm only if time-on-step data shows unexpectedly high exits there, which would point to form friction or validation errors.\n\nTwo-week diagnostic plan. Week one: instrument the flow with per-step timing, error events and exit reasons on each screen. Segment funnels by plan, team-size proxy, acquisition channel and device, and check whether drop-off is driven by a small set of browser or validation errors. In parallel, run five to eight short remote calls with recent non-completers, recruited from users who did not finish within 48 hours, asking them to narrate what they were trying to do where they stopped. Add a one-question exit survey on the abandonment screen. Week two: analyse the segmented funnels against the ranked hypotheses, write each cause up with what the data showed, and select the one or two hypotheses best testable by a reorder or deferral. Record the single-seat share of sign-ups, since it sets the traffic available to any segment-level test. Keep the designer on wireframes for the chosen variants so engineering time is not wasted.\n\nExperiment A (weeks three and four): move the connect-data-source step after the first dashboard, offering a sample dataset so the dashboard can be built immediately, and make connection a deferred prompt on the dashboard. Hypothesis: users who reach a value moment before the credential-heavy step will complete setup at a higher rate, because the dashboard supplies motivation and lowers the cost of stopping. Control is the current order; variant is the reordered flow with sample data. Primary metric: proportion of sign-ups completing all five steps within seven days. Sample: with a baseline near 60% completion, a five-point minimum detectable effect, 80% power and alpha 0.05 require roughly 1,250 to 1,400 users per arm. At about 600 sign-ups per arm per month, that is two to two and a half months of elapsed traffic plus the seven-day window. Experiment A therefore cannot reach a pre-registered read inside this cycle at the five-point effect. If the team wants a readable result within the window, it must accept a much larger minimum detectable effect, which only a large structural change is likely to clear; otherwise the experiment is a longer-running test whose week-four status is interim only.\n\nExperiment B, deferred unless traffic allows: make the invite step optional with a deferred nudge after first login, and allow a solo-workspace path. Hypothesis: single-user founders stop at the invite gate, and a skippable step with a later prompt converts them without reducing invitations among users who would have invited anyway. Running it alongside Experiment A would halve the traffic each sees and risk interaction effects. Restricting it to single-seat sign-ups shrinks the sample further: if single-seat accounts are a small fraction of the 1,200 monthly sign-ups, its per-arm sample will not be reached in two weeks. Use the single-seat share from week two to compute its sample explicitly; if that sample is not reachable in the window, drop Experiment B from this cycle and keep the invite change as a candidate for shipping on diagnostics. Primary metric: setup completion within seven days; guardrail: teammate invitations sent within fourteen days.\n\nDeciding what to ship at week four. Decide in advance and fix one minimum detectable effect (five points) so the experiment design and the ship rule use the same number. Ship a variant if its primary metric improves by at least that effect with a confidence interval excluding zero, and no guardrail such as invitation rate or dashboard quality degrades beyond a set margin. Where an experiment is still running at week four, treat its interim read as provisional and never ship on it alone. A reversible structural change may ship on directional evidence only if both conditions hold: the week-one and week-two diagnostics point clearly at the same cause the change targets, and the interim read meets a numeric floor set in advance, for example a point estimate of at least plus two points on the primary metric with all guardrails within their margins. The change ships behind a feature flag with the control kept available and labelled provisional. If results are inconclusive and the diagnostics are weak, do not ship a structural change; ship only copy and error fixes found in week one, which carry little risk, and schedule a longer test.\n\nCaveats: two to four weeks of data cannot reliably detect small lifts; seasonal sign-up mix can bias comparisons; and five interviews reveal hypotheses rather than proportions, so treat qualitative findings as direction only.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00552462,
+    "elapsedMs": 41551,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1048,
+  "wordBudget": 900
+}

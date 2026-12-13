@@ -1,0 +1,32 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "local-fast",
+  "run": 2,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:46:58.177Z",
+  "spentUsd": 0,
+  "text": "The recommended algorithm is the Leaky Bucket with a per-request synchronous counter increment followed by an asynchronous refill mechanism, but optimized for low-latency decision-making by decoupling the permit check from the state synchronization. Specifically, we implement a local-then-global sliding window log using a hybrid approach: each region maintains a local burst allowance and a shared global token bucket that is updated asynchronously. For a paying customer with a 600 requests/minute quota, we split this into a 10-token local cache per region (allowing small bursts) and a global pool of roughly 580 tokens. The core algorithm uses the Token Bucket theory because it naturally accommodates bursty traffic by allowing a full bucket to be drained in milliseconds, whereas Fixed Window would unfairly penalize the end of the minute and Sliding Log would be too computationally expensive and slow for high-frequency checks. The Token Bucket allows a client to send 10 requests instantly from their local cache, satisfying the burst requirement, while slowly leaking tokens at a rate that matches the per-minute cap over time. This fits bursty clients better than Fixed Window because it does not reset counters arbitrarily at minute boundaries; instead, it uses a continuous rate limiting logic that treats time as a flowing resource rather than discrete blocks.",
+  "words": 210,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 573,
+      "outputTokens": 271,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 3972,
+    "attempts": 2,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "void",
+  "why": "210 words of about 900 asked for, after a second attempt"
+}

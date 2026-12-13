@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku",
+  "run": 2,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:12:57.307Z",
+  "spentUsd": 0.0008474,
+  "text": "Recommendation: enforce each customer's limit with a token bucket whose capacity equals the per-minute allowance and whose refill rate is that allowance divided by sixty seconds, so a paid client at 600 requests per minute gets a 600-token bucket refilling at 10 tokens per second. Keep the bucket state in a per-region in-process cache that is synchronised asynchronously with a shared regional store, and treat the limiter as advisory whenever its storage is slow or unreachable: fail open, serve the request, and emit metrics. This meets the five-millisecond budget because the hot path is a local memory operation with no network round trip.\n\nWhy a token bucket fits bursty clients: a fixed-window counter resets at minute boundaries, so a client can exhaust its quota in the last two seconds of one minute and again in the first two seconds of the next, doubling its effective rate at the seam; a sliding-window log is accurate but stores every timestamp and costs memory proportional to traffic. A token bucket accumulates unused allowance up to its capacity, so a scheduled job that has been quiet for a minute can spend its full 600 requests in two seconds, which is exactly the legitimate pattern the team described, while the refill rate still bounds sustained throughput to the plan. A leaky bucket with a queue would smooth bursts by delaying them, which violates the latency budget; a token bucket rejects instead of delaying, which is the behaviour we want.\n\nWhere state lives and how three regions share a quota: each region keeps a local bucket per customer and per plan tier, so the hot path never leaves the process. Regions periodically exchange consumption counts through a replicated store, and each region can then correct its local bucket toward the global consumption. Because a client's requests can land in any of the three regions, every region admits requests against its own bucket, so the customer can, in the worst case, consume up to three times its limit within one synchronisation interval. If sync runs every 500 milliseconds, the overshoot is bounded by roughly the traffic that arrives in that window across regions; for a 6,000 per minute paid client this can be on the order of tens of requests above the nominal limit, and a free client capped at 60 per minute can briefly exceed it by a few requests. We accept this rather than paying a cross-region round trip per request, which would cost tens of milliseconds and break the budget.\n\nWhat happens when the state store is slow or down: the limiter reads and writes asynchronously, with a hard timeout of a few milliseconds on any store call. If the store is slow or unavailable, the region keeps enforcing against its last-known local bucket and stops synchronising; once that local state expires or the local process restarts without state, the limiter fails open and admits requests while recording a degraded-mode metric. The API therefore keeps serving. The cost is that during an outage the limits are only approximately enforced, and a customer could exceed its plan. Failing closed would turn a storage outage into a full API outage, which the team has ruled out.\n\nHow clients learn their limits and when to retry: every response carries headers stating the customer's limit, the remaining tokens in the bucket, and the time until the bucket refills enough for one more request, expressed in seconds. A throttled request returns HTTP 429 with a Retry-After header giving the wait in whole seconds, and clients should back off with jitter rather than retrying at the exact moment the header expires, since many clients would otherwise retry in lockstep. Because the remaining-tokens figure comes from a region's local view, it can be slightly optimistic, so clients should treat it as a hint and rely on 429 responses as authoritative.\n\nWhat the design gets wrong, and by how much: the cross-region overshoot described above is the main inaccuracy, roughly a few percent above the plan limit in steady bursts and larger during store degradation. Fail-open means limits are not enforced during outages, which is a deliberate trade of abuse protection for availability. Clock skew between regions also shifts refill timing by milliseconds, which is negligible for a 60-second window but matters for very short windows. Finally, a bucket sized to the full minute allowance permits a two-second burst that may be heavier than downstream services were provisioned for, so capacity planning must assume the burst, not the average.\n\nOpen questions for the team: how much overshoot the business will tolerate for paid tiers versus free tiers, whether a stronger guarantee is worth a regional coordinator for the highest-value customers, and whether the 500-millisecond sync interval should be tuned from measured cross-region latency and store load once the system is running.",
+  "words": 799,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1054,
+      "outputTokens": 1484,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008474
+    },
+    "latencyMs": 8648,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

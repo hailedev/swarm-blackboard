@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku",
+  "run": 1,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:06:52.213Z",
+  "spentUsd": 0.0009365,
+  "text": "Recommendation: run a strangler-style migration in which the identity provider (IdP) becomes the authority for login through a staged, flag-controlled rollout, with the monolith's existing login kept intact and switchable until the final cutover. Migrate credentials lazily via the IdP's import-on-login hook so that every user's bcrypt hash is verified by the provider on their first successful login and then re-stored in the provider's own format, which means no forced resets and no bulk password handling. Treat the quarter as a sequence of reversible flips, reaching a single point of no return only in the final week.\n\nWeek 1-2: Foundations. Stand up the IdP tenant, configure an OIDC application, and build the monolith-side OIDC client behind a feature flag that defaults to off. Configure the migration hook so the IdP calls a monolith endpoint that verifies a username and password against the existing bcrypt hash and returns the profile on success. The end state: nothing user-visible has changed; the hook exists but is unused. Rollback is trivially disabling the flag. Add metrics and alerts for hook latency and error rate before anything depends on them.\n\nWeek 3-4: Shadow and pilot. Enable the OIDC login path for internal staff and a small beta cohort, with the monolith's native login still the default for everyone else. The IdP now verifies credentials through the hook for these users, and each successful migration is recorded. The end state: a working, tested OIDC flow with real credential migration for a few hundred accounts. Rollback is flipping the flag back, which routes those users to native login; the IdP accounts remain but are simply unused.\n\nWeek 5-8: Percentage rollout of login. Ramp the OIDC login flag gradually (5%, 25%, 50%, 100% of users), holding each stage for several days and watching failure rates. Because login verification happens through the hook, each user who signs in moves across automatically. Any stage can be reversed within minutes by lowering the percentage. The end state: most active users authenticate through the IdP and have their credentials migrated; the monolith still holds the bcrypt hashes and native login still works for everyone.\n\nHow users move and what happens to dormant users. An active user is migrated the first time they log in after their cohort is enabled: the hook verifies the bcrypt hash, the IdP stores its own password representation, and the user notices nothing beyond a redirect. Users who do not log in during the quarter are not a problem as long as the monolith keeps its hashes. Their accounts are simply unmigrated; they continue to be verifiable through the hook whenever they next sign in. We should not attempt bulk migration of all 40,000 hashes up front in a single operation, because that would move everything at once with no gradual rollback. Instead, run an optional batch import for dormant accounts in the final weeks, in small reversible batches, using the IdP's bulk import API, and only for accounts whose hashes have been verified against the hook so the import is provably correct.\n\nSessions while both systems are live. The monolith's server-side sessions and the IdP's OIDC sessions must not be assumed to agree. The rule we will enforce is that a user has one authoritative session at a time from the perspective of protected resources. During the rollout, the monolith creates a local session after a successful OIDC callback, so existing request handling is unchanged; logout must clear both the local session and the IdP session, which we handle through front-channel logout to the IdP and a session-revocation endpoint in the monolith. Session lifetimes are aligned to the shorter of the two, and we accept that a user signed in via native login and then switched to OIDC will need to sign in again once, which is a deliberate and documented trade-off rather than a bug.\n\nPoint of no return. This is the moment native login is removed and the monolith stops issuing its own sessions for authentication. Everything before it is reversible within an hour by flipping the flag. We reach it only after the 100% rollout has been stable for at least two weeks, dormant accounts are either migrated or confirmed to have a working hook path, and the password-reset and account-recovery flows have been moved to the IdP and tested. Immediately before the point of no return, take a full backup of the user table and the bcrypt hashes, and keep that backup for at least one quarter, since it is the only way to reconstruct local credentials if the IdP is lost.\n\nWhat gets cleaned up afterwards. Once the point of no return is passed, remove the native login routes and the session-creation code, retire the migration hook after confirming no dormant accounts remain, and delete the bcrypt hashes from the monolith database only after the retention period expires and the backup is verified. Remove the feature flags, the shadow-mode code, and the front-channel logout shims once they are no longer exercised. Caveats and open questions: confirm the IdP's hook contract, rate limits and timeouts, since the hook is now on the critical path for every login and its availability becomes a dependency; confirm how the provider stores migrated credentials and whether that representation is acceptable under the company's security policy; and decide who owns the IdP as a vendor dependency, since an outage there now blocks sign-in for everyone.",
+  "words": 897,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1015,
+      "outputTokens": 1670,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0009365
+    },
+    "latencyMs": 9918,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

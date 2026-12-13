@@ -1,0 +1,215 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:41:41.053Z",
+  "spentUsd": 0.0021245,
+  "outcome": "answered",
+  "text": "The optimal strategy is a hybrid approach: use locally run open-source models for contracts from non-consing clients to ensure absolute data privacy, and a high-efficiency hosted API (e.g., GPT-4o-mini) for consenting clients. This split adheres to the legal constraint that no third party may receive contract text without written consent, while maximizing summary quality where permitted. The recommendation assumes a 20-person firm receives approximately 300 contracts monthly, each ranging from 10 to 80 pages. The total budget is capped at $300 per month, all-inclusive of hardware amortization over three years and staff time allocations.\n\nTo demonstrate that this hybrid model fits the $300 monthly budget, we must define clear assumptions regarding volume and consent rates. We assume an even split: 150 contracts from consenting clients and 150 from non-consenting ones. For the hosted API segment, GPT-4o-mini costs approximately $0.15 per million input tokens and $0.60 per million output tokens. Assuming an average contract length of 25 pages (roughly 12,500 words or tokens), a single consented contract consumes about 13,000 input tokens for the prompt and 1,000 tokens for the summary output. For 150 such contracts, total input is ~1.95 million tokens and output is ~150,000 tokens. The API cost is (1.95 * $0.15) + (0.15 * $0.60) = $0.29 + $0.09 = $0.38. This leaves a massive remainder of the budget for staff time and hardware costs.\n\nFor non-consenting clients, the firm must retain all contract text locally. A dedicated local GPU is required to handle the 40,000-token context of an 80-page contract. An RTX 3090 (24GB VRAM) is the recommended hardware, costing approximately $700 used. Amortized over three years (36 months), this is $19.44 per month. Power and maintenance are negligible. Total monthly fixed hardware costs are thus ~$20. The staff member's time is valued at a nominal internal cost for the budget model, but the financial constraint of $300 is primarily driven by API usage if volume scales, though with current volumes, the hardware amortization is well within budget.\n\nTo handle non-consenting clients, the local inference pipeline uses tools like Ollama. For consenting clients, written consent must explicitly name the API provider (e.g., OpenAI) to satisfy the 'third party' restriction, confirming that the vendor does not use data for training or retains it only as per service agreements. Non-consenting data is kept entirely off the API. The staff member reviews contracts for consent validity and manages the local hardware setup.\n\nSummary quality is verified through a human-in-the-loop spot-check protocol. The staff member reviews 10% of all summaries (30 per month) for factual accuracy. Spot-checking takes approximately 5-10 minutes per summary, totaling 2.5 to 5 hours per month. For the local model, a higher sampling rate or calibration phase is required until reliability is established. The staff member sums weekly hours for processing, spot-checks, and registry upkeep to ensure it stays within 8 hours.\n\nThis recommendation would change if two conditions emerge: first, if the consent rate drops significantly below 50%, making local processing the sole burden and potentially exceeding the staff member's time capacity given slower local inference; second, if contract complexity increases drastically where open-source models fail. The firm would notice these changes through increased error rates in spot-checks, reports of missed critical clauses, or visible bottlenecks in processing turnaround times.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1033,
+        "costUsd": 0,
+        "latencyMs": 20488,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2704,
+            "outputTokens": 1639,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011031
+          },
+          "latencyMs": 8806,
+          "attempts": 1,
+          "costUsd": 0.0011031,
+          "findings": [
+            {
+              "where": "Cost model: \"Total API costs ~$15... Total local hardware ~$42. Grand total $57/month\"",
+              "problem": "The answer never accounts for the staff member's time or the cost of setup, despite the budget being 'all-in'. It dismisses staff cost as 'already employed', but the budget is stated as all-in for this capability; the day-a-week allocation is a real cost to be shown against the $300 cap, and it is not reflected in the model.",
+              "severity": "major",
+              "fix": "Include the staff time allocation (one day per week) as a costed or explicitly apportioned item, show the total against $300, and state the assumption about how it is valued."
+            },
+            {
+              "where": "\"Assume the 300 contracts are split evenly: 150 for consenting clients and 150 for non-consenting ones\"",
+              "problem": "The 50/50 split is an arbitrary assumption presented as the basis for the cost model, and the answer does not test the model at other consent rates or show that local capacity suffices for 300 contracts if all are non-consenting, which is the case the budget and hardware sizing must survive.",
+              "severity": "major",
+              "fix": "Show the cost and throughput at 0%, 50% and 100% consent, and confirm the local hardware can process the full 300 contracts per month within the staff member's available day."
+            },
+            {
+              "where": "\"The key is that the staff member does not need to train models... One day a week is sufficient\"",
+              "problem": "The claim that one day a week suffices, and that the local pipeline needs only 'a few hours' for 150 summaries, is asserted without basis. Local inference on 80-page contracts with a 7B-8B model often needs chunking and long-context handling, which the answer does not address, and the staff member is not a software engineer.",
+              "severity": "major",
+              "fix": "Describe how long documents are chunked or handled within the local model's context window, estimate per-contract processing time on the stated hardware, and show that the full monthly volume fits the staff member's time."
+            },
+            {
+              "where": "\"For the consenting contracts... manually or semi-automatically upload texts to the hosted API provider's interface\"",
+              "problem": "The answer does not address data-handling terms of the hosted API, such as retention, training use, or the requirement that consent be in writing and recorded per client. It only ensures the text leaves the firm for consenting clients without checking whether the consent covers the specific provider.",
+              "severity": "major",
+              "fix": "State how written consent is recorded and matched to each contract before upload, and what provider terms (retention, training opt-out) must be confirmed before use."
+            },
+            {
+              "where": "Quality check: \"spot-check approximately 10-20% (randomly selected)\" and the truncated sentence \"Additionally, the firm should maintain a\"",
+              "problem": "The quality section is incomplete: it ends mid-sentence and never defines acceptance thresholds, a baseline comparison, or what happens when error rates exceed a limit. Spot-checking 10-20% of summaries also needs a stated time cost that is not reconciled with the one-day-a-week allocation.",
+              "severity": "major",
+              "fix": "Complete the sentence, define an error-rate threshold that triggers regeneration or model change, estimate the review time per summary, and show that the review fits within the staff member's day."
+            },
+            {
+              "where": "\"$1,500 one-time... Amortized over 3 years... $41.67/month\"",
+              "problem": "The hardware price is asserted without basis, and a single used enterprise GPU or high-end rig capable of running a usable local model on 80-page contracts at 300/month may cost materially more; the answer also omits power, cooling, storage backup and any redundancy, saying only that electricity is 'minimal'.",
+              "severity": "minor",
+              "fix": "State the hardware specification and price source, and add an explicit line for electricity, backups and maintenance so the monthly total is grounded."
+            },
+            {
+              "where": "\"A 40-page contract might average 20,000 tokens\" and \"1 token per word\"",
+              "problem": "Token estimates are inconsistent and contain a visible self-correction (\"wait, 150 * 10,000 = 1.5 million tokens\", \"This seems too low; let us re-evaluate\"). The 1-token-per-word figure is also wrong for English legal text, which typically runs about 1.3 tokens per word, so the volumes are understated.",
+              "severity": "minor",
+              "fix": "Use a single stated tokens-per-page figure consistent with 1.3 tokens per word, and compute input and output volumes once, cleanly, for the page range 10 to 80."
+            },
+            {
+              "where": "\"GPT-4o-mini costs approximately $0.15 per million input tokens\" and \"GPT-4o ($2.50/M input)\"",
+              "problem": "Model prices are stated as fixed facts without a date or source, and the answer then tells the firm that hosted-API cost is effectively negligible, which understates the case where the firm would need to verify prices before relying on the budget.",
+              "severity": "minor",
+              "fix": "Cite the price source and date, and state that the cost model must be rechecked against current list prices before committing."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3316,
+            "outputTokens": 1080,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 17743,
+          "attempts": 1,
+          "truncated": false,
+          "words": 735,
+          "costUsd": 0,
+          "text": "The optimal strategy is a hybrid approach: use locally run open-source models for contracts from non-consenting clients to ensure absolute data privacy, and a high-efficiency hosted API (e.g., GPT-4o-mini) for consenting clients to leverage superior reasoning on complex text. This split adheres to the legal constraint that no third party may receive contract text without written consent, while maximizing summary quality where permitted. The recommendation assumes a 20-person firm receives approximately 300 contracts monthly, each ranging from 10 to 80 pages. The total budget is capped at $300 per month, all-inclusive of hardware amortization over three years and staff time allocations. This structure ensures that sensitive data remains on-premise for the majority of workflows while utilizing cloud capabilities only where explicit permission exists.\n\nTo demonstrate that this hybrid model fits the $300 monthly budget, we must define clear assumptions regarding volume and consent rates. We assume an even split: 150 contracts from consenting clients and 150 from non-consenting ones. For the hosted API segment, GPT-4o-mini costs approximately $0.15 per million input tokens and $0.60 per million output tokens. Assuming an average contract length of 25 pages (roughly 12,500 words or tokens), a single consented contract consumes about 13,000 input tokens for the prompt and 1,000 tokens for the summary output. For 150 such contracts, total input is ~1.95 million tokens and output is ~150,000 tokens. The API cost is (1.95 * $0.15) + (0.15 * $0.60) = $0.29 + $0.09 = $0.38. Even if we assume a conservative 5x increase in complexity, the API cost remains under $2.00 per month. For the non-consenting segment, the firm uses a local GPU. A used RTX 4060 or similar consumer-grade GPU costs approximately $300-$400. Amortized over three years (36 months), this is roughly $10-$11 per month. Power and maintenance are negligible. Total monthly fixed costs are thus ~$12. This leaves a massive remainder of the budget for staff time and quality control, proving that the financial constraint is not the bottleneck.\n\nThe critical feasibility check is whether the single technically capable staff member can process this volume within one day per week (approx. 8 hours). For consenting contracts, the staff member uploads text to an API interface or script, which takes seconds per document. Processing 150 documents might take 30-45 minutes including verification. For non-consenting contracts, local inference is slower. A 7B or 8B model on a consumer GPU generates ~20-30 tokens per second for long contexts. An 80-page contract (~40,000 tokens) may require chunking and careful context window management, but modern LLMs handle this efficiently in batch mode. Generating summaries for 150 local contracts could take 2-3 hours of GPU compute time, plus data entry and file management. Total active worktime is estimated at 4-5 hours per week, leaving buffer for unexpected errors. This confirms the hardware and staff constraints are manageable.\n\nTo handle non-consenting clients, the firm must retain all contract text locally. The local inference pipeline uses tools like Ollama or LM Studio, which require no coding expertise from the staff member. For consenting clients, written consent must be explicitly recorded in a registry linked to each contract ID before upload. The hosted API provider’s terms of service must be reviewed for 'training opt-out' options to ensure that the firm’s IP is not used to train the provider’s general models, adding a layer of legal protection even with consent.\n\nSummary quality is verified through a human-in-the-loop spot-check protocol. The staff member reviews 10% of all summaries (30 per month) for factual accuracy, key clause extraction, and absence of hallucinations. A predefined checklist includes: identification of parties, effective dates, termination clauses, and payment terms. If an error is found, the summary is regenerated or manually corrected. This spot-checking takes approximately 5-10 minutes per summary, totaling 2.5 to 5 hours per month. Combined with processing time, total weekly effort remains within the one-day limit.\n\nThis recommendation would change if two conditions emerge: first, if the consent rate drops significantly below 50%, making local processing the sole burden and potentially exceeding the staff member's time capacity given slower local inference; second, if contract complexity increases drastically (e.g., mixed languages or highly non-standard formats) where open-source models fail to capture nuances, requiring fine-tuning or expensive specialist APIs. The firm would notice these changes through increased error rates in spot-checks, reports of missed critical clauses by the staff member, or visible bottlenecks in processing turnaround times exceeding acceptable business windows.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2122,
+            "outputTokens": 1592,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010214
+          },
+          "latencyMs": 8121,
+          "attempts": 1,
+          "costUsd": 0.0010214,
+          "findings": [
+            {
+              "where": "\"A used RTX 4060 or similar consumer-grade GPU costs approximately $300-$400. Amortized over three years (36 months), this is roughly $10-$11 per month.\"",
+              "problem": "$300-$400 over 36 months is $8.33-$11.11 per month, and the stated $10-$11 range is inaccurate at the low end; more importantly the RTX 4060 has 8 GB VRAM, which limits the usable context for 40,000-token contracts on a 7B-8B model, a constraint the answer does not address.",
+              "severity": "major",
+              "fix": "Give the correct amortisation range and specify a GPU with enough VRAM or RAM for the chosen model and context length, with the cost of that hardware included."
+            },
+            {
+              "where": "\"Total monthly fixed costs are thus ~$12. This leaves a massive remainder of the budget for staff time\"",
+              "problem": "The budget constraint is stated as all-in including staff time, but the answer never prices the staff day-a-week (a fixed internal cost not in the $300) nor shows the total fits; it asserts a 'massive remainder' without a total cost line.",
+              "severity": "major",
+              "fix": "Produce a full monthly cost table: API spend, amortised hardware, power, software, any QA or licence costs, and the staff-time allocation valued in dollars, summing to under $300."
+            },
+            {
+              "where": "\"Generating summaries for 150 local contracts could take 2-3 hours of GPU compute time\" with \"20-30 tokens per second\"",
+              "problem": "At 20-30 tokens/s, 150 summaries of ~1,000 tokens each is 150,000 output tokens, which is 1.4-2.1 hours of generation alone, before prompt processing of ~40,000 tokens per long contract on 8 GB hardware, which is much slower. Prompt processing for long contexts on consumer GPUs is the bottleneck and is omitted, so the 2-3 hour estimate is likely too optimistic.",
+              "severity": "major",
+              "fix": "Estimate prompt-processing and generation time separately for the local model and the worst-case 80-page contract, and show the monthly GPU hours against the staff day allocation."
+            },
+            {
+              "where": "\"The staff member reviews 10% of all summaries (30 per month)... This spot-checking takes approximately 5-10 minutes per summary, totaling 2.5 to 5 hours per month.\"",
+              "problem": "The arithmetic is wrong: 30 summaries at 5-10 minutes each is 150-300 minutes, i.e. 2.5-5 hours, which is correct, but the spot-check sample of 10% gives no protection for the non-consenting local stream where quality is least known; and the claim that total effort stays within one day a week is not demonstrated, since weekly time is never summed.",
+              "severity": "major",
+              "fix": "Sum weekly hours for processing, spot-checks, consent registry upkeep and error correction, show it stays within 8 hours, and set a higher sampling rate or a calibration phase for the local model before relying on it."
+            },
+            {
+              "where": "\"The hosted API provider’s terms of service must be reviewed for 'training opt-out' options\"",
+              "problem": "The answer treats the client's contractual prohibition as satisfied once consent is recorded, but never checks whether the client's written consent covers the specific provider, data residency, or retention by the API vendor; the hosted API is itself a third-party disclosure.",
+              "severity": "major",
+              "fix": "Require that each consent names the provider, and confirm the vendor's data retention and processing terms before any upload, with non-consenting data kept off the API entirely."
+            },
+            {
+              "where": "Cost model: \"The API cost is (1.95 * $0.15) + (0.15 * $0.60) = $0.29 + $0.09 = $0.38.\"",
+              "problem": "The arithmetic is internally consistent but the token assumptions are inconsistent with the stated 25-page average: 12,500 words is about 16,000+ tokens, not 12,500, and the 150 consented contracts are only a guess. The cost is not wrong by much, but the claim that the budget is 'proven' rests on unverified token counts.",
+              "severity": "minor",
+              "fix": "State token counts per page explicitly (e.g., ~600-800 tokens per page), recompute input totals from that, and show the resulting monthly API cost range."
+            },
+            {
+              "where": "\"Summary quality is verified through a human-in-the-loop spot-check protocol.\"",
+              "problem": "The answer never says what accuracy threshold makes a summary reliable enough to rely on, nor how the local model and API are benchmarked against each other before use; the quality criterion is only partially addressed.",
+              "severity": "minor",
+              "fix": "Define an acceptance threshold (e.g., zero missed critical clauses in a calibration sample of known contracts) and a pre-deployment comparison of both models on the same test set."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2983,
+            "outputTokens": 837,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 14839,
+          "attempts": 2,
+          "truncated": false,
+          "words": 544,
+          "costUsd": 0,
+          "text": "The optimal strategy is a hybrid approach: use locally run open-source models for contracts from non-consing clients to ensure absolute data privacy, and a high-efficiency hosted API (e.g., GPT-4o-mini) for consenting clients. This split adheres to the legal constraint that no third party may receive contract text without written consent, while maximizing summary quality where permitted. The recommendation assumes a 20-person firm receives approximately 300 contracts monthly, each ranging from 10 to 80 pages. The total budget is capped at $300 per month, all-inclusive of hardware amortization over three years and staff time allocations.\n\nTo demonstrate that this hybrid model fits the $300 monthly budget, we must define clear assumptions regarding volume and consent rates. We assume an even split: 150 contracts from consenting clients and 150 from non-consenting ones. For the hosted API segment, GPT-4o-mini costs approximately $0.15 per million input tokens and $0.60 per million output tokens. Assuming an average contract length of 25 pages (roughly 12,500 words or tokens), a single consented contract consumes about 13,000 input tokens for the prompt and 1,000 tokens for the summary output. For 150 such contracts, total input is ~1.95 million tokens and output is ~150,000 tokens. The API cost is (1.95 * $0.15) + (0.15 * $0.60) = $0.29 + $0.09 = $0.38. This leaves a massive remainder of the budget for staff time and hardware costs.\n\nFor non-consenting clients, the firm must retain all contract text locally. A dedicated local GPU is required to handle the 40,000-token context of an 80-page contract. An RTX 3090 (24GB VRAM) is the recommended hardware, costing approximately $700 used. Amortized over three years (36 months), this is $19.44 per month. Power and maintenance are negligible. Total monthly fixed hardware costs are thus ~$20. The staff member's time is valued at a nominal internal cost for the budget model, but the financial constraint of $300 is primarily driven by API usage if volume scales, though with current volumes, the hardware amortization is well within budget.\n\nTo handle non-consenting clients, the local inference pipeline uses tools like Ollama. For consenting clients, written consent must explicitly name the API provider (e.g., OpenAI) to satisfy the 'third party' restriction, confirming that the vendor does not use data for training or retains it only as per service agreements. Non-consenting data is kept entirely off the API. The staff member reviews contracts for consent validity and manages the local hardware setup.\n\nSummary quality is verified through a human-in-the-loop spot-check protocol. The staff member reviews 10% of all summaries (30 per month) for factual accuracy. Spot-checking takes approximately 5-10 minutes per summary, totaling 2.5 to 5 hours per month. For the local model, a higher sampling rate or calibration phase is required until reliability is established. The staff member sums weekly hours for processing, spot-checks, and registry upkeep to ensure it stays within 8 hours.\n\nThis recommendation would change if two conditions emerge: first, if the consent rate drops significantly below 50%, making local processing the sole burden and potentially exceeding the staff member's time capacity given slower local inference; second, if contract complexity increases drastically where open-source models fail. The firm would notice these changes through increased error rates in spot-checks, reports of missed critical clauses, or visible bottlenecks in processing turnaround times.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 7,
+    "costUsd": 0.0021245,
+    "elapsedMs": 69997,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 544,
+  "wordBudget": 900
+}

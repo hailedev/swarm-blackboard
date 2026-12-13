@@ -1,0 +1,185 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:27:35.737Z",
+  "spentUsd": 0.00459082,
+  "outcome": "answered",
+  "text": "Recommendation: adopt a tiered retention schedule in which application logs are kept 30 days, infrastructure logs 30 to 90 days, audit logs 12 months, and backups 35 days in rotation. Customer-data deletion at termination is executed as a logical purge of live records within 30 days of the termination effective date. Because backups cannot be edited to remove one customer's rows, the company honours the promise for backup copies through crypto-shredding: every store that holds customer data (live database, backups, application logs, exports) is encrypted under a per-tenant data key, and that key is destroyed at the purge. Without the key, copies are unreadable regardless of whether they still physically exist. The central design choice is to separate the 30-day contractual promise from the physical lifetime of backups and immutable audit records, and to state precisely what is and is not deleted on day 30.\n\nApplication logs: these contain user identifiers and free text, the highest-risk class because users sometimes type personal data into fields that end up in logs. Keep them 30 days by default. The reason is operational: 30 days covers incident investigation and most support escalations, and shorter retention minimises the personal data held. Scrub or hash user identifiers at ingestion where debugging does not need them, and redact known patterns such as email addresses and card numbers from free text before storage. Application logs are encrypted under the tenant key where they carry tenant-attributable data, so that key destruction also renders them unreadable.\n\nInfrastructure logs: IP addresses are personal data under GDPR when they can be linked to an individual, which is the usual case for logs tied to authenticated sessions. Keep them 30 days for routine operation and up to 90 days only for security-relevant network and firewall events where threat detection needs a longer look-back. Truncate or pseudonymise IPs where full precision is not needed. Justify the 90-day tier in writing against the security purpose; do not extend it on convenience grounds. Infrastructure logs that are not tenant-attributable use a platform key, and they are not claimed as covered by tenant deletion.\n\nAudit logs: the security lead's request for at least one year is reasonable for records of administrative actions, access grants and production changes, because such records support accountability and incident reconstruction. Keep them 12 months. Limit content to actor, action, target and timestamp, and avoid copying free text or full payloads into them. Audit logs are the most likely to conflict with deletion requests. Where they record customer-identifying actions that must persist for legal claims or security, document the legal basis and minimise content rather than silently exempting them. Audit records that reference a terminated tenant are encrypted under that tenant's key where they carry tenant data, so the same destruction applies.\n\nBackups and the 30-day promise, stated precisely: the logical purge of live records occurs at most 30 days after termination, and the tenant key is destroyed at the same job. Backup copies are encrypted with the same per-tenant key, not a shared or master key; this is a precondition of the design, and if any backup tier uses a shared key the company cannot make the promise for that tier. Backup copies taken before termination remain physically present until rotation expires them, but they become unreadable when the tenant key is destroyed. The contract must therefore say that live data is deleted and backup copies are rendered unreadable no later than 30 days after termination, and must not say that all copies physically vanish within 30 days. The company can keep this date only if the key-destruction step is itself guaranteed within 30 days; a delayed purge job is the main failure mode and is covered by monitoring below.\n\nTransition: existing 90-day backups were encrypted without tenant-scoped keys. At rollout the company must either re-encrypt or expire them. The plan is to take a final snapshot under the new keying, expire all legacy 90-day backups within 90 days of rollout, and record the date the last legacy copy is removed. Until that date the contract figure does not hold for legacy copies, so the company should either delay the customer-facing wording for those tenants or disclose the transition window. Backup retention of 35 days rather than 90 is justified by reducing the window in which deleted data is recoverable from backups and by the absence of any stated recovery need for 90 days. If a longer point-in-time recovery window is required by customers or a documented recovery objective, record it as an explicit exception with an owner and review date.\n\nAutomatic enforcement: implement retention as code rather than as a manual checklist. Use native lifecycle rules on object storage and log platforms to expire data at the configured age, a scheduled deletion job keyed to termination dates for tenant purges, and backup tool retention settings set to the 35-day policy. The tenant deletion job runs from a pipeline with its own service account and performs three steps in order: logical purge of live records, destruction of the tenant's encryption key, and verification that the key is no longer retrievable from the key store or any backup of the key store. Each step writes a structured record containing the job identifier, tenant or data class scope, counts of records and objects removed, key identifier destroyed, start and end time, and success or failure status. These records go to an append-only store separate from the data they describe.\n\nProving the mechanisms ran: a log stating that a job succeeded is weak evidence alone. Add a monitor that alerts when an expected run is missing, when a tenant past its termination date still has an undestroyed key, or when the oldest record in a class exceeds its retention age. Periodically sample each store to confirm that no data beyond the window remains in readable form. Keep the run records, key-destruction records and samples as the evidence bundle. The claim the team can make is that scheduled deletions and key destruction executed, and that sampled live data conformed to the schedule at the times checked. It cannot prove that no copy exists anywhere, including laptops, exports or third-party tools, unless those are inventoried and covered by the same controls.\n\nGDPR concepts: the schedule rests on storage limitation (Article 5(1)(e)), which requires personal data to be kept no longer than necessary for its purpose; data minimisation (Article 5(1)(c)); accountability (Article 5(2)), which requires the company to demonstrate compliance; and the controller and processor roles (Articles 4 and 28). Because the company serves business customers, it is usually a processor for customers' personal data, so retention and deletion duties flow through the data processing agreement and the customer's instructions. The company should not claim independent controller status for data it holds only on instruction. Erasure (Article 17) and security of processing (Article 32, including encryption as a measure) also apply. Where the company is controller for its own data, such as account and billing records, the retention periods should be recorded in its record of processing activities.\n\nCaveats and open questions: legal advice is needed on whether audit-log content and the security look-back are lawful as set out, and on legal-hold obligations in the EU and US that could extend retention. US customers may raise state privacy law requirements that differ from GDPR. The six-person team should confirm with customers and its own recovery objectives that crypto-shredding and the transition window are acceptable before writing them into contracts, and should revisit the schedule annually.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1002,
+        "costUsd": 0.0010431,
+        "latencyMs": 10913,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2413,
+            "outputTokens": 1329,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.000919
+          },
+          "latencyMs": 7366,
+          "attempts": 1,
+          "costUsd": 0.000919,
+          "findings": [
+            {
+              "where": "Honouring the 30-day deletion promise: \"backup copies age out within 35 days of the purge\" combined with \"backups ... aged out by rotation no later than 35 days after that purge becomes effective\"",
+              "problem": "The backup window is 35 days after the purge, but the purge itself is up to 30 days after termination, so a backup copy can persist up to 65 days after termination (30 + 35), exceeding the contractual 30-day deletion promise. The answer does not state this total and presents the arrangement as honouring the promise.",
+              "severity": "blocking",
+              "fix": "Compute and state the true worst-case persistence of customer data in backups measured from termination (purge lag plus backup rotation). Either shorten backup retention so the total fits within 30 days from termination, or make the contractual commitment explicitly cover the longer window and rely on crypto-shredding for the gap, with the customer contract stating the actual figure."
+            },
+            {
+              "where": "Backups: \"keep daily backups for 35 days rather than 90\"",
+              "problem": "A 35-day backup rotation cannot by itself support the 30-day promise, and the answer does not reconcile backup retention with the deletion commitment; the stated reason (shrinking the window roughly halves exposure) does not establish that the promise is met.",
+              "severity": "major",
+              "fix": "Tie the backup retention figure explicitly to the deletion promise and to recovery objectives, showing the arithmetic from termination to backup expiry for each option considered."
+            },
+            {
+              "where": "Automatic enforcement and Proving the mechanisms: \"stored in an append-only location\" and \"periodically sample the store\"",
+              "problem": "The answer does not say how crypto-shredding key destruction is itself enforced and evidenced, nor how the per-tenant key destruction is logged, even though the 30-day promise depends on it when crypto-shredding is chosen.",
+              "severity": "major",
+              "fix": "Add the key-destruction step to the scheduled job, its run record, and the monitor, so the team can show that the key for a terminated tenant was destroyed within the window."
+            },
+            {
+              "where": "Infrastructure logs: \"Keep them 30 days for routine operation and up to 90 days only for security-relevant network and firewall events\"",
+              "problem": "The answer justifies the 90-day tier in principle but gives no specific security purpose or evidence of need, while the success criterion asks for a reason for each period; the stated reason is generic threat-detection look-back.",
+              "severity": "minor",
+              "fix": "State the concrete detection use case that requires 90 days and the basis for the period, or reduce the tier to what that use case demonstrably needs."
+            },
+            {
+              "where": "GDPR concepts: \"the company should not claim independent controller status for data it holds only on instruction\"",
+              "problem": "The answer says the company is usually a processor but then frames the Article 17 erasure and Article 5(1)(e) storage limitation duties as applying directly to the company without distinguishing that, as processor, it implements these via instruction and Article 28 obligations; the controller-side record of processing is also mixed in. The statement is somewhat ambiguous about whose obligations apply.",
+              "severity": "minor",
+              "fix": "State plainly which obligations fall on the company as processor (assisting the controller, following instructions, deletion on termination under Article 28(3)(g)) and which, if any, it carries as controller for its own data, and cite Article 28(3)(g) for the deletion-at-end-of-services duty."
+            },
+            {
+              "where": "Audit logs: \"Keep them 12 months\" and \"may need to be retained for legitimate reasons\"",
+              "problem": "The answer asserts the year-long audit tier is reasonable and that minimised audit content is lawful without a stated legal basis, then defers lawfulness to legal advice; the success criterion asks for the reasons and the claim is not supported beyond the security lead's request.",
+              "severity": "minor",
+              "fix": "Give the legal basis or purpose (accountability under Article 5(2), security under Article 32) that justifies 12 months, and flag explicitly that this is a stated position pending legal review."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3167,
+            "outputTokens": 2083,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00136896
+          },
+          "latencyMs": 8400,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1116,
+          "costUsd": 0.00136896,
+          "text": "Recommendation: adopt a tiered retention schedule in which application logs are kept 30 days, infrastructure logs 30 to 90 days, audit logs 12 months, and backups 35 days in rotation. Customer-data deletion at termination is executed as a logical purge within 30 days of the termination effective date. Because backups cannot be edited to remove one customer's rows, the company honours the promise for backup copies through crypto-shredding: each tenant's data is encrypted under a per-tenant key, and that key is destroyed at the purge. Without the key, backup copies are unreadable regardless of whether they still physically exist. The central design choice is to separate the 30-day contractual promise from the physical lifetime of backups and immutable audit records, and to state precisely what is and is not deleted on day 30.\n\nApplication logs: these contain user identifiers and free text, the highest-risk class because users sometimes type personal data into fields that end up in logs. Keep them 30 days by default. The reason is operational: 30 days covers incident investigation and most support escalations, and shorter retention minimises the set of personal data held. Scrub or hash user identifiers at ingestion where debugging does not need them, and redact known patterns such as email addresses and card numbers from free text before storage. Free text should never be retained beyond the operational window.\n\nInfrastructure logs: IP addresses are personal data under GDPR when they can be linked to an individual, which is the usual case for logs tied to authenticated sessions. Keep them 30 days for routine operation and up to 90 days only for security-relevant network and firewall events where threat detection needs a longer look-back. Truncate or pseudonymise IPs where full precision is not needed. Justify the 90-day tier in writing against the security purpose; do not extend it on convenience grounds.\n\nAudit logs: the security lead's request for at least one year is reasonable for records of administrative actions, access grants and production changes, because such records support accountability and incident reconstruction. Keep them 12 months. Limit content to actor, action, target and timestamp, and avoid copying free text or full payloads into them. Audit logs are the most likely to conflict with deletion requests. Where they record customer-identifying actions that must persist for legal claims or security, document the legal basis and minimise content rather than silently exempting them.\n\nBackups and the 30-day promise, stated precisely: the purge of live records occurs at most 30 days after termination. Backup copies made before the purge still contain the data until rotation expires them. With a 35-day rotation, a backup taken on the day before termination persists until roughly 35 days after termination, and a longer chain is possible if the purge job is delayed. The company must therefore not state that all copies vanish within 30 days. Two options follow. Option A is crypto-shredding: destroying the tenant key at termination makes all backup copies unreadable from that point, and the contract can then promise deletion of live data within 30 days and rendering of backup copies inaccessible at termination. Option B is to shorten backup rotation to 21 days, so that worst-case persistence from termination is about 30 days plus a small purge lag, and state that figure in the contract. Option A is recommended because it does not depend on the purge lag and avoids shortening recovery coverage. In either case the figure written into the customer contract and data processing agreement must match what the mechanisms actually achieve.\n\nBackup retention of 35 days rather than 90 is justified by reducing the window in which deleted data is recoverable from backups, and by the absence of any stated recovery need for 90 days. If a longer point-in-time recovery window is required by customers or a documented recovery objective, record it as an explicit exception with an owner and review date.\n\nAutomatic enforcement: implement retention as code rather than as a manual checklist. Use native lifecycle rules on object storage and log platforms to expire data at the configured age, a scheduled deletion job keyed to termination dates for tenant purges, and backup tool retention settings set to the 35-day policy. The tenant deletion job runs from a pipeline with its own service account and performs three steps in order: logical purge of live records, destruction of the tenant's encryption key, and verification that the key is no longer retrievable. Each step writes a structured record containing the job identifier, tenant or data class scope, counts of records and objects removed, key identifier destroyed, start and end time, and success or failure status. These records go to an append-only store separate from the data they describe.\n\nProving the mechanisms ran: a log stating that a job succeeded is weak evidence alone. Add a monitor that alerts when an expected run is missing, when a tenant past its termination date still has an undestroyed key, or when the oldest record in a class exceeds its retention age. Periodically sample each store to confirm that no data beyond the window remains in readable form. Keep the monthly run records, key-destruction records and samples as the evidence bundle. The claim the team can make is that scheduled deletions and key destruction executed, and that sampled live data conformed to the schedule at the times checked. It cannot prove that no copy exists anywhere, including laptops, exports or third-party tools, unless those are inventoried and covered by the same controls.\n\nGDPR concepts: the schedule rests on storage limitation (Article 5(1)(e)), which requires personal data to be kept no longer than necessary for its purpose; data minimisation (Article 5(1)(c)); accountability (Article 5(2)), which requires the company to demonstrate compliance; and the controller and processor roles (Articles 4 and 28). Because the company serves business customers, it is usually a processor for customers' personal data, so retention and deletion duties flow through the data processing agreement and the customer's instructions. The company should not claim independent controller status for data it holds only on instruction. Erasure (Article 17) and security of processing (Article 32) also apply. Where the company is controller for its own data, such as account and billing records, the retention periods should be recorded in its record of processing activities.\n\nCaveats and open questions: legal advice is needed on whether audit-log content and the security look-back are lawful as set out, and on legal-hold obligations in the EU and US that could extend retention. US customers may raise state privacy law requirements that differ from GDPR. The six-person team should confirm with customers and its own recovery objectives that crypto-shredding is acceptable before writing it into contracts, and should revisit the schedule annually.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2622,
+            "outputTokens": 1010,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0007804000000000001
+          },
+          "latencyMs": 5995,
+          "attempts": 1,
+          "costUsd": 0.0007804000000000001,
+          "findings": [
+            {
+              "where": "Option A crypto-shredding paragraph: \"destroying the tenant key at termination makes all backup copies unreadable... rendering of backup copies inaccessible at termination\"",
+              "problem": "Crypto-shredding only works if the per-tenant key covers the backed-up data. The answer earlier says data is encrypted under a per-tenant key but never states that backups are encrypted with that same key, nor that application and infrastructure logs or audit logs are covered. If any copy is encrypted under a shared or master key, destroying the tenant key does nothing for it, so the claim that all backup copies become unreadable is unsupported.",
+              "severity": "blocking",
+              "fix": "State explicitly which stores (live DB, backups, logs, exports) are encrypted under the tenant key, how backup encryption is keyed per tenant, and confirm that no copy depends on a shared key; then limit the contract promise to those stores."
+            },
+            {
+              "where": "Option A: \"the contract can then promise deletion of live data within 30 days and rendering of backup copies inaccessible at termination\" alongside the 35-day rotation",
+              "problem": "Backup copies taken before termination are only inaccessible if their keys are gone, but the answer also says the tenant key is destroyed at the purge, which may lag termination by up to 30 days. The contract wording 'inaccessible at termination' is not what the mechanism achieves (inaccessibility starts at key destruction, not at termination), so the promised date and the mechanism disagree.",
+              "severity": "major",
+              "fix": "Make the contractual date match the key-destruction event; state that backup copies become unreadable when the tenant key is destroyed, and that this occurs no later than the 30-day deadline."
+            },
+            {
+              "where": "Backups paragraph: \"with a 35-day rotation, a backup taken on the day before termination persists until roughly 35 days after termination\"",
+              "problem": "The answer asserts the backup is kept 35 days, but the recommendation elsewhere sets backups to 35 days 'in rotation' while the constraint says the current policy is 90 days; the answer also never addresses that existing 90-day backups already in storage must be expired or re-keyed at rollout, so the transition period is unaccounted for and the stated bound is not guaranteed for those copies.",
+              "severity": "major",
+              "fix": "Add a transition plan: state when existing 90-day backups are expired or crypto-shredded, and what the maximum persistence is for pre-change backups, so the contract figure holds from day one."
+            },
+            {
+              "where": "Infrastructure logs: \"Keep them 30 days for routine operation and up to 90 days only for security-relevant network and firewall events\"",
+              "problem": "The answer gives no mechanism for separating security-relevant events from routine ones, so the 90-day tier would in practice apply to whatever lands in a given log stream, making the retention figure unenforceable as written.",
+              "severity": "minor",
+              "fix": "Specify the routing rule (which sources or event types go to the 90-day store) and enforce it with a separate lifecycle rule for that store."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3517,
+            "outputTokens": 2320,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00152246
+          },
+          "latencyMs": 9102,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1248,
+          "costUsd": 0.00152246,
+          "text": "Recommendation: adopt a tiered retention schedule in which application logs are kept 30 days, infrastructure logs 30 to 90 days, audit logs 12 months, and backups 35 days in rotation. Customer-data deletion at termination is executed as a logical purge of live records within 30 days of the termination effective date. Because backups cannot be edited to remove one customer's rows, the company honours the promise for backup copies through crypto-shredding: every store that holds customer data (live database, backups, application logs, exports) is encrypted under a per-tenant data key, and that key is destroyed at the purge. Without the key, copies are unreadable regardless of whether they still physically exist. The central design choice is to separate the 30-day contractual promise from the physical lifetime of backups and immutable audit records, and to state precisely what is and is not deleted on day 30.\n\nApplication logs: these contain user identifiers and free text, the highest-risk class because users sometimes type personal data into fields that end up in logs. Keep them 30 days by default. The reason is operational: 30 days covers incident investigation and most support escalations, and shorter retention minimises the personal data held. Scrub or hash user identifiers at ingestion where debugging does not need them, and redact known patterns such as email addresses and card numbers from free text before storage. Application logs are encrypted under the tenant key where they carry tenant-attributable data, so that key destruction also renders them unreadable.\n\nInfrastructure logs: IP addresses are personal data under GDPR when they can be linked to an individual, which is the usual case for logs tied to authenticated sessions. Keep them 30 days for routine operation and up to 90 days only for security-relevant network and firewall events where threat detection needs a longer look-back. Truncate or pseudonymise IPs where full precision is not needed. Justify the 90-day tier in writing against the security purpose; do not extend it on convenience grounds. Infrastructure logs that are not tenant-attributable use a platform key, and they are not claimed as covered by tenant deletion.\n\nAudit logs: the security lead's request for at least one year is reasonable for records of administrative actions, access grants and production changes, because such records support accountability and incident reconstruction. Keep them 12 months. Limit content to actor, action, target and timestamp, and avoid copying free text or full payloads into them. Audit logs are the most likely to conflict with deletion requests. Where they record customer-identifying actions that must persist for legal claims or security, document the legal basis and minimise content rather than silently exempting them. Audit records that reference a terminated tenant are encrypted under that tenant's key where they carry tenant data, so the same destruction applies.\n\nBackups and the 30-day promise, stated precisely: the logical purge of live records occurs at most 30 days after termination, and the tenant key is destroyed at the same job. Backup copies are encrypted with the same per-tenant key, not a shared or master key; this is a precondition of the design, and if any backup tier uses a shared key the company cannot make the promise for that tier. Backup copies taken before termination remain physically present until rotation expires them, but they become unreadable when the tenant key is destroyed. The contract must therefore say that live data is deleted and backup copies are rendered unreadable no later than 30 days after termination, and must not say that all copies physically vanish within 30 days. The company can keep this date only if the key-destruction step is itself guaranteed within 30 days; a delayed purge job is the main failure mode and is covered by monitoring below.\n\nTransition: existing 90-day backups were encrypted without tenant-scoped keys. At rollout the company must either re-encrypt or expire them. The plan is to take a final snapshot under the new keying, expire all legacy 90-day backups within 90 days of rollout, and record the date the last legacy copy is removed. Until that date the contract figure does not hold for legacy copies, so the company should either delay the customer-facing wording for those tenants or disclose the transition window. Backup retention of 35 days rather than 90 is justified by reducing the window in which deleted data is recoverable from backups and by the absence of any stated recovery need for 90 days. If a longer point-in-time recovery window is required by customers or a documented recovery objective, record it as an explicit exception with an owner and review date.\n\nAutomatic enforcement: implement retention as code rather than as a manual checklist. Use native lifecycle rules on object storage and log platforms to expire data at the configured age, a scheduled deletion job keyed to termination dates for tenant purges, and backup tool retention settings set to the 35-day policy. The tenant deletion job runs from a pipeline with its own service account and performs three steps in order: logical purge of live records, destruction of the tenant's encryption key, and verification that the key is no longer retrievable from the key store or any backup of the key store. Each step writes a structured record containing the job identifier, tenant or data class scope, counts of records and objects removed, key identifier destroyed, start and end time, and success or failure status. These records go to an append-only store separate from the data they describe.\n\nProving the mechanisms ran: a log stating that a job succeeded is weak evidence alone. Add a monitor that alerts when an expected run is missing, when a tenant past its termination date still has an undestroyed key, or when the oldest record in a class exceeds its retention age. Periodically sample each store to confirm that no data beyond the window remains in readable form. Keep the run records, key-destruction records and samples as the evidence bundle. The claim the team can make is that scheduled deletions and key destruction executed, and that sampled live data conformed to the schedule at the times checked. It cannot prove that no copy exists anywhere, including laptops, exports or third-party tools, unless those are inventoried and covered by the same controls.\n\nGDPR concepts: the schedule rests on storage limitation (Article 5(1)(e)), which requires personal data to be kept no longer than necessary for its purpose; data minimisation (Article 5(1)(c)); accountability (Article 5(2)), which requires the company to demonstrate compliance; and the controller and processor roles (Articles 4 and 28). Because the company serves business customers, it is usually a processor for customers' personal data, so retention and deletion duties flow through the data processing agreement and the customer's instructions. The company should not claim independent controller status for data it holds only on instruction. Erasure (Article 17) and security of processing (Article 32, including encryption as a measure) also apply. Where the company is controller for its own data, such as account and billing records, the retention periods should be recorded in its record of processing activities.\n\nCaveats and open questions: legal advice is needed on whether audit-log content and the security look-back are lawful as set out, and on legal-hold obligations in the EU and US that could extend retention. US customers may raise state privacy law requirements that differ from GDPR. The six-person team should confirm with customers and its own recovery objectives that crypto-shredding and the transition window are acceptable before writing them into contracts, and should revisit the schedule annually.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.005633920000000001,
+    "elapsedMs": 41776,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1248,
+  "wordBudget": 900
+}

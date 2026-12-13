@@ -1,0 +1,72 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:13:05.509Z",
+  "spentUsd": 0.0014084500000000001,
+  "outcome": "answered",
+  "text": "Recommendation: enforce each customer's limit with a token bucket whose capacity equals the plan's per-minute allowance and whose refill rate is that allowance divided by sixty tokens per second, so a 600-per-minute client holds a 600-token bucket refilling at 10 tokens per second and a free client holds a 60-token bucket refilling at one per second. Keep the authoritative bucket state in a per-region in-memory store co-located with the API servers, let each region admit requests against a local view that is periodically reconciled with the other regions, and fail open with metrics when the store is slow or unreachable. The hot path then costs one local memory operation, which is what makes the five-millisecond budget achievable.\n\nWhy a token bucket: a fixed-window counter resets on minute boundaries, so a client can spend its quota in the last two seconds of one minute and again in the first two seconds of the next, doubling its effective rate at the seam. A sliding-window log is exact but stores a timestamp per request, which is costly at 6,000 requests per minute per customer. A leaky bucket smooths output to a constant rate by queuing or delaying, which would push the scheduled job's two-second burst into latency and break the budget. A token bucket accumulates unused allowance up to capacity and rejects rather than delays, so a client quiet for a minute can send its full 600 requests immediately while the refill rate still caps sustained throughput at the plan limit. Its state is two numbers per customer, tokens and last-refill time, so it is cheap to read and update atomically.\n\nWhere state lives and how three regions share a quota: three regions cannot share one exact counter without a cross-region round trip per request, and inter-region latency of tens to over a hundred milliseconds rules that out. So each region holds its own bucket per customer, sized to a share of the plan. The simplest split is one third each, with shares rebalanced every few hundred milliseconds from exchanged consumption counts. A client whose requests spread evenly across regions can use close to its full plan. A client that concentrates traffic in one region is limited by that region's share until rebalancing moves budget, so it may be throttled to roughly a third of its quota in the worst case. In the other direction, during a sync gap a client hitting all three regions at once can overshoot by about the traffic that one sync interval admits in every region. With a 500 millisecond interval on a 600-per-minute plan that is on the order of ten requests, a few percent, and a simultaneous three-region burst can approach double the limit. These figures should be confirmed by load tests before any exact-enforcement promise is made.\n\nWhen the state store is slow or down: every store call carries a hard timeout of about two to three milliseconds and sits behind a circuit breaker, so a degraded store is not paid for on every request. On timeout or open circuit the region falls back to its last-known local bucket and keeps serving. If that local state is missing or stale, for example after a restart, the limiter admits the request, records a degraded-mode metric and logs a warning. The API keeps serving, and clients see no change. The cost is that during an outage customers may exceed their plan, abuse protection weakens, especially for free tiers, and usage metering undercounts, so overage must be reconciled for billing afterwards. Failing closed would convert a storage outage into a full API outage for every customer, which is the worse outcome and is ruled out.\n\nHow clients learn their limits and when to retry: every response carries RateLimit-Limit (the plan allowance per minute), RateLimit-Remaining (tokens left in the regional bucket) and RateLimit-Reset (seconds until the bucket is full again). Because Remaining comes from one region's view it can be slightly optimistic, so clients should treat it as advisory and treat 429 as authoritative. A refused request returns HTTP 429 with Retry-After set to the time until one token is available, computed directly from the deficit and refill rate. For a bursty client that is usually under a second, not the full minute. Clients should back off with jitter rather than retrying at the exact boundary, because synchronised retries from many clients recreate the spike the limiter is meant to smooth.\n\nWhat the design gets wrong, and by how much: the main inaccuracy is cross-region overshoot and under-use, a few percent in steady bursts and up to roughly double the limit in a worst-case simultaneous three-region burst within one sync interval, with a single-region client possibly throttled to about a third of its quota until rebalancing catches up. Fail-open means limits are not enforced during outages, a deliberate trade of abuse protection for availability. Clock skew between regions shifts refill timing by milliseconds, negligible for a 60-second window but relevant if windows shrink. A full-minute bucket permits a two-second burst that can be heavier than downstream services were provisioned for, so capacity planning must assume the burst rather than the average. The 5 ms figure is a target for median latency and the tail must be measured under load.\n\nOpen questions: how much overshoot the business tolerates for paid versus free tiers; whether free accounts, whose 60-token bucket leaves only twenty tokens per region in an even split, should be pinned to a single home region; whether highest-value customers justify a regional coordinator for a stronger guarantee; whether fail-open is acceptable to compliance and abuse-prevention owners or needs a narrower fail-closed path for known abusive accounts; and whether the 500 millisecond sync interval should be tuned from measured cross-region latency and store load. These should be settled with load tests that replay bursty and region-hopping traffic before rollout.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 670,
+        "costUsd": 0.0007488999999999999,
+        "latencyMs": 8147,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 762,
+        "costUsd": 0.0008049,
+        "latencyMs": 8218,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 799,
+        "costUsd": 0.0008474,
+        "latencyMs": 8648,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 4882,
+        "outputTokens": 1821,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0014084500000000001
+      },
+      "latencyMs": 8192,
+      "attempts": 1,
+      "truncated": false,
+      "words": 969,
+      "costUsd": 0.0014084500000000001
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.0038096500000000004,
+    "elapsedMs": 33205,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 969,
+  "wordBudget": 900
+}

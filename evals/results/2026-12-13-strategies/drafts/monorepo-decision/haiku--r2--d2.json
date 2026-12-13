@@ -1,0 +1,31 @@
+{
+  "problemId": "monorepo-decision",
+  "alias": "haiku",
+  "run": 2,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:17:32.755Z",
+  "spentUsd": 0.000892,
+  "text": "Recommendation: take a middle path. Keep the twelve repositories, but move the three shared libraries and their direct consumers into a single workspace-style monorepo (or a monorepo-like layout using pnpm/Go workspaces for the TypeScript and Go code), and leave the other repositories where they are. Do not attempt a full monorepo of all twelve repos in one sprint, and do not stay purely multi-repo with only process fixes, because the core pain is structural: a library change is only validated against consumers after it is published and versions are bumped, so breakage surfaces late by design.\n\nThe deciding reasons are these. First, the stated pain is concentrated in the shared libraries, so the fix should target that boundary rather than reorganise everything; a full monorepo would consume more of the one-sprint budget and more CI minutes than the problem justifies. Second, teams want to keep owning deploy schedules, and a monorepo that forces a single release train would violate that; a middle path lets each team continue to deploy its own service on its own cadence while only the library build graph is shared. Third, finance watches CI minutes, so the change must not multiply pipeline runs across all twelve repos, and a scoped monorepo lets us run only affected tests.\n\nFixing the shared-library propagation problem specifically: once the three libraries and their consumers live in one repository, a change to a library can be tested against every consumer in the same pull request. The consumers resolve the library from the workspace rather than from a published version, so breakage is caught before merge instead of after a version bump. We pair this with a rule that a library PR must pass the test suites of its known consumers, which is enforced by a path-based affected-project graph (for example Nx or Turborepo for TypeScript, and go list-based dependency analysis for Go). Library publishing becomes automated and gated on that green build, so the days-long lag between change and availability shrinks to the duration of one CI run plus publishing.\n\nMigration plan within one sprint of stopped feature work. Week one, with no feature freeze: create the workspace repository, move the three libraries in with history preserved using git subtree or filter-repo, and wire the affected-project graph so that library changes trigger consumer tests. Only consumers that are themselves in the new repo need their references switched to workspace links; the rest keep consuming published packages in the interim. Week two: move the two or three highest-churn consumers in, updating their dependency declarations, and have each team own its own directory and CODEOWNERS entry. The only stopped work is roughly two days of one or two engineers' time for repository surgery and a short freeze on the affected libraries during the cutover, which keeps total stopped feature work well inside one sprint. Deploy ownership is unchanged: each service keeps its own pipeline, environment configuration, and release trigger, so teams choose their own deploy windows; only the library publish step is centralised.\n\nCI cost, concretely. A naive monorepo runs everything on every commit and would raise the bill sharply. We prevent that with affected-only builds and test selection, so a change to one library runs only its consumers' suites, not all twelve repositories. We also cache dependencies and build outputs in CI, and cap concurrency per team. We expect the moved components to cost roughly the same or somewhat less than today, since duplicated per-repo pipeline setup and redundant publishing jobs go away, but finance should expect a modest rise in the cost of each library change (it now runs consumer tests) offset by fewer late failures and reruns. We should measure this against the current bill for one month before committing and set a budget alert.\n\nRisks and costs of this recommendation, stated honestly. The split layout is a compromise: two sets of tooling, two sets of conventions, and a boundary that will need periodic review, since teams may later push for more consolidation. Build-graph tooling adds real maintenance load, and a wrong affected-project configuration can silently skip a consumer's tests, which is worse than a slow build, so we need a nightly full run as a backstop. Shared-library consumers that remain outside the workspace will still see late breakage, so the benefit is partial until they migrate. Engineers have to learn the workspace conventions, and the first month will be slower. Finally, the claim that CI cost will stay flat is an estimate, not a measurement; if affected-test selection proves unreliable, costs could rise, and we would then fall back to running more tests and accept the higher bill.\n\nOpen questions to resolve before committing: which of the twelve repositories are actual consumers of the three libraries, and how many versions are currently pinned across them; whether the Go and TypeScript toolchains can share one CI configuration or need separate pipelines; and whether the teams accept a shared CODEOWNERS policy for the library directories. Answering these in the first two days of the sprint would confirm or revise the scope before the cutover.",
+  "words": 843,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2694,
+    "usage": {
+      "inputTokens": 1055,
+      "outputTokens": 1573,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.000892
+    },
+    "latencyMs": 9888,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

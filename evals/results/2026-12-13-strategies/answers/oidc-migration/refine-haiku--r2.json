@@ -1,0 +1,203 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:26:04.985Z",
+  "spentUsd": 0.00565048,
+  "outcome": "answered",
+  "text": "Recommendation: run the migration as a strangler-style cutover in phases. Use the identity provider's login-time credential hook to migrate bcrypt hashes lazily, keep the monolith as the source of truth for passwords until the point of no return, and route login to the provider through a single reversible per-account flag. Do not bulk-export or bulk-rehash passwords, and do not force resets. The point of no return is placed late, after every account has either migrated by login or been handled by a single agreed mechanism, and is reached only after a multi-week period in which switching back remains a one-flag operation.\n\nStep 1 (weeks 1-2): Stand up the identity provider in a non-production tenant, configure the OIDC client for the monolith, and build a thin OIDC adapter in front of the existing login. At the end of this step nothing user-visible has changed; the monolith still authenticates everyone with its own form and sessions, and the provider is reachable only by engineers. Rollback is deleting the client registration.\n\nStep 2 (weeks 3-4): Configure the credential migration hook. Each user is created in the provider in a 'needs migration' state with username and email but no usable password. On first login the provider invokes the hook, which posts the username and password to a monolith endpoint; the monolith verifies against the existing bcrypt hash with the same comparison library and returns success or failure. Go/no-go gate before any go-live: confirm that the provider stores its own password hash after a successful hook call so later logins never reach the monolith. If it does not, the monolith remains a permanent verifier for every account, the dependency and timeline change, and the Step 5 and Step 6 plans are revised before proceeding. Also verify that the provider routes a credential-less user to the hook rather than rejecting it, that the hook completes within the synchronous login timeout, and that bcrypt cost factors match. The hook must be idempotent, rate-limited, and must never log passwords. Rollback: disable the hook; the provider holds no authority yet.\n\nStep 3 (weeks 5-6): Add a per-account routing flag on the monolith's login page. Initially 0% of accounts go through the provider. Enable it for internal staff, then 1%, 10%, 50%, 100% over two weeks, gated on error rates and login success parity. Reverting the flag sends the next login attempt back to the monolith form, and that path still works for every account because the monolith bcrypt hash stays authoritative throughout this phase. Provider credentials created during the window are secondary copies: if a password is changed through the provider, the monolith hash is updated in the same action, or the provider password-change path is disabled until the point of no return, so that a reverted flag never locks a user out. The worst case is a bounded window of failed logins resolved by reverting the flag.\n\nStep 4 (weeks 7-9): Make the provider the login authority for migrated accounts while the monolith keeps its session table. After successful OIDC login the monolith creates its own server-side session as it does today, so existing session middleware, timeouts and revocation keep working. Sessions are therefore dual: a provider session (SSO cookie at the provider) and a monolith session (its own cookie). When a user logs out of the monolith, the monolith also ends the provider session through the provider's logout endpoint. Provider-side revocation is checked through token introspection, with a positive-result cache of at most 60 seconds. Introspection failures fail closed for sensitive write endpoints. For read-only endpoints the monolith fails open for a grace period of five minutes, after which all requests fail closed. The true worst-case revocation window for a read-only request during a provider outage is therefore the cache TTL plus the outage grace period, up to about six minutes, and this is accepted explicitly as a risk for read-only data; if the requester judges it too long, reduce the grace period or fail closed for all endpoints containing personal data. Until this step is complete, the monolith session is authoritative and the provider session is advisory.\n\nStep 5 (weeks 9-11): Handle accounts that do not log in during the quarter with one consistent rule. Dormant accounts keep their bcrypt hashes in the monolith and keep the old login form, with the routing flag defaulting to the monolith for them. A bulk pass creates a 'needs migration' provider user for each dormant account, so the first login through the provider triggers the same hook and the existing password keeps working without a reset. The monolith therefore remains the only password verifier for dormant accounts until they log in, and it cannot be decommissioned until the dormant set is empty or has been handled by the rule in Step 6. Measure the dormant population at the start of this step so the expected size of this residual set is known before the quarter ends.\n\nStep 6 (weeks 11-12): Decide the point of no return. It is the moment the monolith login and password verification code is removed, the bcrypt hash table is dropped or archived beyond recovery, and sessions are no longer issued by the monolith. It is reached only when (a) every active account has logged in through the provider at least once in the preceding four weeks, (b) the residual dormant set is empty, so that no account is left that depends on the old password path, and (c) the old path has been dark for at least two weeks with no fallback invocations. Under this rule no user is forced to reset a password. If the residual set is not empty when the quarter ends, the point of no return slips into the following quarter and the hook and monolith verifier stay live; the no-forced-reset constraint is never traded away to meet the deadline. Before crossing the point, take a verified backup of the monolith user and hash tables and confirm the backup restores.\n\nStep 7 (after the point of no return, weeks 12-13): Clean up. Remove the old login form and the bcrypt verification hook endpoint, delete the monolith session table and its middleware, remove the routing flag, and archive the hash backup under restricted access with a retention date. Keep the provider logout and token introspection wired into the monolith API layer. Monitor failed-login, lockout and support-ticket rates for two weeks after cleanup, with the backup and rollback path kept available until that window closes.\n\nCaveats and open questions: whether the provider stores its own hash after a successful hook call is the first thing to confirm in Step 2, and the plan depends on the answer. Email as the identifier, account merge conflicts, MFA enrolment and mobile clients with long-lived tokens are not covered and need separate decisions. Three part-time engineers can likely deliver Steps 1-4 within the quarter. Steps 5-7 depend on the size of the dormant population and may spill into the following quarter, and that is an accepted outcome rather than a reason to force resets.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 980,
+        "costUsd": 0.001014,
+        "latencyMs": 10309,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2318,
+            "outputTokens": 1319,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009045
+          },
+          "latencyMs": 6934,
+          "attempts": 1,
+          "costUsd": 0.0009045,
+          "findings": [
+            {
+              "where": "Step 5: \"creates the provider user with the username, email and a placeholder that forces the hook to be the only way in\"",
+              "problem": "Creating provider users with placeholder credentials for dormant accounts means the provider's own password store is empty; the hook must still be invoked on first login, but the answer never confirms the provider will call the hook for a user with a placeholder rather than rejecting the login outright. It also contradicts the earlier statement that the provider stores its own hash after a successful hook call, which only applies to users who have logged in.",
+              "severity": "major",
+              "fix": "Specify exactly how the provider is configured to route a credential-less user to the migration hook (e.g. a 'needs migration' state that triggers the hook), and verify this in Step 2 alongside the synchronous-timeout and cost-factor checks."
+            },
+            {
+              "where": "Step 5: \"the monolith cannot be decommissioned until the dormant set is either migrated or explicitly archived\" versus Step 6(b) \"handled by a documented policy such as a written notice and a provider-side email verification flow\"",
+              "problem": "Step 5 keeps the monolith as the verifier for dormant users, but Step 6(b) allows dormant users to be handled by an email verification flow that does not use the old password. These are two different mechanisms with different security properties, and the answer does not choose between them or say which applies to the dormant population.",
+              "severity": "major",
+              "fix": "Pick one dormant-user mechanism and state its exact conditions, including whether the old password is still accepted after the point of no return or whether those users must complete a verification flow, and reconcile Steps 5 and 6."
+            },
+            {
+              "where": "Step 4: \"provider-side revocation is checked by the monolith on each request through token introspection or a short-lived refresh check\"",
+              "problem": "Checking provider revocation on every request adds a synchronous network dependency to every monolith request and the answer gives no latency or failure behaviour; if the provider is unreachable, the answer does not say whether requests fail open or closed.",
+              "severity": "major",
+              "fix": "State the chosen check (introspection per request or refresh interval), the maximum revocation latency it yields, and the fail-open or fail-closed behaviour when the provider is unavailable."
+            },
+            {
+              "where": "Step 3: \"the worst case is a bounded window of failed logins that a single flag revert resolves within minutes\"",
+              "problem": "The flag only controls the login route; sessions already created via the provider remain valid, and a rollback leaves users with dual session state and provider-side logins that the monolith must reconcile. The claim of a clean one-flag reversal ignores this.",
+              "severity": "minor",
+              "fix": "Describe what happens to users mid-session at rollback time, including whether their monolith session is still honoured and how a provider-only session is handled when the flag reverts."
+            },
+            {
+              "where": "Step 6: \"(a) 100% of active users have logged in via the provider at least once in the preceding four weeks\"",
+              "problem": "Requiring 100% of active users is unattainable in practice because some active users will be on vacation or inactive for four weeks, and the criterion conflicts with the dormant-user handling in Step 5; the answer does not define 'active' against the dormant set.",
+              "severity": "minor",
+              "fix": "Define 'active' precisely (e.g. logged in within the last N days) and make the threshold and the dormant-user cutoff use the same definition."
+            },
+            {
+              "where": "Step 4 timeline and Caveats: \"Three part-time engineers can likely deliver Steps 1-4 in the quarter\"",
+              "problem": "Steps 1-4 are scheduled at weeks 1-9 but Step 4 and the two-week-plus monitoring windows in Steps 3 and 6 are not all accounted for; the schedule does not show time for the required backup restore test or the two-week dark period, which together push cleanup beyond the quarter.",
+              "severity": "minor",
+              "fix": "Lay out the calendar including the two-week dark period, the restore test and cleanup monitoring, and state explicitly which steps fall outside the quarter."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3124,
+            "outputTokens": 2045,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00134566
+          },
+          "latencyMs": 7939,
+          "attempts": 2,
+          "truncated": false,
+          "words": 1098,
+          "costUsd": 0.00198882,
+          "text": "Recommendation: run the migration as a strangler-style cutover in phases, using the identity provider's login-time credential hook for lazy migration of bcrypt hashes, a shadow-run period in which the monolith remains the source of truth, and a single reversible flag per application to route login to the provider. Do not bulk-export or bulk-rehash passwords, and do not force resets. The point of no return is placed late, after every active user has either migrated or been covered by a fallback path, and is reached only after a multi-week period in which switching back remains a one-flag operation.\n\nStep 1 (weeks 1-2): Stand up the identity provider in a non-production tenant, configure the OIDC client for the monolith, and build a thin OIDC adapter in front of the monolith's existing login. At the end of this step nothing user-visible has changed; the monolith still authenticates everyone with its own form and sessions, and the provider is reachable only by engineers. Rollback is deleting the client registration.\n\nStep 2 (weeks 3-4): Configure the credential migration hook. Each user is created in the provider in a 'needs migration' state with username and email but no usable password. On first login the provider invokes the hook, which posts the username and password to a monolith endpoint; the monolith verifies against the existing bcrypt hash using the same comparison library and returns success or failure. On success the provider stores its own password hash so later logins never call the monolith. This step must verify three things before go-live: that the provider routes a credential-less 'needs migration' user to the hook rather than rejecting it, that the hook completes within the provider's synchronous login timeout, and that bcrypt cost factors match. The hook must be idempotent, rate-limited, and must never log passwords. At the end of this step the provider can verify any user who logs in, but no traffic is routed to it. Rollback: disable the hook; the provider holds no authority yet.\n\nStep 3 (weeks 5-6): Add a per-user routing flag in the monolith's login page. Initially 0% of users go through the provider. Enable it for internal staff, then 1%, 10%, 50%, 100% of accounts over two weeks, gated on error rates and login success parity. Each step is reversible by setting the flag back, which takes effect on the next login attempt, so the worst case is a bounded window of failed logins that a single flag revert resolves within minutes.\n\nStep 4 (weeks 7-9): Make the provider the login authority for migrated users while the monolith keeps its session table. After successful OIDC login the monolith creates its own server-side session as it does today, so existing session middleware, timeouts and revocation keep working. Sessions are therefore dual: a provider session (SSO cookie at the provider) and a monolith session (its own cookie). When a user logs out of the monolith, the monolith also ends the provider session via the provider's logout endpoint. Provider-side revocation is checked by the monolith through token introspection on each request, with a short-lived cache of at most 60 seconds on positive results, so the maximum revocation latency is about one minute. Introspection failures fail closed for sensitive write endpoints and fail open for read-only endpoints for a bounded grace period of five minutes, after which all requests fail closed; this bounds the blast radius of a provider outage without making the monolith hard-dependent on the provider for ordinary reads. Until this step is complete, the monolith's own session is authoritative and the provider session is advisory.\n\nStep 5 (weeks 9-11): Handle users who do not log in during the quarter. Their bcrypt hashes remain in the monolith database and the monolith keeps its own login path alive for them, so nothing breaks. The old login form stays in place for any account not yet migrated, and the routing flag defaults to the monolith for those accounts. Before the point of no return, a bulk pass creates a provider user in the 'needs migration' state for each remaining dormant account, so that the first login through the provider triggers the same hook and the old password still works without a reset. Until that first login, the monolith remains the only password verifier for dormant users, so the monolith cannot be decommissioned until the dormant set has either migrated by login or been moved to the dormant-user path defined in Step 6.\n\nStep 6 (weeks 11-12): Decide the point of no return. It is the moment the monolith's login and password verification code is removed, the bcrypt hash table is dropped or archived beyond recovery, and sessions are no longer issued by the monolith. It is not reached until (a) every active user has logged in via the provider at least once in the preceding four weeks, (b) the dormant population is handled by one mechanism only: dormant accounts that have not logged in are not verified by old password after this point, and instead must complete a provider-side email verification and set a new password through the provider's standard recovery flow, with a written notice sent beforehand, and (c) the old path has been dark for at least two weeks with no fallback invocations. This choice means the old password is no longer accepted anywhere after the point of no return, which is a deliberate change to be communicated, not a silent one. Before crossing it, take a verified backup of the monolith user and hash tables and confirm the backup restores.\n\nStep 7 (after the point of no return, weeks 12-13): Clean up. Remove the old login form and the bcrypt verification hook endpoint, delete the monolith session table and its middleware, remove the routing flag, and archive the hash backup under restricted access with a retention date. Keep the provider's logout and token introspection wired into the monolith's API layer. Monitor failed-login, recovery-flow and lockout rates for two weeks after cleanup.\n\nCaveats and open questions: it is unresolved whether the provider stores its own hash after the hook succeeds in practice; if it does not, every login calls the monolith, which changes the dependency and the timeline, so this is the first thing to confirm in Step 2. Email as the identifier, account merge conflicts, MFA enrolment and mobile clients with long-lived tokens are not covered and need separate decisions. Three part-time engineers can likely deliver Steps 1-4 in the quarter, but Steps 5-7 depend on the dormant-user policy and may spill into the following quarter if the dormant population is large or if the recovery-flow volume is higher than expected.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2538,
+            "outputTokens": 2000,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.001267
+          },
+          "latencyMs": 0,
+          "attempts": 1,
+          "costUsd": 0.001267,
+          "findings": [
+            {
+              "where": "Step 6 (b): \"dormant accounts that have not logged in are not verified by old password after this point, and instead must complete a provider-side email verification and set a new password\"",
+              "problem": "This forces a password reset on dormant users after the point of no return, directly contradicting the constraint that users must not be forced to reset passwords. The answer presents it as a deliberate communicated change rather than acknowledging it violates the stated constraint.",
+              "severity": "blocking",
+              "fix": "Keep dormant accounts verifiable by their existing password after the point of no return (e.g. the hook remains until the dormant set is empty, or dormant hashes are imported into the provider as credentials), or explicitly obtain a waiver of the no-forced-reset constraint from the requester. Do not silently replace the constraint."
+            },
+            {
+              "where": "Step 5: \"a bulk pass creates a provider user in the 'needs migration' state for each remaining dormant account, so that the first login through the provider triggers the same hook\" alongside \"the monolith cannot be decommissioned until the dormant set has either migrated by login or been moved to the dormant-user path\"",
+              "problem": "The plan relies on the monolith remaining the only verifier for dormant users, yet Step 6 declares the point of no return only after dormant users are handled by recovery. Combined with the 'needs migration' bulk creation, the dormant population has two mutually inconsistent fates (verified-by-hook vs. forced recovery), and the success criterion for what happens to users who do not log in is not answered with one consistent mechanism.",
+              "severity": "major",
+              "fix": "Choose one fate for dormant users and state it consistently across Steps 5 and 6, including the exact condition under which the hook and monolith verifier are finally retired, and the expected size of that population."
+            },
+            {
+              "where": "Step 4: \"Provider-side revocation is checked by the monolith through token introspection on each request, with a short-lived cache of at most 60 seconds\" and \"Introspection failures fail closed for sensitive write endpoints and fail open for read-only endpoints for a bounded grace period of five minutes\"",
+              "problem": "Failing open for reads during provider outage means a revoked or compromised session can keep reading data for up to five minutes plus cache TTL, and the 'maximum revocation latency about one minute' claim ignores the grace period. The stated bound is inconsistent with the fail-open behaviour.",
+              "severity": "major",
+              "fix": "State the true worst-case revocation window as cache TTL plus outage grace period, and either reduce it or justify it explicitly as an accepted risk for read-only endpoints."
+            },
+            {
+              "where": "Step 2: \"On success the provider stores its own password hash so later logins never call the monolith.\" and the Caveats: \"it is unresolved whether the provider stores its own hash after the hook succeeds in practice\"",
+              "problem": "The entire lazy-migration design, the dependency model and the Step 6 decommissioning timeline assume a behaviour the answer admits is unverified. The success criterion requires a concrete plan, and the plan rests on an unconfirmed assumption presented as fact in the step description.",
+              "severity": "major",
+              "fix": "Make confirmation of hash storage a named go/no-go gate in Step 2 with a stated fallback (monolith remains a permanent verifier and the decommissioning plan is revised), rather than a caveat."
+            },
+            {
+              "where": "Step 3: \"Each step is reversible by setting the flag back, which takes effect on the next login attempt, so the worst case is a bounded window of failed logins\"",
+              "problem": "Reverting the flag does not undo users who have already been migrated to the provider and have a provider-side password hash stored; those users may be unable to log in via the monolith form after revert, so the claim of a bounded reversible window is incomplete.",
+              "severity": "major",
+              "fix": "Describe how a reverted flag handles accounts whose provider credential was created or changed during the window, e.g. by keeping the monolith hash authoritative until the point of no return, and state the resulting behaviour."
+            },
+            {
+              "where": "Step 4: \"Until this step is complete, the monolith's own session is authoritative and the provider session is advisory.\" combined with \"After successful OIDC login the monolith creates its own server-side session\"",
+              "problem": "The plan states the provider session is advisory, yet also treats the provider as the login authority with introspection gating requests. The authority model for sessions is asserted in two places that do not agree about which system can end a session at any given time.",
+              "severity": "minor",
+              "fix": "Define one authoritative session per phase: during Steps 3-4 the monolith session is authoritative, and state exactly when and how authority transfers to the provider, before the point of no return."
+            },
+            {
+              "where": "Step 6: \"take a verified backup of the monolith user and hash tables and confirm the backup restores\" with the point of no return stated as \"switching back remains a one-flag operation\" until then",
+              "problem": "Rollback after the point of no return is not addressed in terms of the one-hour reversibility constraint; the answer reverts to a flag only before this point and offers only a restore from backup afterwards, without giving a restore time that fits within an hour.",
+              "severity": "minor",
+              "fix": "State the restore procedure and its measured duration after the point of no return, and confirm it fits within the one-hour reversibility requirement, or accept that reversibility ends at that point and say so as a constraint exception."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": true,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3944,
+            "outputTokens": 2170,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0014901600000000001
+          },
+          "latencyMs": 8823,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1168,
+          "costUsd": 0.0014901600000000001,
+          "text": "Recommendation: run the migration as a strangler-style cutover in phases. Use the identity provider's login-time credential hook to migrate bcrypt hashes lazily, keep the monolith as the source of truth for passwords until the point of no return, and route login to the provider through a single reversible per-account flag. Do not bulk-export or bulk-rehash passwords, and do not force resets. The point of no return is placed late, after every account has either migrated by login or been handled by a single agreed mechanism, and is reached only after a multi-week period in which switching back remains a one-flag operation.\n\nStep 1 (weeks 1-2): Stand up the identity provider in a non-production tenant, configure the OIDC client for the monolith, and build a thin OIDC adapter in front of the existing login. At the end of this step nothing user-visible has changed; the monolith still authenticates everyone with its own form and sessions, and the provider is reachable only by engineers. Rollback is deleting the client registration.\n\nStep 2 (weeks 3-4): Configure the credential migration hook. Each user is created in the provider in a 'needs migration' state with username and email but no usable password. On first login the provider invokes the hook, which posts the username and password to a monolith endpoint; the monolith verifies against the existing bcrypt hash with the same comparison library and returns success or failure. Go/no-go gate before any go-live: confirm that the provider stores its own password hash after a successful hook call so later logins never reach the monolith. If it does not, the monolith remains a permanent verifier for every account, the dependency and timeline change, and the Step 5 and Step 6 plans are revised before proceeding. Also verify that the provider routes a credential-less user to the hook rather than rejecting it, that the hook completes within the synchronous login timeout, and that bcrypt cost factors match. The hook must be idempotent, rate-limited, and must never log passwords. Rollback: disable the hook; the provider holds no authority yet.\n\nStep 3 (weeks 5-6): Add a per-account routing flag on the monolith's login page. Initially 0% of accounts go through the provider. Enable it for internal staff, then 1%, 10%, 50%, 100% over two weeks, gated on error rates and login success parity. Reverting the flag sends the next login attempt back to the monolith form, and that path still works for every account because the monolith bcrypt hash stays authoritative throughout this phase. Provider credentials created during the window are secondary copies: if a password is changed through the provider, the monolith hash is updated in the same action, or the provider password-change path is disabled until the point of no return, so that a reverted flag never locks a user out. The worst case is a bounded window of failed logins resolved by reverting the flag.\n\nStep 4 (weeks 7-9): Make the provider the login authority for migrated accounts while the monolith keeps its session table. After successful OIDC login the monolith creates its own server-side session as it does today, so existing session middleware, timeouts and revocation keep working. Sessions are therefore dual: a provider session (SSO cookie at the provider) and a monolith session (its own cookie). When a user logs out of the monolith, the monolith also ends the provider session through the provider's logout endpoint. Provider-side revocation is checked through token introspection, with a positive-result cache of at most 60 seconds. Introspection failures fail closed for sensitive write endpoints. For read-only endpoints the monolith fails open for a grace period of five minutes, after which all requests fail closed. The true worst-case revocation window for a read-only request during a provider outage is therefore the cache TTL plus the outage grace period, up to about six minutes, and this is accepted explicitly as a risk for read-only data; if the requester judges it too long, reduce the grace period or fail closed for all endpoints containing personal data. Until this step is complete, the monolith session is authoritative and the provider session is advisory.\n\nStep 5 (weeks 9-11): Handle accounts that do not log in during the quarter with one consistent rule. Dormant accounts keep their bcrypt hashes in the monolith and keep the old login form, with the routing flag defaulting to the monolith for them. A bulk pass creates a 'needs migration' provider user for each dormant account, so the first login through the provider triggers the same hook and the existing password keeps working without a reset. The monolith therefore remains the only password verifier for dormant accounts until they log in, and it cannot be decommissioned until the dormant set is empty or has been handled by the rule in Step 6. Measure the dormant population at the start of this step so the expected size of this residual set is known before the quarter ends.\n\nStep 6 (weeks 11-12): Decide the point of no return. It is the moment the monolith login and password verification code is removed, the bcrypt hash table is dropped or archived beyond recovery, and sessions are no longer issued by the monolith. It is reached only when (a) every active account has logged in through the provider at least once in the preceding four weeks, (b) the residual dormant set is empty, so that no account is left that depends on the old password path, and (c) the old path has been dark for at least two weeks with no fallback invocations. Under this rule no user is forced to reset a password. If the residual set is not empty when the quarter ends, the point of no return slips into the following quarter and the hook and monolith verifier stay live; the no-forced-reset constraint is never traded away to meet the deadline. Before crossing the point, take a verified backup of the monolith user and hash tables and confirm the backup restores.\n\nStep 7 (after the point of no return, weeks 12-13): Clean up. Remove the old login form and the bcrypt verification hook endpoint, delete the monolith session table and its middleware, remove the routing flag, and archive the hash backup under restricted access with a retention date. Keep the provider logout and token introspection wired into the monolith API layer. Monitor failed-login, lockout and support-ticket rates for two weeks after cleanup, with the backup and rollback path kept available until that window closes.\n\nCaveats and open questions: whether the provider stores its own hash after a successful hook call is the first thing to confirm in Step 2, and the plan depends on the answer. Email as the identifier, account merge conflicts, MFA enrolment and mobile clients with long-lived tokens are not covered and need separate decisions. Three part-time engineers can likely deliver Steps 1-4 within the quarter. Steps 5-7 depend on the size of the dormant population and may spill into the following quarter, and that is an accepted outcome rather than a reason to force resets.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.00666448,
+    "elapsedMs": 34005,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1168,
+  "wordBudget": 900
+}

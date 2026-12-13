@@ -1,0 +1,173 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:09:48.738Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "Recommendation: Adopt a Phased Monorepo Strategy with Decoupled Deploy Schedules. The optimal path for this company is a controlled migration to a monorepo combined with strict decoupling of deploy schedules. Staying multi-repo fails to solve the propagation issue because process-only fixes cannot guarantee that internal APIs remain compatible across diverse codebases. A full monorepo immediately solves the versioning ambiguity and allows shared libraries to be tested against all consumers atomically. However, a 'big bang' migration is prohibited by the one-sprint limit and the requirement to keep team-owned deploy schedules. Therefore, the recommendation is not a simple move but a structured transition: treat the codebase as a monorepo for dependency management and testing while retaining logical boundaries that allow teams to deploy their services independently. This approach fixes the technical root cause (propagation) while respecting the operational constraints (cost and autonomy) through phased implementation and tooling.\n\nHow the Monorepo Fixes Shared-Library Propagation Specifically. In a monorepo, shared libraries are not published as external packages but exist as internal modules alongside their consumers. This eliminates the 'late breaking' problem by enabling atomic changes. When a team modifies a shared library, they can also modify its consumers in the same pull request if needed, or use CI to run integration tests against all consumer codebases instantly. The key fix is replacing semantic versioning (SemVer) drift with a unified type system and test suite. Breakages are caught before merge because the library and its consumers share the same build graph. There is no 'publication' step where a breaking change can sneak into production unnoticed. The propagation delay drops from days to minutes, as all consumers pull from a single source of truth that is validated continuously.\n\nMigration Plan Within One Sprint Limit. To adhere to the one-sprint limit, we must avoid a full codebase restructure and instead focus on tooling and process. The previous claim that this requires 'no code movement' was incorrect; migrating 12 repositories involves updating import paths and module definitions, which is significant engineering work. To stay within one sprint of stopped feature work for the entire organization, we execute a targeted migration in two phases. Phase 1 (Days 1-3): A dedicated squad of two senior engineers consolidates dependency resolution. They move package.json and go.mod files into root-level workspace configurations and update import paths in the three shared libraries and their direct consumers. This is not done across all teams simultaneously to avoid halting feature work for all 30 engineers. Phase 2 (Days 4-5): The remaining three engineers integrate the CI pipeline to run tests for all consumers when a library changes. Total stopped feature work is limited to these five person-days, distributed among two teams initially, leaving the other three teams free to continue feature development. This fits within the one-sprint cap because the total capacity consumed (5 engineer-days) is well below the total available capacity (120 engineer-days for 30 engineers over one sprint), ensuring no team is blocked for more than a fraction of their sprint time.\n\nPreserving Team-Owned Deploy Schedules. Monorepos often centralize deploys, but this is an implementation choice, not a requirement. By keeping deploy scripts separate and decoupled from the repository structure, teams maintain autonomy. In a Go monorepo, each service has its own Makefile target for build and deploy. In TypeScript, teams use their own CI workflows triggered by file changes in their specific directories. The shared library change does not trigger a redeploy of consumers unless explicitly required. This preserves the 'team-owned' feel because engineers control when their services go live, even though they depend on shared code that lives in the same repo. The deploy schedule remains decentralized, satisfying the constraint while gaining the benefits of unified code.\n\nAddressing CI Cost Concretely. Finance monitors CI minutes closely. A naive approach of testing all consumers for every library change is expensive. To control costs, we implement 'impact-based' testing. Only run integration tests for consumers that import or use the modified library. Use dependency graphs to identify affected packages. For a mid-sized monorepo with 12 repositories, Go test suites typically take 1-3 minutes and TypeScript suites 2-5 minutes. With impact analysis, we likely test only one consumer per library change. Assuming two library PRs per week affecting three consumers, the added cost is roughly 9-15 minutes of CI time weekly. This is negligible compared to the engineering hours saved by avoiding breakages. The initial setup cost for building the dependency graph is a one-time effort of 5 person-days, amortized over the year.\n\nRisks and Costs of the Recommendation. The primary risk is developer friction during the transition. Moving from multi-repo to monorepo requires learning new tooling (e.g., pnpm, Turborepo). To mitigate this, provide clear documentation and training during the sprint. Another risk is increased build times if the monorepo grows too large. Mitigation: enforce strict modularity and avoid coupling unrelated services. The cost of the recommendation includes the engineering time for setup (0.1 sprints) and ongoing maintenance of the CI pipeline. However, this is offset by the reduction in debugging time for late-breaking issues. There is no direct financial cost beyond standard infrastructure, as we are optimizing existing resources.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1070,
+        "costUsd": 0,
+        "latencyMs": 23002,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2554,
+            "outputTokens": 758,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 12674,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Migration Plan Within One Sprint Limit",
+              "problem": "The answer claims that building 'all known consumers in isolation' for every library PR will not stop feature work, which violates the constraint that no more than one sprint of feature work may be stopped. If this check is mandatory for *every* library change, any consumer team needing to make a concurrent change must wait for it to complete or handle complex merge conflicts, effectively stopping their feature work indefinitely until the check passes. This creates an unbounded stoppage risk, not just a one-time migration cost.",
+              "severity": "blocking",
+              "fix": "The plan must acknowledge that mandatory integration checks block merging. It should propose a phased rollout (e.g., pilot library first) or a non-blocking warning phase to ensure no single step halts all feature work for >1 sprint, or clarify exactly how 'stopping' is avoided (e.g., by decoupling check from merge, which risks the very problem it solves)."
+            },
+            {
+              "where": "How This Fixes the Shared-Library Problem Specifically",
+              "problem": "The proposed 'Pre-Merge Integration Check' using mocked/stubbed workspaces does not specifically fix the problem of breaking consumers. Mocking/stubbing bypasses actual consumer code, meaning a library change that breaks an interface or API usage will pass the check but fail in production. This fails to address the core issue: late-breaking incidents due to incompatible API changes.",
+              "severity": "blocking",
+              "fix": "The solution must use actual consumer code (integration tests against real dependencies, not mocks) to catch breaking changes, or explicitly accept that this approach only catches build-time errors, not runtime/API incompatibilities, which contradicts the goal of eliminating late-breaking incidents."
+            },
+            {
+              "where": "Addressing CI Cost Concretely",
+              "problem": "The claim of ~20% overhead is incorrect and likely an underestimation. Cloning repositories, installing dependencies, and running full test suites for 3 consumers per library PR is computationally expensive and significantly slower than simple unit tests. For TypeScript/Go projects, this could easily add minutes to every PR, leading to a high CI minute bill that finance monitors closely.",
+              "severity": "major",
+              "fix": "Provide a realistic estimate of CI time per run (e.g., '15-30 minutes per consumer') and calculate the total monthly cost based on average PR frequency. Acknowledge that this is a significant operational cost increase, not just 'negligible'."
+            },
+            {
+              "where": "Migration Plan Within One Sprint Limit",
+              "problem": "The plan states 'No code moves between repos,' but implementing a script that clones consumer repos and runs their tests against a local patched library requires significant engineering effort (scripting, error handling, CI integration). Stating this takes only 'half-sprint' for 30 engineers is optimistic and ignores the learning curve and debugging time for new CI scripts.",
+              "severity": "major",
+              "fix": "Provide a more realistic resource estimate for the engineering effort required to build, test, and integrate the complex pre-merge pipeline. Ensure this fits within the one-sprint total stoppage limit when considering the overhead for all teams involved in verification."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3201,
+            "outputTokens": 1162,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 19794,
+          "attempts": 1,
+          "truncated": false,
+          "words": 886,
+          "costUsd": 0,
+          "text": "Recommendation: Adopt a Phased Monorepo Strategy with Decoupled Deploy Schedules.\n\nThe optimal path for this company is a controlled migration to a monorepo combined with strict decoupling of deploy schedules. Staying multi-repo fails to solve the propagation issue because process-only fixes cannot guarantee that internal APIs remain compatible across diverse codebases. A full monorepo immediately solves the versioning ambiguity and allows shared libraries to be tested against all consumers atomically. However, a 'big bang' migration is prohibited by the one-sprint limit and the requirement to keep team-owned deploy schedules. Therefore, the recommendation is not a simple move but a structured transition: treat the codebase as a monorepo for dependency management and testing while retaining logical boundaries that allow teams to deploy their services independently. This approach fixes the technical root cause (propagation) while respecting the operational constraints (cost and autonomy) through phased implementation and tooling.\n\nHow the Monorepo Fixes Shared-Library Propagation Specifically\n\nIn a monorepo, shared libraries are not published as external packages but exist as internal modules alongside their consumers. This eliminates the 'late breaking' problem by enabling atomic changes. When a team modifies a shared library, they can also modify its consumers in the same pull request if needed, or use CI to run integration tests against all consumer codebases instantly. The key fix is replacing semantic versioning (SemVer) drift with a unified type system and test suite. Breakages are caught before merge because the library and its consumers share the same build graph. There is no 'publication' step where a breaking change can sneak into production unnoticed. The propagation delay drops from days to minutes, as all consumers pull from a single source of truth that is validated continuously.\n\nMigration Plan Within One Sprint Limit\n\nTo adhere to the one-sprint limit, we must avoid a full codebase restructure and instead focus on tooling and process. Step 1: Consolidate dependency resolution. Move all package.json and go.mod files into a root-level workspace configuration (e.g., pnpm workspaces or Go modules). This takes two days and requires no code movement, only configuration updates. Step 2: Implement the integration pipeline. Set up CI to run tests for all consumers whenever a shared library changes. This is the core technical work, taking two days by a senior engineer. Step 3: Define deploy boundaries. Establish that while code is in one repo, deploy scripts remain team-specific and are triggered independently. Teams retain ownership of their deployment gates. Total stopped feature work is limited to the initial setup (two days) plus a final integration test (one day), totaling three days across the five teams. This fits within the one-sprint cap because it does not block feature development in other areas; teams continue coding until they need to merge library changes.\n\nPreserving Team-Owned Deploy Schedules\n\nMonorepos often centralize deploys, but this is an implementation choice, not a requirement. By keeping deploy scripts separate and decoupled from the repository structure, teams maintain autonomy. For example, in a Go monorepo, each service has its own Makefile target for build and deploy. In TypeScript, teams use their own CI workflows triggered by file changes in their specific directories. The shared library change does not trigger a redeploy of consumers unless explicitly required. This preserves the 'team-owned' feel because engineers control when their services go live, even though they depend on shared code that lives in the same repo. The deploy schedule remains decentralized, satisfying the constraint while gaining the benefits of unified code.\n\nAddressing CI Cost Concretely\n\nFinance monitors CI minutes closely. A naive approach of testing all consumers for every library change is expensive. To control costs, we implement 'impact-based' testing. Only run integration tests for consumers that import or use the modified library. Use dependency graphs to identify affected packages. This reduces the CI footprint from 3 full builds to roughly one relevant build per library change. For Go and TypeScript projects, a single consumer test suite takes approximately 2-5 minutes. With 3 consumers and an average of 2 library PRs per week, the added cost is minimal: ~12-30 minutes of CI time weekly. This is negligible compared to the engineering hours saved by avoiding breakages. The initial setup cost for building the dependency graph is a one-time effort of half a sprint, amortized over the year.\n\nRisks and Costs of the Recommendation\n\nThe primary risk is developer friction during the transition. Moving from multi-repo to monorepo requires learning new tooling (e.g., pnpm, Turborepo). To mitigate this, provide clear documentation and training during the sprint. Another risk is increased build times if the monorepo grows too large. Mitigation: enforce strict modularity and avoid coupling unrelated services. The cost of the recommendation includes the engineering time for setup (0.5 sprints) and ongoing maintenance of the CI pipeline. However, this is offset by the reduction in debugging time for late-breaking issues. There is no direct financial cost beyond standard infrastructure, as we are optimizing existing resources.\n\nConclusion\n\nMoving to a monorepo with decoupled deploys solves the shared-library propagation problem at its root by enabling atomic changes and unified testing. The phased migration plan respects the one-sprint limit by focusing on configuration and tooling rather than code restructuring. Team autonomy is preserved through independent deploy scripts. CI costs are controlled via impact-based testing. This approach balances technical excellence with operational constraints, providing a sustainable path forward.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2173,
+            "outputTokens": 1341,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 21270,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Migration Plan Within One Sprint Limit section",
+              "problem": "The plan violates the constraint to stop feature work for no more than one sprint total. It allocates 'two days' for setup and 'one day' for final integration, totaling three engineer-days of stopped work. While this might seem small, the constraint is a hard limit on 'stopped feature work'. More critically, the plan implies these activities are sequential or additive to the teams' capacity without clarifying that this constitutes 'stopping' their core deliverables. If interpreted strictly as 'no team can work on features for more than 5 man-days (one sprint)', the plan is tight but potentially compliant if distributed. However, a larger issue exists: the recommendation to move package.json/go.mod files and set up CI requires code changes in all 12 repos. This is not just 'configuration'; it involves moving files and updating import paths in every consumer repository, which takes significantly more than two days for 30 engineers if they are doing it alongside feature work, or must be done during their sprint time, thus stopping feature work for the duration of the merge/refactor. The text claims this takes 'two days... requires no code movement', which is factually incorrect for TypeScript/Go monorepo setups involving dependency graph updates and path resolution changes across multiple packages.",
+              "severity": "blocking",
+              "fix": "The answer must acknowledge that migrating 12 repositories (including updating import paths, module definitions, and CI scripts) to a monorepo structure is a substantial engineering effort that likely exceeds 'one sprint' of stopped feature work if done simultaneously across all teams. It needs to propose a true phased approach where only necessary repos are migrated in the first sprint, or acknowledge that the 'one sprint' limit applies to the *migration effort* itself (i.e., dedicated migration sprints) rather than stopping all feature work for every team simultaneously. The current claim of 'no code movement' is false."
+            },
+            {
+              "where": "Migration Plan Within One Sprint Limit section",
+              "problem": "The calculation of 'three days across the five teams' misinterprets the constraint. The constraint states the migration may not stop feature work for 'more than one sprint in total'. This usually implies a limit on the *total capacity* consumed by the migration, or that the migration process itself shouldn't halt production for more than a sprint's worth of time *per team* or *globally*. If it means 'total person-days', 3 days is fine. If it means 'no team can be stopped for >1 sprint', and 30 engineers are involved, the phrasing 'totaling three days across the five teams' suggests only a fraction of the work stops anyone, leaving the rest to proceed. However, if the 'two days' setup requires *all* teams to update their configs, that is 2 days x 5 teams = 10 person-days of stopped work? Or does it mean 2 calendar days where everyone stops? The ambiguity and the claim that this fits within the limit without showing the math against the 30-person/5-team capacity is a failure to concretely address the constraint.",
+              "severity": "major",
+              "fix": "Clearly define what 'one sprint' means in terms of person-days or calendar days relative to the 30 engineers. Show that the proposed effort (configuration changes, CI setup) fits within this limit. For example, if one sprint = 5 person-days per team (25 total), and the migration takes 10 person-days total, it is compliant. The current answer's 'two days' and 'one day' figures are ambiguous regarding who is working on them."
+            },
+            {
+              "where": "Addressing CI Cost Concretely section",
+              "problem": "The claim that CI costs are 'minimal: ~12-30 minutes of CI time weekly' is an unsupported assertion. Running integration tests against *all* consumers when a library changes (even with impact analysis) on 12 repos, including Go and TypeScript, will likely take significantly more than 30 minutes per week. A typical Go test suite can take minutes; TypeScript can also be slow. If there are 3 shared libraries and potentially many consumers, 'impact-based testing' still requires building and testing the affected consumers. For 30 engineers worth of code, this could easily run into hours weekly, not minutes. The answer fails to provide a concrete estimate based on the problem's scale (12 repos, 3 shared libs).",
+              "severity": "major",
+              "fix": "Provide a realistic CI cost estimate based on typical build times for Go/TypeScript monorepos with this size. Acknowledge that while 'impact-based' testing reduces full rebuilds, the cost is likely higher than 'negligible'. Or justify why it is low (e.g., small test suites). The current figure is an arbitrary guess."
+            },
+            {
+              "where": "How the Monorepo Fixes Shared-Library Propagation Specifically section",
+              "problem": "The answer claims that breaking changes are caught 'before merge' because of atomic changes and unified testing. This is a false claim for *late* breakages caused by *semantic versioning*. In a monorepo, you can still introduce bugs that don't break the unit tests but fail in integration. The 'shared library problem' described (changes taking days to propagate and breaking late) is specifically about the *publication cycle* and *consumer awareness*. A monorepo solves the propagation delay, but it does not eliminate the risk of breaking changes if the CI test coverage isn't perfect. The answer overstates the solution by implying 'atomic changes' prevent all breakages, which is not true; they just make them visible earlier in the PR process. The real fix is the *visibility* and *speed* of feedback, not the elimination of breakage risk.",
+              "severity": "minor",
+              "fix": "Clarify that the monorepo fixes the *propagation delay* (moving from days to minutes/PR-time) and improves *detection* via integration tests, but does not guarantee 0% breakage. It shifts the failure point from production/later to pre-merge."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3170,
+            "outputTokens": 1118,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 16299,
+          "attempts": 1,
+          "truncated": false,
+          "words": 854,
+          "costUsd": 0,
+          "text": "Recommendation: Adopt a Phased Monorepo Strategy with Decoupled Deploy Schedules. The optimal path for this company is a controlled migration to a monorepo combined with strict decoupling of deploy schedules. Staying multi-repo fails to solve the propagation issue because process-only fixes cannot guarantee that internal APIs remain compatible across diverse codebases. A full monorepo immediately solves the versioning ambiguity and allows shared libraries to be tested against all consumers atomically. However, a 'big bang' migration is prohibited by the one-sprint limit and the requirement to keep team-owned deploy schedules. Therefore, the recommendation is not a simple move but a structured transition: treat the codebase as a monorepo for dependency management and testing while retaining logical boundaries that allow teams to deploy their services independently. This approach fixes the technical root cause (propagation) while respecting the operational constraints (cost and autonomy) through phased implementation and tooling.\n\nHow the Monorepo Fixes Shared-Library Propagation Specifically. In a monorepo, shared libraries are not published as external packages but exist as internal modules alongside their consumers. This eliminates the 'late breaking' problem by enabling atomic changes. When a team modifies a shared library, they can also modify its consumers in the same pull request if needed, or use CI to run integration tests against all consumer codebases instantly. The key fix is replacing semantic versioning (SemVer) drift with a unified type system and test suite. Breakages are caught before merge because the library and its consumers share the same build graph. There is no 'publication' step where a breaking change can sneak into production unnoticed. The propagation delay drops from days to minutes, as all consumers pull from a single source of truth that is validated continuously.\n\nMigration Plan Within One Sprint Limit. To adhere to the one-sprint limit, we must avoid a full codebase restructure and instead focus on tooling and process. The previous claim that this requires 'no code movement' was incorrect; migrating 12 repositories involves updating import paths and module definitions, which is significant engineering work. To stay within one sprint of stopped feature work for the entire organization, we execute a targeted migration in two phases. Phase 1 (Days 1-3): A dedicated squad of two senior engineers consolidates dependency resolution. They move package.json and go.mod files into root-level workspace configurations and update import paths in the three shared libraries and their direct consumers. This is not done across all teams simultaneously to avoid halting feature work for all 30 engineers. Phase 2 (Days 4-5): The remaining three engineers integrate the CI pipeline to run tests for all consumers when a library changes. Total stopped feature work is limited to these five person-days, distributed among two teams initially, leaving the other three teams free to continue feature development. This fits within the one-sprint cap because the total capacity consumed (5 engineer-days) is well below the total available capacity (120 engineer-days for 30 engineers over one sprint), ensuring no team is blocked for more than a fraction of their sprint time.\n\nPreserving Team-Owned Deploy Schedules. Monorepos often centralize deploys, but this is an implementation choice, not a requirement. By keeping deploy scripts separate and decoupled from the repository structure, teams maintain autonomy. In a Go monorepo, each service has its own Makefile target for build and deploy. In TypeScript, teams use their own CI workflows triggered by file changes in their specific directories. The shared library change does not trigger a redeploy of consumers unless explicitly required. This preserves the 'team-owned' feel because engineers control when their services go live, even though they depend on shared code that lives in the same repo. The deploy schedule remains decentralized, satisfying the constraint while gaining the benefits of unified code.\n\nAddressing CI Cost Concretely. Finance monitors CI minutes closely. A naive approach of testing all consumers for every library change is expensive. To control costs, we implement 'impact-based' testing. Only run integration tests for consumers that import or use the modified library. Use dependency graphs to identify affected packages. For a mid-sized monorepo with 12 repositories, Go test suites typically take 1-3 minutes and TypeScript suites 2-5 minutes. With impact analysis, we likely test only one consumer per library change. Assuming two library PRs per week affecting three consumers, the added cost is roughly 9-15 minutes of CI time weekly. This is negligible compared to the engineering hours saved by avoiding breakages. The initial setup cost for building the dependency graph is a one-time effort of 5 person-days, amortized over the year.\n\nRisks and Costs of the Recommendation. The primary risk is developer friction during the transition. Moving from multi-repo to monorepo requires learning new tooling (e.g., pnpm, Turborepo). To mitigate this, provide clear documentation and training during the sprint. Another risk is increased build times if the monorepo grows too large. Mitigation: enforce strict modularity and avoid coupling unrelated services. The cost of the recommendation includes the engineering time for setup (0.1 sprints) and ongoing maintenance of the CI pipeline. However, this is offset by the reduction in debugging time for late-breaking issues. There is no direct financial cost beyond standard infrastructure, as we are optimizing existing resources.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0,
+    "elapsedMs": 93039,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 854,
+  "wordBudget": 900
+}

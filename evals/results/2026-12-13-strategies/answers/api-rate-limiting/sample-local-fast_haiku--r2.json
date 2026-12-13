@@ -1,0 +1,80 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:24:54.642Z",
+  "spentUsd": 0.0016820500000000003,
+  "outcome": "answered",
+  "text": "I recommend a token bucket per customer, held locally on each regional API node and reconciled asynchronously against a shared Redis store, with a fail-open policy when that store is slow or unreachable. The token bucket fits bursty clients because it starts full at the plan's per-minute allowance and lets a client spend it at any speed, then refills continuously at allowance divided by sixty tokens per second. A scheduled job that sends 600 requests in two seconds is served in full; a client that keeps sending after that is refused until tokens return. A fixed window fails here because a client can spend its quota at the end of one window and again at the start of the next, roughly doubling the rate across the boundary. A sliding window log is accurate but stores a timestamp per request, which is expensive at 6,000 requests per minute and needs a remote read to evaluate. The token bucket needs only a count and a timestamp per customer, so the decision is a few arithmetic operations on local memory and fits well inside the five millisecond budget.\n\nState lives in two places. Each node keeps an in-memory bucket per customer, which makes the decision on the request path with no network call. Redis, replicated and reachable from all three regions, holds the authoritative count per customer ID. Each node sends its debits to Redis in batches on a background task, never on the request path, and periodically reads back the global level so its local bucket can be pulled toward the shared value. Because the three regions decide locally, a customer's requests can be admitted in each region up to the full allowance before the counts reconcile. The error is therefore bounded by how much a customer can send to several regions within one reconciliation interval. If reconciliation runs every second and the customer's peak rate is the full plan limit per minute spread across three regions, the worst case is an overshoot of about the plan limit multiplied by the reconciliation interval divided by sixty seconds, which for a 6,000 per minute plan is around 100 requests per second of skew. For a 60 per minute free plan the same error is at most a few requests, which is acceptable. I would state this bound to the business rather than claim strict global accuracy.\n\nWhen Redis is slow or unreachable, the request path does not wait for it. The local bucket keeps deciding, so the API continues to serve traffic and the limiter does not become a single point of failure. The consequence is that a customer's effective limit degrades toward the per-region allowance, and during a prolonged outage a client spreading traffic across all three regions can exceed the plan's global limit by up to a factor of three. I accept that because refusing requests when the limiter's own storage fails would turn a storage fault into an outage of the public API, which is the outcome the team has ruled out. The mitigation is to alert on Redis health and on reconciliation lag, and to review the overshoot afterwards for billing or abuse purposes. A node that has just restarted has no local buckets; it should start each customer at the plan limit rather than zero, since starting at zero would wrongly refuse legitimate traffic, and it should accept that a restart briefly widens the overshoot.\n\nClients learn their limits from response headers on every response: X-RateLimit-Limit with the plan's per-minute allowance, X-RateLimit-Remaining with the tokens the serving node currently believes are left, and X-RateLimit-Reset with the seconds until the bucket is full again. When a request is refused, the response is 429 Too Many Requests with a Retry-After header. Because the bucket refills continuously, Retry-After is computed from the time until one token is available, not from the end of the minute, so a client that was refused after a burst can resume as soon as one request's worth of capacity returns. Clients should honour Retry-After, add random jitter so that many clients do not retry in lockstep, and treat X-RateLimit-Remaining as advisory because it reflects one region's view. Free-tier clients at 60 per minute will see the bucket refill one token per second, so a steady client sending one request per second is never refused.\n\nThe design gets three things wrong, and the team should know their size. First, cross-region accuracy is approximate: overshoot is bounded by the reconciliation interval and can reach roughly a factor of three during an outage, as set out above. Second, it does not protect against a client that deliberately spreads load across regions while Redis is down; that is an abuse case to be handled by downstream controls and review rather than by this limiter. Third, clock skew between regions shifts refill timing by the skew amount; using each node's monotonic clock for refill and Redis's server time for reconciliation keeps the error to a few milliseconds, which is negligible against a per-second refill rate. None of these errors breaks the paying customers' normal bursty use, which is the case the design is built for.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 2126,
+        "costUsd": 0,
+        "latencyMs": 0,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "void",
+        "words": 210,
+        "costUsd": 0,
+        "latencyMs": 3972,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 660,
+        "costUsd": 0,
+        "latencyMs": 12211,
+        "calls": 1
+      },
+      {
+        "index": 4,
+        "outcome": "answered",
+        "words": 1400,
+        "costUsd": 0,
+        "latencyMs": 25695,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 9108,
+        "outputTokens": 1523,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0016820500000000003
+      },
+      "latencyMs": 9128,
+      "attempts": 1,
+      "truncated": false,
+      "words": 854,
+      "costUsd": 0.0016820500000000003
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0.0016820500000000003,
+    "elapsedMs": 51006,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 854,
+  "wordBudget": 900
+}

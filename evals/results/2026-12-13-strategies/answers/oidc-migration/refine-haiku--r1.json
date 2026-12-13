@@ -1,0 +1,197 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:20:10.007Z",
+  "spentUsd": 0.0045606200000000005,
+  "outcome": "answered",
+  "text": "Recommendation: migrate in place using a strangler pattern with a just-in-time credential migration hook, keeping the monolith's bcrypt hashes as the source of truth until a deliberate, gated cutover. Do not bulk-export password material and do not force resets for active users. The identity provider (IdP) sits in front of the monolith for a growing share of logins, new registrations go to the IdP first, and the source of truth moves only once a measured share of users has migrated invisibly. Every step before the point of no return is reversible by a configuration change or feature flag, which is the only realistic way to meet the one-hour rollback requirement with three part-time engineers.\n\nGate before building (Weeks 1-2): confirm with the provider that its migration hook accepts bcrypt hashes at the monolith's cost factor, or document the conversion it requires. If the provider cannot verify an imported bcrypt hash, the hook design fails and the plan falls back to first-login verification with the IdP storing a provider-native hash, which changes the cutover reasoning below. Also in Weeks 1-2: inventory the bcrypt cost factor and any legacy hash variants, enumerate every consumer of the monolith's session cookie and API tokens, and set up the IdP tenant, application registration and redirect URIs in staging. End state: nothing user-facing has changed.\n\nWeeks 3-4: build the OIDC integration behind a flag, with the monolith as an OIDC relying party. Users still log in through the old form by default. End state: the IdP authenticates a test cohort, and rollback is turning the flag off.\n\nWeeks 5-6: implement the migration hook. When a user without an IdP account authenticates successfully with the correct password, the provider calls the monolith's verification endpoint with the submitted username and password; the monolith checks the bcrypt hash and, on success, returns the profile, and the provider creates the account with the verified credential in its accepted format. The hook runs only after the user supplies the correct password, so no plaintext is ever stored. The endpoint is a new credential oracle and is hardened accordingly: the call is authenticated with a shared secret rotated on a schedule (or mTLS), rate-limited per username and per source, and failed verifications count toward the existing lockout policy so the new path cannot bypass it. End state: a canary cohort of staff accounts migrates on first login.\n\nWeeks 7-9: ramp. Enable the IdP for an increasing percentage of users and make it the default for new signups. Monitor hook latency, error rates and lockout counts at each step, with the ability to revert the percentage to zero in minutes.\n\nHow existing users move over. A user is migrated the first time they successfully authenticate through the IdP, the moment we first hold a verified credential we can transfer. Users who never log in during the quarter remain only in the monolith's database; we do not migrate them in bulk, because that would move hashes for people who have not proven they still control the account. The migration hook keeps working for the whole overlap period, so a user who returns at any point migrates invisibly on a successful login.\n\nThe dormant-account problem is the main open decision, and the no-forced-reset constraint binds it. The plan therefore does not force a reset. Instead, before the monolith's hash column is made read-only, the IdP is given a verified-email recovery path that the user can take only on demand, and the legacy bcrypt hash stays retained, read-only, for the full retention period so that a dormant user can still authenticate against it through the hook. Only if the problem owner accepts a reset in writing does a reset-on-next-login flow become the fallback; that acceptance is a prerequisite to be obtained in Weeks 1-2, not assumed. Dormant accounts also receive an optional notice email saying sign-in is moving and that the existing password still works.\n\nWeeks 10-11: move the source of truth, gated on measured thresholds rather than a fixed headcount. The expected migration share is set from the product's login-frequency data gathered in Weeks 1-2: if the share of active accounts logging in during the overlap is, say, 70 percent, the flip threshold is set at or below what is realistically reachable, not an aspirational 90 percent that the login-triggered hook cannot deliver. The flip proceeds only when that threshold is met, the hook error rate has been at baseline for two weeks, and a restore of the monolith's password table has been tested. At the flip, migrated users authenticate only against the IdP. Unmigrated users keep the legacy form and the hook stays live, so they still migrate on their next successful login. The stated expectation for the remainder is that a non-trivial dormant population exists after the flip; this is accepted explicitly and handled by the retained-hash path above.\n\nSessions while both systems are live. The monolith keeps its server-side session cookie as the authority for application access. An IdP login creates a monolith session in the OIDC callback, so the rest of the application needs no change. Logout ends both sessions, since a half-logged-out user is a security defect. A password change happens in the IdP and must invalidate monolith sessions through back-channel logout or a per-user session-version check. Monolith sessions have short lifetimes and are refreshed against the IdP. During overlap a user may hold a session from either path; both are revocable from a single admin action so an incident can be contained in one system without touching the other.\n\nThe point of no return and rollback. The first stage is the source-of-truth flip, which remains reversible while hashes are synchronised. The decision for the rollback window is fixed now: hashes are kept in sync through a password-change webhook from the IdP, built in Weeks 7-9 as part of the ramp, costed at roughly one engineer-week within the team's capacity. With that webhook live, the flip stays reversible within the one-hour requirement, because a re-enabled local check always sees current credentials. Local verification is disabled only at the final stage, when the hash column is made read-only. That is the true point of no return: re-enabling local verification after it would reintroduce stale credentials. It is reached only after a further two-week soak with the flip in place and no rollback triggered.\n\nAfter the point of no return, the hash column stays read-only for the retention period and is then dropped. Cleanup follows: remove the legacy login form and routes, delete the bcrypt verification code and the verification endpoint, purge the migration hook, rotate the shared secret between the monolith and the IdP, and close the feature flags. Monitor for a full billing cycle to catch stragglers, and keep the recovery path until the retention window closes, so a late-returning user is never locked out.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 950,
+        "costUsd": 0.0009695,
+        "latencyMs": 10521,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2229,
+            "outputTokens": 1270,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0008711
+          },
+          "latencyMs": 6699,
+          "attempts": 1,
+          "costUsd": 0.0008711,
+          "findings": [
+            {
+              "where": "Weeks 5-6: \"the provider creates the account with a copy of the verified credential\"",
+              "problem": "The plan does not explain how the IdP stores a bcrypt hash it imports, nor confirm the provider accepts bcrypt at all or with the monolith's cost factor; the hook's viability rests on an unverified assumption about the provider's import format.",
+              "severity": "blocking",
+              "fix": "Confirm in Weeks 1-2 that the chosen provider's migration hook accepts bcrypt hashes with the existing cost factor (or document the conversion), and make that confirmation a gate before the hook is built."
+            },
+            {
+              "where": "Weeks 10-11: \"move the source of truth. Once most active users have migrated...\" and the point-of-no-return section",
+              "problem": "The plan sets no threshold for 'most active users' and never states what happens to users not yet migrated when the IdP becomes primary; the ramp and source-of-truth flip are not tied to a measurable migrated percentage, so the step's end state is undefined.",
+              "severity": "major",
+              "fix": "Define an explicit migrated-share threshold (e.g. a percentage of the 40,000 active users) as the gate for the source-of-truth flip, and state what is true for the remaining users at that moment."
+            },
+            {
+              "where": "How existing users move over: \"the hook stays enabled for the cutover window\" and the open question on unmigrated accounts",
+              "problem": "The success criterion asks what happens to users who do not log in during the quarter, but the answer defers the decision to the product owner and leaves no concrete default; a dormant user after the monolith's hash column is dropped has no defined path to log in.",
+              "severity": "major",
+              "fix": "Specify a concrete default for dormant accounts at the point of no return (e.g. a reset-on-next-login flow via email verification) and state the timeline and what the user experiences, rather than leaving it as an open question."
+            },
+            {
+              "where": "Weeks 5-6 hook design: \"the monolith checks the bcrypt hash and... the provider creates the account\"",
+              "problem": "The verification endpoint receives plaintext passwords from the IdP over the network and is a new credential oracle; the answer does not address authenticating the IdP-to-monolith call, rate limiting the endpoint, or lockout behaviour, all of which are needed to avoid a brute-force path that bypasses the monolith's own lockout.",
+              "severity": "major",
+              "fix": "Specify mutual authentication (shared secret or mTLS) on the verification endpoint, rate limiting, and that failed verifications count toward the monolith's lockout policy."
+            },
+            {
+              "where": "Point of no return: \"flip the monolith's login to delegate-only\" then \"Until the hash column is dropped, the change remains reversible\"",
+              "problem": "The plan says the hash column is kept read-only, but users who log in via the IdP after the flip update their credential only in the IdP, so the monolith's copy goes stale; re-enabling local verification after the flip would then accept outdated passwords, a correctness gap the plan does not acknowledge.",
+              "severity": "major",
+              "fix": "State that re-enabling local verification after the flip would reintroduce stale credentials, and either keep hashes in sync via the IdP or accept that the rollback is only valid to the flip point with a documented user impact."
+            },
+            {
+              "where": "How sessions behave: \"the monolith session... remains authoritative\" with logout \"ending both\"",
+              "problem": "Two parallel session stores with a short monolith lifetime refreshed against the IdP is described but not reconciled with the required one-hour rollback: if the IdP is down, refresh fails and users are logged out, which is an availability regression the plan does not address during the overlap.",
+              "severity": "minor",
+              "fix": "State how session refresh behaves when the IdP is unavailable during the overlap (e.g. fall back to the existing monolith session until its expiry) and what availability the users see."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3393,
+            "outputTokens": 1983,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0013415599999999999
+          },
+          "latencyMs": 9087,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1068,
+          "costUsd": 0.0013415599999999999,
+          "text": "Recommendation: migrate in place using a strangler pattern with a just-in-time credential migration hook, keeping the monolith's bcrypt hashes as the source of truth until a late, deliberate cutover. Do not bulk-export password material and do not force resets. Run the identity provider (IdP) in front of the monolith for a growing fraction of logins, route new registrations to the IdP first, and flip the source of truth only once a measured share of users has migrated transparently. Every step is reversible by a configuration change or feature flag, which is the only realistic way to meet the one-hour rollback requirement with three part-time engineers.\n\nGate before building anything (Weeks 1-2): confirm with the provider that its migration hook accepts bcrypt hashes at the monolith's cost factor, or document the conversion it requires. If the provider cannot verify an imported bcrypt hash, the hook design fails and the plan must fall back to first-login verification with the IdP storing a provider-native hash, which changes the cutover reasoning below. Also in Weeks 1-2: inventory the bcrypt cost factor and any legacy hash variants, enumerate every consumer of the monolith's session cookie and API tokens, and set up the IdP tenant, application registration and redirect URIs in staging. End state: nothing user-facing has changed.\n\nWeeks 3-4: build the OIDC integration behind a flag, with the monolith as an OIDC relying party. Users still log in through the old form by default. End state: the IdP authenticates a test cohort, and rollback is turning the flag off.\n\nWeeks 5-6: implement the migration hook. On a successful IdP login where the user does not yet exist there, the provider calls the monolith's verification endpoint with the submitted username and password; the monolith checks the bcrypt hash and, on success, returns the profile, and the provider creates the account with the verified credential in its accepted format. The hook runs only after the user supplies the correct password, so no reset is needed and we never store plaintext. Hardening of this endpoint is mandatory, because it is a new credential oracle: the IdP-to-monolith call is authenticated with a shared secret rotated on a schedule (or mTLS), the endpoint is rate-limited per username and per source, and failed verifications count toward the monolith's existing lockout policy so the new path cannot bypass it. End state: a canary cohort of staff accounts migrates on first login.\n\nWeeks 7-9: ramp. Enable the IdP for an increasing percentage of users and make it the default for new signups. Monitor hook latency, error rates and lockout counts at each step, with the ability to revert the percentage to zero in minutes.\n\nWeeks 10-11: move the source of truth, gated on a measurable threshold. Proceed only when at least 90 percent of the roughly 40,000 active users have migrated (about 36,000 accounts), the hook error rate has been at baseline for two weeks, and a restore of the monolith's password table has been tested. At the flip, migrated users authenticate only against the IdP. Users not yet migrated are in a defined state: they keep the legacy form and the hook remains live, so they still migrate invisibly on their next successful login. The flip itself is reversible while the monolith's hashes are still in sync with the IdP.\n\nHow existing users move over. A user is migrated the first time they successfully authenticate through the IdP, the moment we first hold a verified credential we can safely transfer. Users who never log in during the quarter remain only in the monolith's database; we do not migrate them in bulk, because that would move hashes for people who have not proven they still control the account. Dormant accounts get an optional notice email saying sign-in is moving and that the existing password still works.\n\nThe default for dormant accounts is set now, not left open. Before the hash column is dropped, every account still unmigrated receives a reset-on-next-login flow: on its first attempt the user verifies control of the registered email address and sets a new password in the IdP. This is the one user-visible reset in the whole migration. It is announced at least 30 days in advance, and the reset path stays live for a further 90 days after the hash column is dropped, so a user returning late is never locked out. The product owner signs off the timeline, but the default itself is fixed.\n\nHow sessions behave while both systems are live. The monolith keeps its server-side session cookie as the authority for application access. An IdP login creates a monolith session in the OIDC callback, so the rest of the application needs no change. Logout ends both sessions, since a half-logged-out user is a security defect. A password change happens in the IdP and must invalidate monolith sessions through back-channel logout or a per-user session-version check. Monolith sessions have short lifetimes and are refreshed against the IdP. During overlap a user may hold a session from either path; both are revocable from a single admin action so an incident can be contained in one system without touching the other.\n\nThe point of no return and what follows. It is reached deliberately, in two stages. The first is the source-of-truth flip above, which remains reversible while hashes are synchronised. The true point of no return is the moment local verification is disabled and the hash column is no longer kept current. Re-enabling local verification after that point would reintroduce stale credentials: users who changed passwords in the IdP would be checked against old hashes, a correctness and security gap. So the rollback window is explicitly bounded. Before the cutover, either the hashes are kept in sync through a password-change webhook from the IdP, or the rollback is accepted as valid only up to the flip, with the user impact of any post-flip password change documented and signed off. We do not rely on a reversal we cannot make safe.\n\nAfter the point of no return, the hash column is kept read-only for the retention period and then dropped. Cleanup follows: remove the legacy login form and routes, delete the bcrypt verification code and the verification endpoint, purge the migration hook, rotate the shared secret used between the monolith and the IdP, and close the feature flags. Monitor for a full billing cycle to catch stragglers, and keep the reset-on-next-login path until the 90-day window closes.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2476,
+            "outputTokens": 1346,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009338
+          },
+          "latencyMs": 7369,
+          "attempts": 1,
+          "costUsd": 0.0009338,
+          "findings": [
+            {
+              "where": "How existing users move over: \"We do not migrate them in bulk, because that would move hashes for people who have not proven they still control the account.\"",
+              "problem": "The answer relies on a reset-on-next-login for all unmigrated accounts before the hash column is dropped, but the stated success criterion asks how non-logging users are handled; the reset plan also conflicts with the constraint of no forced password reset. Calling it 'the one user-visible reset' while also making it mandatory for dormant users contradicts the constraint as written.",
+              "severity": "blocking",
+              "fix": "Either show that the no-forced-reset constraint is relaxed by the problem owner in writing, or propose an alternative for dormant accounts that does not force a reset, such as keeping the local hash verifiable for longer or verifying control via the email channel at a later login without changing the password."
+            },
+            {
+              "where": "Weeks 10-11: \"Proceed only when at least 90 percent of the roughly 40,000 active users have migrated\"",
+              "problem": "The migration hook only fires when a user logs in, and the answer itself says dormant users never log in during the quarter. The 90 percent threshold is therefore unlikely to be reached by the flip date and is not reconciled with the mechanism that would deliver it; no estimate of the share of active users who log in within the window is given.",
+              "severity": "major",
+              "fix": "State the expected login-based migration rate from the product's login frequency data, and either set the threshold to what is realistically reachable or extend the timeline; explain what happens to the 10 percent (or more) below threshold at the flip."
+            },
+            {
+              "where": "Weeks 10-11 point of no return: \"Before the cutover, either the hashes are kept in sync through a password-change webhook from the IdP, or the rollback is accepted as valid only up to the flip\"",
+              "problem": "The answer offers two alternatives and does not choose one, yet claims 'we do not rely on a reversal we cannot make safe.' Without a decision, the one-hour rollback requirement is unmet for the post-flip period, and the webhook sync option is not costed against the three part-time engineers' capacity.",
+              "severity": "major",
+              "fix": "Pick one option, state it as the plan, and show it fits within the quarter with the team's capacity; if rollback is only valid to the flip, say explicitly that the one-hour requirement is breached after it and what sign-off that requires."
+            },
+            {
+              "where": "Weeks 1-2: \"If the provider cannot verify an imported bcrypt hash, the hook design fails and the plan must fall back to first-login verification with the IdP storing a provider-native hash\"",
+              "problem": "The plan's core mechanism is the just-in-time hook, but the fallback described is the same flow with a different storage format and is not separately designed; the stated gate does not give a decision for cost-factor mismatches or legacy hash variants, which the answer lists as inventory items but never ties to an outcome.",
+              "severity": "minor",
+              "fix": "Specify the decision rule for each hash variant and cost factor found in the inventory, including whether legacy variants are rehashed on verified login."
+            },
+            {
+              "where": "Weeks 7-9 ramp: \"with the ability to revert the percentage to zero in minutes\"",
+              "problem": "The plan does not check whether the ramp can be reverted within the one-hour requirement without leaving users in an inconsistent state, e.g. users whose monolith session was created via IdP but whose account is already migrated and reverting the flag sends them to a legacy form that now has a different password.",
+              "severity": "minor",
+              "fix": "Describe the state of users who authenticated through the IdP and then the flag is reverted, and what each sees on next login."
+            },
+            {
+              "where": "Weeks 1-2 gate and the success criterion on the point of no return: the plan never states the restore test's acceptance criterion",
+              "problem": "The restore of the password table is listed as a precondition for the flip but its scope (what is restored, how fast, who signs off) is not specified, so the gate cannot be evaluated.",
+              "severity": "minor",
+              "fix": "Define the restore test: recovery time objective within the one-hour rollback bound, the data compared, and the owner who signs off."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3329,
+            "outputTokens": 2141,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00141416
+          },
+          "latencyMs": 8686,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1135,
+          "costUsd": 0.00141416,
+          "text": "Recommendation: migrate in place using a strangler pattern with a just-in-time credential migration hook, keeping the monolith's bcrypt hashes as the source of truth until a deliberate, gated cutover. Do not bulk-export password material and do not force resets for active users. The identity provider (IdP) sits in front of the monolith for a growing share of logins, new registrations go to the IdP first, and the source of truth moves only once a measured share of users has migrated invisibly. Every step before the point of no return is reversible by a configuration change or feature flag, which is the only realistic way to meet the one-hour rollback requirement with three part-time engineers.\n\nGate before building (Weeks 1-2): confirm with the provider that its migration hook accepts bcrypt hashes at the monolith's cost factor, or document the conversion it requires. If the provider cannot verify an imported bcrypt hash, the hook design fails and the plan falls back to first-login verification with the IdP storing a provider-native hash, which changes the cutover reasoning below. Also in Weeks 1-2: inventory the bcrypt cost factor and any legacy hash variants, enumerate every consumer of the monolith's session cookie and API tokens, and set up the IdP tenant, application registration and redirect URIs in staging. End state: nothing user-facing has changed.\n\nWeeks 3-4: build the OIDC integration behind a flag, with the monolith as an OIDC relying party. Users still log in through the old form by default. End state: the IdP authenticates a test cohort, and rollback is turning the flag off.\n\nWeeks 5-6: implement the migration hook. When a user without an IdP account authenticates successfully with the correct password, the provider calls the monolith's verification endpoint with the submitted username and password; the monolith checks the bcrypt hash and, on success, returns the profile, and the provider creates the account with the verified credential in its accepted format. The hook runs only after the user supplies the correct password, so no plaintext is ever stored. The endpoint is a new credential oracle and is hardened accordingly: the call is authenticated with a shared secret rotated on a schedule (or mTLS), rate-limited per username and per source, and failed verifications count toward the existing lockout policy so the new path cannot bypass it. End state: a canary cohort of staff accounts migrates on first login.\n\nWeeks 7-9: ramp. Enable the IdP for an increasing percentage of users and make it the default for new signups. Monitor hook latency, error rates and lockout counts at each step, with the ability to revert the percentage to zero in minutes.\n\nHow existing users move over. A user is migrated the first time they successfully authenticate through the IdP, the moment we first hold a verified credential we can transfer. Users who never log in during the quarter remain only in the monolith's database; we do not migrate them in bulk, because that would move hashes for people who have not proven they still control the account. The migration hook keeps working for the whole overlap period, so a user who returns at any point migrates invisibly on a successful login.\n\nThe dormant-account problem is the main open decision, and the no-forced-reset constraint binds it. The plan therefore does not force a reset. Instead, before the monolith's hash column is made read-only, the IdP is given a verified-email recovery path that the user can take only on demand, and the legacy bcrypt hash stays retained, read-only, for the full retention period so that a dormant user can still authenticate against it through the hook. Only if the problem owner accepts a reset in writing does a reset-on-next-login flow become the fallback; that acceptance is a prerequisite to be obtained in Weeks 1-2, not assumed. Dormant accounts also receive an optional notice email saying sign-in is moving and that the existing password still works.\n\nWeeks 10-11: move the source of truth, gated on measured thresholds rather than a fixed headcount. The expected migration share is set from the product's login-frequency data gathered in Weeks 1-2: if the share of active accounts logging in during the overlap is, say, 70 percent, the flip threshold is set at or below what is realistically reachable, not an aspirational 90 percent that the login-triggered hook cannot deliver. The flip proceeds only when that threshold is met, the hook error rate has been at baseline for two weeks, and a restore of the monolith's password table has been tested. At the flip, migrated users authenticate only against the IdP. Unmigrated users keep the legacy form and the hook stays live, so they still migrate on their next successful login. The stated expectation for the remainder is that a non-trivial dormant population exists after the flip; this is accepted explicitly and handled by the retained-hash path above.\n\nSessions while both systems are live. The monolith keeps its server-side session cookie as the authority for application access. An IdP login creates a monolith session in the OIDC callback, so the rest of the application needs no change. Logout ends both sessions, since a half-logged-out user is a security defect. A password change happens in the IdP and must invalidate monolith sessions through back-channel logout or a per-user session-version check. Monolith sessions have short lifetimes and are refreshed against the IdP. During overlap a user may hold a session from either path; both are revocable from a single admin action so an incident can be contained in one system without touching the other.\n\nThe point of no return and rollback. The first stage is the source-of-truth flip, which remains reversible while hashes are synchronised. The decision for the rollback window is fixed now: hashes are kept in sync through a password-change webhook from the IdP, built in Weeks 7-9 as part of the ramp, costed at roughly one engineer-week within the team's capacity. With that webhook live, the flip stays reversible within the one-hour requirement, because a re-enabled local check always sees current credentials. Local verification is disabled only at the final stage, when the hash column is made read-only. That is the true point of no return: re-enabling local verification after it would reintroduce stale credentials. It is reached only after a further two-week soak with the flip in place and no rollback triggered.\n\nAfter the point of no return, the hash column stays read-only for the retention period and is then dropped. Cleanup follows: remove the legacy login form and routes, delete the bcrypt verification code and the verification endpoint, purge the migration hook, rotate the shared secret between the monolith and the IdP, and close the feature flags. Monitor for a full billing cycle to catch stragglers, and keep the recovery path until the retention window closes, so a late-returning user is never locked out.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00553012,
+    "elapsedMs": 42362,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1135,
+  "wordBudget": 900
+}

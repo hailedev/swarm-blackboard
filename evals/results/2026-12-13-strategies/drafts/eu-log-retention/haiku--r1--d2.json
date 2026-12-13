@@ -1,0 +1,31 @@
+{
+  "problemId": "eu-log-retention",
+  "alias": "haiku",
+  "run": 1,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:08:44.723Z",
+  "spentUsd": 0.0009266,
+  "text": "Recommendation: adopt a tiered retention policy in which application logs are kept 30 days, infrastructure logs 30 to 90 days, audit logs 13 months, and backups 90 days, with a crypto-shredding or key-deletion mechanism plus a restore-time purge so that terminated-customer data is made unrecoverable within 30 days of termination even where the underlying media persist for longer. The schedule is deliberately short for personal data and long only for the record that security actually needs, which is the posture regulators expect from a small team: minimise what you hold, and be able to show that you do.\n\nApplication logs (30 days): these contain user identifiers and free text users typed, which is the most sensitive and least necessary category. Thirty days covers incident investigation and debugging for the vast majority of issues; anything needing longer should be copied into a purpose-specific store with its own justification. Free-text fields should be redacted or hashed at ingestion, so the 30-day clock applies mainly to structured, pseudonymised records.\n\nInfrastructure logs (30 to 90 days): IP addresses are personal data under GDPR when they can be linked to an individual, which is usually possible for a SaaS platform with authenticated users. Ninety days is a reasonable ceiling for network forensics and DDoS analysis; 30 days is preferable if the team does not need longer. Truncating IPv4 to /24 or hashing them with a rotating salt reduces risk further where full addresses are not needed.\n\nAudit logs (13 months): the security lead's year-plus requirement is legitimate and is best grounded in a concrete purpose, such as detecting account compromise and supporting customer security reviews, which typically look back twelve months. Thirteen months gives a margin over one year. Audit logs should record actions and actors rather than free text, minimising the personal data retained. Where a customer's termination triggers deletion, audit records tied to that customer should be handled under the same rule, with a documented exception only if a legal obligation requires retention.\n\nBackups (90 days, unchanged): daily backups for 90 days is a defensible operational choice for recovery. The problem is only the 30-day promise, addressed below.\n\nHonouring the 30-day promise: a backup cannot be edited in place, so deletion from backups is achieved by encryption-key management. Each customer's data is encrypted under a per-tenant data key held in a key management service. On termination the key is destroyed within 30 days; ciphertext left in backups becomes unrecoverable, which is the crypto-shredding approach. Logs, which are harder to partition by tenant, should be stored in a tenant-keyed structure or purged by query on a schedule. Be precise: this makes the data inaccessible and practically irrecoverable, which regulators generally accept as erasure in the backup context, but it does not technically remove bytes from media before the backup expires. State the 90-day residual window in the customer contract rather than implying instant removal. Restores should re-run the deletion job for terminated tenants so that old backups cannot reintroduce deleted data.\n\nAutomatic enforcement: use the cloud provider's lifecycle or retention rules on log buckets and backup storage to expire objects automatically; schedule a daily job that deletes terminated-tenant rows and destroys their keys, and writes a record of each run with the tenant identifier, timestamp, object counts and job exit status. Alert on job failure. Proof that the mechanisms ran comes from these run records, from provider lifecycle configuration exported and stored under version control, and from periodic sampling where a test tenant's data is verified absent from live stores and confirmed unreadable in a restored backup. Keep the deletion records themselves minimal so the evidence does not become another personal-data store.\n\nGDPR concepts: storage limitation (Article 5(1)(e)) requires personal data kept no longer than necessary for the purpose, which justifies the short periods. Data minimisation (Article 5(1)(c)) drives redaction and truncation. Erasure (Article 17) and the controller/processor distinction matter here: for business customers the company is typically a processor under Article 28, so the customer decides retention and the company must follow the contract, which is why the 30-day promise is contractual. Security of processing (Article 32) supports encryption and key destruction. Accountability (Article 5(2)) is what the run records serve. Be careful not to overclaim: this policy is a sound design, not a certification, and it does not by itself establish compliance with either the EU or US regimes, which should be checked against counsel's advice, especially for transfers and any sector-specific rules.\n\nCaveats and open questions: confirm whether the company is controller or processor for each data type; confirm whether any legal hold or tax obligation requires longer retention of billing records; verify that the cloud provider's key destruction and lifecycle features behave as described; and decide whether 30 or 90 days suits infrastructure logs. With six engineers, prefer a few automated, well-tested jobs over many manual procedures, and review the schedule annually.",
+  "words": 812,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2695,
+    "usage": {
+      "inputTokens": 1061,
+      "outputTokens": 1641,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0009266
+    },
+    "latencyMs": 9616,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

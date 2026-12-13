@@ -1,0 +1,203 @@
+{
+  "problemId": "mobile-release-cadence",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:24:12.188Z",
+  "spentUsd": 0.00530428,
+  "outcome": "answered",
+  "text": "Recommendation: move to a fixed two-week release train. Each train has a code freeze, a submission, a review window with room for one resubmission, and a staged rollout to 1, 10, 50 and then 100 percent of users. Cut the current three-to-five-week ad hoc cadence to a predictable fourteen days, and make most hotfixes unnecessary by shipping risky changes behind feature flags that can be switched off server-side in minutes, without waiting for the app store.\n\nWhy two weeks: the review queue costs one to three days each way, and a rejection adds another cycle. A three-week cadence would leave slack but would double the lag between a fix and users seeing it, and a weekly cadence would demand more release-management effort than one part-time release manager on a six-person team can sustain.\n\nThe calendar for the train is as follows. Code freeze falls on day 1, followed by a release-candidate build and automated tests across days 1 to 3. The build is submitted on day 4. Review takes one to three days, so approval lands between days 5 and 7 in the clean case. Worst case for a single rejection: submitted day 4, review returns rejection at day 7 (three-day review), the fix and resubmission take two days so the resubmission lands on day 9, and a second review of up to three days returns approval on day 12. A single rejection therefore fits inside the fortnight only if the first review is quick; the realistic single-rejection path ends between day 9 and day 12. Phased rollout to 100 percent then runs over roughly a week from approval, so a clean release reaches full exposure around day 14, while a worst-case single rejection pushes full rollout into the first days of the next train. A double rejection pushes the final ramp roughly a further cycle later. The team should accept this as an expected, rare case rather than a schedule failure, and should plan development in the next train so that it does not depend on the previous release being at 100 percent.\n\nRollout controls differ by store, so the plan is written per platform. On Google Play the release manager sets an explicit percentage (1, 10, 50, 100) and can halt or roll back a rollout in the console. On iOS, phased release is an automatic seven-day ramp that Apple controls, and it can be paused but not set to arbitrary percentages. The team should therefore use Google Play's explicit steps as the designed rollout and treat iOS as a slower ramp that is paused on the same trigger. The halt lever is available on both stores, but the blast-radius control on iOS is coarser and the team should assume it covers roughly the first week of exposure rather than precise percentages.\n\nFeature flags: the rule is that any change altering user-visible behaviour in a critical path (checkout, sign-in, payments, onboarding, data writes) ships behind a flag by default, and the flag is enabled by staged percentage after the build is live. Pure refactors, copy fixes, crash fixes, analytics-only changes and internal tooling ship without a flag, since a flag adds cleanup cost and gives no protection there. Every flag has an owner and an expiry of no more than two releases, and expired flags are removed in the next train. The flag system must disable a feature for all users without a new build, and the team verifies that kill switch once per release as part of the checklist.\n\nAn important limit applies to flags. A flag only protects users once the binary containing it is live on their device. A flag introduced in a new build cannot be switched off on users still running the prior binary, because the code path that reads it does not exist there. The first release of any newly flagged feature therefore carries an unprotected gap until adoption catches up, and the team should plan the first rollout of a new flagged feature with that gap in mind, keeping the 1 percent stage on the flagged code path and holding a halt in reserve. Flags protect the second and later releases of a feature much more strongly than the first.\n\nHotfix path: the goal is to make hotfixes rarer and, when one is needed, to make it reach users faster. The first lever is the kill switch: a regression behind a flag already present in the live binary is fixed by disabling the flag, in minutes, with no review. The second lever is the staged rollout, which limits the blast radius of a bad release, and the rollout can be paused or halted in the store console. The third lever is a small hotfix branch cut from the released tag and submitted with an expedited review request for crashes or security issues. Expedited requests are not guaranteed, so the team should not plan around them. A hotfix that must ship as a new binary is itself subject to the one-to-three-day review window, plus build and cherry-pick time, so its realistic time to users is roughly three to five days, not two. The mitigation targets below use that range.\n\nHotfix-rate target, derived rather than assumed: the team should first classify the last six months of binary hotfixes by cause. The flag rule only prevents hotfixes whose cause is a user-visible critical-path change, so the estimate is the share of past hotfixes in that category. Refactors, crash fixes and analytics changes are not flagged, so hotfixes caused by them are not prevented by the flag rule and should be counted separately. The team should expect the rate to fall only by the share attributable to flaggable changes, and should record the target as a hypothesis to test: if the classification shows, for example, that half of past hotfixes were flaggable critical-path changes, the expected hotfix rate falls by about half, and the team should adjust the target once the classification is done.\n\nHeroics and review rejections: the team keeps a written pre-submission checklist covering store guidelines the app has previously failed on, screenshots and metadata, permission strings, privacy disclosures, the kill-switch verification, and a run of the release-candidate build through the existing automated tests before submission. The plan assumes roughly one in three or four submissions needs a resubmission and budgets a second review cycle inside the fortnight rather than treating each rejection as an emergency.\n\nMeasuring success in three months: track five numbers from the first release. First, cadence adherence, the share of planned trains that shipped on their scheduled date, with a target of at least eight in ten. Second, hotfix rate, the share of releases followed by a binary hotfix within ten days, compared against the classified baseline above rather than a fixed number. Third, time to mitigate, the median time from detection of a user-impacting problem to users being protected by kill switch, halted rollout or hotfix, with a target of hours for flagged features and under five days otherwise, reflecting the review range for a binary hotfix. Fourth, rollout catches, the count of issues caught at the 1 or 10 percent stage that would otherwise have reached all users, logged explicitly. Fifth, release-manager effort, a rough count of hours per release, which should trend down as the checklist matures.\n\nCaveats and open questions: a fortnightly train will not suit every change, and urgent fixes will still ship off-cycle, so the team should agree in advance what counts as off-cycle and treat exceptions as part of the design. The flag rule depends on discipline in cleaning up flags, the most likely point of decay, and should be reviewed at each retrospective. Three months is enough to see cadence and hotfix rate move, but probably not user-facing bug counts, so those are lagging indicators. Finally, the numbers assume review times behave roughly as they do today; if Apple or Google review times change materially, the cadence should be revisited.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 945,
+        "costUsd": 0.0009241000000000001,
+        "latencyMs": 10431,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2115,
+            "outputTokens": 1403,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009262000000000001
+          },
+          "latencyMs": 7438,
+          "attempts": 1,
+          "costUsd": 0.0009262000000000001,
+          "findings": [
+            {
+              "where": "Why two weeks: \"a two-week train gives roughly ten working days from code freeze to submission, leaves room for one rejected build to be resubmitted in the same cycle\"",
+              "problem": "The arithmetic does not hold. A fortnight is ten working days total, and review alone takes one to three days each way, so a submission plus a rejection and resubmission (up to three review cycles of 1 to 3 days each) can consume 3 to 9 days of the cycle, leaving little or no room for the staged rollout (about a week) to finish before the next train. The stated slack is not demonstrated.",
+              "severity": "major",
+              "fix": "Show the calendar explicitly: freeze, submission, review window, one resubmission, and the one-week staged rollout, and confirm they fit within the cadence, or lengthen the train or overlap rollout with the next cycle's development."
+            },
+            {
+              "where": "Staged rollout: \"1 percent, then 10, 50 and 100 percent over about a week\"",
+              "problem": "The answer assumes the store supports percentage-based phased release with pause/halt, but neither platform allows arbitrary 1/10/50/100 staging on both sides in the way described; Android staged rollout is set by percentage but iOS phased release is a fixed seven-day automatic ramp that cannot be set to these steps. The rollout plan and the halt lever depend on this capability.",
+              "severity": "major",
+              "fix": "State per platform what rollout control exists (iOS phased release schedule versus Google Play percentage rollout), and design the rollout and halt steps around what each store actually allows."
+            },
+            {
+              "where": "Hotfix path: \"the rate of such hotfixes should fall from roughly one in four releases to something closer to one in ten\" and Measuring success: \"a binary hotfix within ten days\" target \"below one in ten\"",
+              "problem": "The hotfix-rate target is set by assertion, not derived. The answer itself says most current hotfixes come from changes that could have been flagged, but the flag rule covers only critical-path user-visible changes, while refactors, crash fixes and analytics are explicitly left unflagged, which are exactly the other sources of binary hotfixes. The predicted drop is not supported by the stated mechanism.",
+              "severity": "major",
+              "fix": "Break down the current hotfix causes, estimate what share the flag rule would actually prevent, and set the target from that estimate; or state the target as an uncertain hypothesis to be tested."
+            },
+            {
+              "where": "Feature flags: \"Pure refactors, copy fixes, crash fixes, analytics-only changes and internal tooling ship without a flag\"",
+              "problem": "Crash fixes and copy fixes are unflagged, yet the answer's own hotfix path relies on the flag kill switch to mitigate regressions. A regression introduced in an unflagged change, including a refactor, has no server-side kill switch and falls back to the two-day binary path, contradicting the claim that most hotfixes become unnecessary.",
+              "severity": "minor",
+              "fix": "Acknowledge that unflagged changes retain the two-day hotfix path and say how the team limits that exposure, such as smaller unflagged batches or higher scrutiny in the checklist."
+            },
+            {
+              "where": "Measuring success: \"time to mitigate ... target measured in hours for flagged features and under three days otherwise\"",
+              "problem": "The three-day target for unflagged changes is longer than the two-day hotfix time plus review variability already described (one to three days review, plus rejections), so it is not clearly achievable and is not reconciled with the earlier figures.",
+              "severity": "minor",
+              "fix": "Set the unflagged mitigation target from the stated review and hotfix timings, including rejection risk, and note the realistic range."
+            },
+            {
+              "where": "Heroics and review rejections: \"one in every three or four submissions needs a resubmission\"",
+              "problem": "This rejection rate is asserted without basis from the problem, which says only that rejection occurs occasionally, and it is then used to size the fortnight's buffer. The sizing rests on an unsupported number.",
+              "severity": "minor",
+              "fix": "Label the one-in-three-to-four figure as an assumption and state how the team will measure the real rejection rate and adjust the cycle if it differs."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2992,
+            "outputTokens": 2007,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00131346
+          },
+          "latencyMs": 8997,
+          "attempts": 2,
+          "truncated": false,
+          "words": 1093,
+          "costUsd": 0.00191942,
+          "text": "Recommendation: move to a fixed two-week release train. Each train has a code freeze, a submission, a review window with room for one resubmission, and a staged rollout to 1, 10, 50 and then 100 percent of users. Cut the current three-to-five-week ad hoc cadence to a predictable fourteen days, and make most hotfixes unnecessary by shipping risky changes behind feature flags that can be switched off server-side in minutes, without waiting for the app store.\n\nWhy two weeks: the review queue costs one to three days each way, and a rejection adds another cycle. A three-week cadence would leave slack but would double the lag between a fix and users seeing it, and a weekly cadence would demand more release-management effort than one part-time release manager on a six-person team can sustain. The calendar for a two-week train is as follows. Code freeze falls on day 1 of the cycle, followed by a release-candidate build and automated tests across days 1 to 3. The build is submitted on day 4. Review takes one to three days, so approval lands between days 5 and 7. If the build is rejected, the fix and resubmission happen within two days and a second review of one to three days follows, so worst-case approval lands around day 10. Phased rollout to 100 percent then runs from approval over roughly a week, which means a worst-case rejection overlaps the first days of the next cycle's development rather than blocking it. The team should accept that a double rejection pushes the final ramp into the next cycle, and should treat that as an expected, rare case rather than a schedule failure.\n\nRollout controls differ by store, so the plan is written per platform. On Google Play the release manager sets an explicit percentage (1, 10, 50, 100) and can halt or roll back a rollout in the console. On iOS, phased release is an automatic seven-day ramp that Apple controls, and it can be paused but not set to arbitrary percentages. The team should therefore use Google Play's explicit steps as the designed rollout and treat iOS as a slower ramp that is paused on the same trigger. Either way, the halt lever is available on both stores, but the blast-radius control on iOS is coarser and the team should assume it covers roughly the first week of exposure rather than precise percentages.\n\nFeature flags: the rule is that any change altering user-visible behaviour in a critical path (checkout, sign-in, payments, onboarding, data writes) ships behind a flag by default, and the flag is enabled by staged percentage after the build is live. Pure refactors, copy fixes, crash fixes, analytics-only changes and internal tooling ship without a flag, since a flag adds cleanup cost and gives no protection there. Every flag has an owner and an expiry of no more than two releases, and expired flags are removed in the next train. The flag system must disable a feature for all users without a new build, and the team verifies that kill switch once per release as part of the checklist.\n\nHotfix path: the goal is to make hotfixes rarer and, when one is needed, to make it reach users faster. The first lever is the kill switch: a regression behind a flag is fixed by disabling the flag, in minutes, with no review. The second lever is the staged rollout, which limits the blast radius of a bad release, and the rollout can be paused or halted in the store console. The third lever is a small hotfix branch cut from the released tag and submitted with an expedited review request for crashes or security issues. Expedited requests are not guaranteed, so the team should not plan around them. A hotfix that must ship as a new binary still takes about two days.\n\nHotfix-rate target, derived rather than assumed: the team should first classify the last six months of binary hotfixes by cause. The flag rule only prevents hotfixes whose cause is a user-visible critical-path change, so the estimate is the share of past hotfixes in that category. Refactors, crash fixes and analytics changes are not flagged, so hotfixes caused by them are not prevented by the flag rule and should be counted separately. The team should expect the rate to fall only by the share attributable to flaggable changes, and should record the target as a hypothesis to test: if the classification shows, for example, that half of past hotfixes were flaggable critical-path changes, the expected hotfix rate falls by about half, and the team should adjust the target to match that figure once the classification is done.\n\nHeroics and review rejections: the team keeps a written pre-submission checklist covering store guidelines the app has previously failed on, screenshots and metadata, permission strings, and privacy disclosures, and runs the release-candidate build through the existing automated tests before submission. The plan assumes roughly one in three or four submissions needs a resubmission and budgets a second review cycle inside the fortnight rather than treating each rejection as an emergency.\n\nMeasuring success in three months: track five numbers from the first release. First, cadence adherence, the share of planned trains that shipped on their scheduled date, with a target of at least eight in ten. Second, hotfix rate, the share of releases followed by a binary hotfix within ten days, compared against the classified baseline above rather than a fixed number. Third, time to mitigate, the median time from detection of a user-impacting problem to users being protected by kill switch, halted rollout or hotfix, with a target of hours for flagged features and under three days otherwise. Fourth, rollout catches, the count of issues caught at the 1 or 10 percent stage that would otherwise have reached all users, logged explicitly. Fifth, release-manager effort, a rough count of hours per release, which should trend down as the checklist matures.\n\nCaveats and open questions: a fortnightly train will not suit every change, and urgent fixes will still ship off-cycle, so the team should agree in advance what counts as off-cycle and treat exceptions as part of the design. The flag rule depends on discipline in cleaning up flags, the most likely point of decay, and should be reviewed at each retrospective. Three months is enough to see cadence and hotfix rate move, but probably not user-facing bug counts, so those are lagging indicators. Finally, the numbers assume review times behave roughly as they do today; if Apple or Google review times change materially, the cadence should be revisited.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2471,
+            "outputTokens": 1360,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009403
+          },
+          "latencyMs": 7183,
+          "attempts": 1,
+          "costUsd": 0.0009403,
+          "findings": [
+            {
+              "where": "Calendar paragraph: \"Code freeze falls on day 1... submitted on day 4... approval lands between days 5 and 7... worst-case approval lands around day 10\"",
+              "problem": "The worst case of one rejection plus resubmission is computed as day 4 submit, 1-3 day review, 2 days fix, 1-3 day second review, which can reach day 12 or later, not day 10; the claimed fit inside a 14-day train is unverified and the arithmetic is loose.",
+              "severity": "major",
+              "fix": "Recompute the full cycle with explicit day counts for the worst single-rejection path, state the resulting latest approval day, and show whether a double rejection still leaves the full rollout inside or beyond the fortnight."
+            },
+            {
+              "where": "Hotfix path: \"A hotfix that must ship as a new binary still takes about two days.\" and \"Expedited requests are not guaranteed\"",
+              "problem": "The claimed hotfix latency ignores that a hotfix binary is itself subject to review of one to three days, so two days is optimistic; the constraint states review takes one to three days.",
+              "severity": "major",
+              "fix": "Restate binary-hotfix time as the review range (plus build and cherry-pick time) and make the mitigation targets use that range rather than two days."
+            },
+            {
+              "where": "Feature flags paragraph: \"the flag is enabled by staged percentage after the build is live\" and rule \"any change altering user-visible behaviour in a critical path ... ships behind a flag by default\"",
+              "problem": "The kill-switch claim that a flag can disable a feature \"in minutes\" holds only if the flag is already present in the shipped binary; flags added in the new build cannot protect users on the prior binary, and this is not stated.",
+              "severity": "major",
+              "fix": "State explicitly that a flag only protects users once the binary containing it is live, and that the first release of a new flagged feature carries that gap."
+            },
+            {
+              "where": "Rollout paragraph: \"Phased rollout to 100 percent then runs from approval over roughly a week\" and iOS \"automatic seven-day ramp\"",
+              "problem": "The plan relies on Apple's seven-day phased release and Google's staged steps finishing within the cycle, but the 1/10/50/100 staging with observation windows between steps is never given durations, so it is unclear the ramp fits the cadence.",
+              "severity": "minor",
+              "fix": "Specify the hold time at each rollout percentage and show that approval plus the full ramp fits within the fortnight in the typical case."
+            },
+            {
+              "where": "Hotfix-rate target: \"the expected hotfix rate falls by about half\" given a hypothetical half-flaggable split",
+              "problem": "The estimate treats prevention as proportional to the flaggable share, but a flag only prevents a hotfix if the flag was actually used on that change; unflagged critical-path changes and flag misconfiguration still produce hotfixes, so a proportional drop is an unsupported assumption.",
+              "severity": "minor",
+              "fix": "Describe the target as an upper bound on prevention, and add a measured check of flag coverage on critical-path changes to the three-month review."
+            },
+            {
+              "where": "Measuring success: \"Second, hotfix rate, the share of releases followed by a binary hotfix within ten days\"",
+              "problem": "With roughly one release every fortnight, three months yields about six releases, so a one-in-four hotfix rate gives very small counts and the target cannot be judged reliably; the sample size is not acknowledged.",
+              "severity": "minor",
+              "fix": "Acknowledge the small sample, set the measurement window longer or pool it with the six-month baseline, and state what result would count as success."
+            },
+            {
+              "where": "Rollout controls: \"the blast-radius control on iOS is coarser ... roughly the first week of exposure\"",
+              "problem": "The plan says the iOS halt covers roughly the first week, but it is not stated whether a pause on iOS stops users who already updated from being affected, which is what matters for time to mitigate.",
+              "severity": "minor",
+              "fix": "Clarify that pausing phased release only limits new exposure, so already-updated users remain on the bad build and must be covered by the kill switch or hotfix."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3171,
+            "outputTokens": 2381,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0015183599999999998
+          },
+          "latencyMs": 8592,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1319,
+          "costUsd": 0.0015183599999999998,
+          "text": "Recommendation: move to a fixed two-week release train. Each train has a code freeze, a submission, a review window with room for one resubmission, and a staged rollout to 1, 10, 50 and then 100 percent of users. Cut the current three-to-five-week ad hoc cadence to a predictable fourteen days, and make most hotfixes unnecessary by shipping risky changes behind feature flags that can be switched off server-side in minutes, without waiting for the app store.\n\nWhy two weeks: the review queue costs one to three days each way, and a rejection adds another cycle. A three-week cadence would leave slack but would double the lag between a fix and users seeing it, and a weekly cadence would demand more release-management effort than one part-time release manager on a six-person team can sustain.\n\nThe calendar for the train is as follows. Code freeze falls on day 1, followed by a release-candidate build and automated tests across days 1 to 3. The build is submitted on day 4. Review takes one to three days, so approval lands between days 5 and 7 in the clean case. Worst case for a single rejection: submitted day 4, review returns rejection at day 7 (three-day review), the fix and resubmission take two days so the resubmission lands on day 9, and a second review of up to three days returns approval on day 12. A single rejection therefore fits inside the fortnight only if the first review is quick; the realistic single-rejection path ends between day 9 and day 12. Phased rollout to 100 percent then runs over roughly a week from approval, so a clean release reaches full exposure around day 14, while a worst-case single rejection pushes full rollout into the first days of the next train. A double rejection pushes the final ramp roughly a further cycle later. The team should accept this as an expected, rare case rather than a schedule failure, and should plan development in the next train so that it does not depend on the previous release being at 100 percent.\n\nRollout controls differ by store, so the plan is written per platform. On Google Play the release manager sets an explicit percentage (1, 10, 50, 100) and can halt or roll back a rollout in the console. On iOS, phased release is an automatic seven-day ramp that Apple controls, and it can be paused but not set to arbitrary percentages. The team should therefore use Google Play's explicit steps as the designed rollout and treat iOS as a slower ramp that is paused on the same trigger. The halt lever is available on both stores, but the blast-radius control on iOS is coarser and the team should assume it covers roughly the first week of exposure rather than precise percentages.\n\nFeature flags: the rule is that any change altering user-visible behaviour in a critical path (checkout, sign-in, payments, onboarding, data writes) ships behind a flag by default, and the flag is enabled by staged percentage after the build is live. Pure refactors, copy fixes, crash fixes, analytics-only changes and internal tooling ship without a flag, since a flag adds cleanup cost and gives no protection there. Every flag has an owner and an expiry of no more than two releases, and expired flags are removed in the next train. The flag system must disable a feature for all users without a new build, and the team verifies that kill switch once per release as part of the checklist.\n\nAn important limit applies to flags. A flag only protects users once the binary containing it is live on their device. A flag introduced in a new build cannot be switched off on users still running the prior binary, because the code path that reads it does not exist there. The first release of any newly flagged feature therefore carries an unprotected gap until adoption catches up, and the team should plan the first rollout of a new flagged feature with that gap in mind, keeping the 1 percent stage on the flagged code path and holding a halt in reserve. Flags protect the second and later releases of a feature much more strongly than the first.\n\nHotfix path: the goal is to make hotfixes rarer and, when one is needed, to make it reach users faster. The first lever is the kill switch: a regression behind a flag already present in the live binary is fixed by disabling the flag, in minutes, with no review. The second lever is the staged rollout, which limits the blast radius of a bad release, and the rollout can be paused or halted in the store console. The third lever is a small hotfix branch cut from the released tag and submitted with an expedited review request for crashes or security issues. Expedited requests are not guaranteed, so the team should not plan around them. A hotfix that must ship as a new binary is itself subject to the one-to-three-day review window, plus build and cherry-pick time, so its realistic time to users is roughly three to five days, not two. The mitigation targets below use that range.\n\nHotfix-rate target, derived rather than assumed: the team should first classify the last six months of binary hotfixes by cause. The flag rule only prevents hotfixes whose cause is a user-visible critical-path change, so the estimate is the share of past hotfixes in that category. Refactors, crash fixes and analytics changes are not flagged, so hotfixes caused by them are not prevented by the flag rule and should be counted separately. The team should expect the rate to fall only by the share attributable to flaggable changes, and should record the target as a hypothesis to test: if the classification shows, for example, that half of past hotfixes were flaggable critical-path changes, the expected hotfix rate falls by about half, and the team should adjust the target once the classification is done.\n\nHeroics and review rejections: the team keeps a written pre-submission checklist covering store guidelines the app has previously failed on, screenshots and metadata, permission strings, privacy disclosures, the kill-switch verification, and a run of the release-candidate build through the existing automated tests before submission. The plan assumes roughly one in three or four submissions needs a resubmission and budgets a second review cycle inside the fortnight rather than treating each rejection as an emergency.\n\nMeasuring success in three months: track five numbers from the first release. First, cadence adherence, the share of planned trains that shipped on their scheduled date, with a target of at least eight in ten. Second, hotfix rate, the share of releases followed by a binary hotfix within ten days, compared against the classified baseline above rather than a fixed number. Third, time to mitigate, the median time from detection of a user-impacting problem to users being protected by kill switch, halted rollout or hotfix, with a target of hours for flagged features and under five days otherwise, reflecting the review range for a binary hotfix. Fourth, rollout catches, the count of issues caught at the 1 or 10 percent stage that would otherwise have reached all users, logged explicitly. Fifth, release-manager effort, a rough count of hours per release, which should trend down as the checklist matures.\n\nCaveats and open questions: a fortnightly train will not suit every change, and urgent fixes will still ship off-cycle, so the team should agree in advance what counts as off-cycle and treat exceptions as part of the design. The flag rule depends on discipline in cleaning up flags, the most likely point of decay, and should be reviewed at each retrospective. Three months is enough to see cadence and hotfix rate move, but probably not user-facing bug counts, so those are lagging indicators. Finally, the numbers assume review times behave roughly as they do today; if Apple or Google review times change materially, the cadence should be revisited.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.0062283799999999995,
+    "elapsedMs": 42641,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1319,
+  "wordBudget": 900
+}

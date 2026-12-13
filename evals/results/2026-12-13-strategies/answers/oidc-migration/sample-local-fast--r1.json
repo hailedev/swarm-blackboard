@@ -1,0 +1,72 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:35:32.426Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "The migration plan leverages the Identity Provider’s (IdP) ability to accept bcrypt hashes via a login-time hook, ensuring zero downtime and full reversibility. We adopt an 'Identity Bridge' architecture where the monolith remains the source of truth for credentials until the cutover, while the IdP acts as the authoritative identity store. The quarter is divided into four distinct phases, each taking approximately three weeks, with rigorous rollback protocols defined at every stage. No user will be forced to reset their password; migration happens seamlessly in the background or on first login.\n\nPhase 1: Infrastructure and Dual-Read (Weeks 1–3). Engineers provision the hosted IdP and configure the OIDC metadata endpoints. The core deliverable is a secure ingestion hook on the IdP that accepts bcrypt hashes. Simultaneously, the monolith’s login flow is updated to support 'Dual-Read' mode. When a user logs in, the system first attempts to authenticate against the new IdP. If the user exists in the IdP (a future state) or if the hook successfully validates the hash, authentication proceeds. If the user is not yet in the IdP, the system falls back silently to the monolith’s local bcrypt verification. At the end of Phase 1, the infrastructure is live, but the IdP holds no user data because no one has logged in through this new path yet. The state is purely legacy; if any defect occurs, engineers disable the OIDC client library via a feature flag, and traffic reverts instantly to pure monolith authentication.\n\nPhase 2: Dual-Write and Lazy Migration (Weeks 4–6). This phase introduces 'Dual-Write' logic. When a user successfully authenticates (whether via IdP or monolith fallback), the system asynchronously writes their bcrypt hash to the IdP via the ingestion hook. This ensures that every active user who logs in during this quarter has their credentials replicated to the new provider. Crucially, we implement a background batch job to handle 'sleeping' users—those active accounts that do not log in for several weeks. This nightly job extracts bcrypt hashes from the monolith and pushes them to the IdP, ensuring that inactive users are migrated without requiring interaction. At the end of Phase 2, all 40,000 active users have their hashes stored in both the monolith and the IdP. Sessions remain valid in the monolith until they expire naturally. If the IdP hook fails during this phase, the fallback to the monolith ensures no user is locked out, allowing for immediate rollback by disabling the dual-write trigger.\n\nPhase 3: Session Validation Bridge (Weeks 7–9). The focus shifts from credential migration to session continuity. Existing server-side sessions issued by the monolith are now validated against both systems. When a request arrives with a session token, the system checks the monolith’s session store first. If valid, it is accepted. To prepare for the cutover, we also validate that the user’s password hash in the IdP matches the monolith’s hash (derived from the stored bcrypt). This step verifies data integrity without forcing re-authentication. For users who log in again during this phase, new sessions are issued via the IdP’s OIDC flow, but old monolith sessions remain honored until expiration. This hybrid state is fully reversible: if session validation becomes unstable, we disable the bridge logic, and the system reverts to relying solely on monolith-issued sessions, which remain valid until they expire.\n\nPhase 4: Point of No Return and Cutover (Weeks 10–12). The Point of No Return (PoR) is reached when engineering verifies that at least 95% of traffic is passing through the IdP and all active sessions have been refreshed or are nearing expiration. We execute a 'Read-Only' cutover: the monolith’s session issuance capability is disabled, and it becomes a read-only validator for existing tokens only. After a brief monitoring period (24–48 hours) to ensure no rollbacks occur, we disable the monolith’s bcrypt validation entirely. From this moment on, authentication is solely handled by the IdP via OIDC. This step is reversible within an hour: if a critical failure occurs, engineers flip the feature flag to re-enable monolith bcrypt validation. Since all users’ hashes are already in the monolith, they can log in immediately while we debug the IdP issue.\n\nHandling inactive users who do not log in during the quarter is achieved through the background batch job in Phase 2. These users remain in a 'legacy' state until their first post-cutover login. Upon attempting to access a protected resource without an active session, they are redirected to the IdP’s OIDC login page. The IdP validates their password against the migrated hash. If the migration failed (e.g., due to a batch job error), the system can still fall back to the monolith’s local hash in the PoR-preventative state, ensuring no user is locked out. Once the PoR is passed and the monolith is disabled, these users must rely on the IdP; any remaining discrepancies are resolved via support-led password resets only if necessary, though the dual-write process makes this rare.\n\nSession behavior during the transition is designed to avoid 'session storms.' Existing monolith sessions remain valid until expiration. New logins result in IdP-issued tokens (OIDC). We do not attempt to migrate active session IDs from the monolith to the IdP, as this is complex and risky. Instead, we allow old sessions to expire naturally. For users who log in during Phase 3 or 4, new sessions are created by the IdP. This dual-session environment is safe because the identity provider serves as the single source of truth for user attributes, while session validity is tied to the issuer. If the IdP goes down during this phase, the fallback to monolith bcrypt (in Phases 2–3) or the rollback to monolith session validation (in Phase 4 pre-PoR) ensures continuity.\n\nThe Point of No Return is defined as the moment the monolith’s bcrypt validation is disabled. This is reached safely by first ensuring all active users have authenticated via the IdP, confirming hash migration. The cleanup after the PoR involves removing the 'dual-read/write' code paths from the monolith, retiring the ingestion hook (since no new writes are needed), and archiving the local user table for compliance. The final state is a pure OIDC architecture with the hosted IdP as the sole identity provider. Monitoring focuses on OIDC error rates and latency, ensuring stability before fully decommissioning the legacy auth module in post-quarter maintenance.\n\nThis plan ensures that no step is irreversible without an easy rollback. By keeping the monolith as the backup until the final switch, we guarantee that users can always log in with their existing passwords. The background migration of inactive users ensures comprehensive coverage without forced resets. The session bridge prevents lockouts during the transition, and the feature-flagged cutover allows for rapid recovery. This approach respects the one-quarter timeline, the three-engineer constraint, and the zero-downtime requirement.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1144,
+        "costUsd": 0,
+        "latencyMs": 21217,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 823,
+        "costUsd": 0,
+        "latencyMs": 14570,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1327,
+        "costUsd": 0,
+        "latencyMs": 24341,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 5042,
+        "outputTokens": 1505,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 26751,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1123,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0,
+    "elapsedMs": 86879,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1123,
+  "wordBudget": 900
+}

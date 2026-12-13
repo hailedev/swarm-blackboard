@@ -1,0 +1,72 @@
+{
+  "problemId": "mobile-release-cadence",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:05:05.615Z",
+  "spentUsd": 0.0016802750000000002,
+  "outcome": "answered",
+  "text": "Recommendation: move to a fixed two-week release train, cut from a main branch that is always releasable on a set day each cycle, with every release rolled out in stages to a growing share of users, feature flags as the default for any user-facing change that is not trivially safe, and a hotfix lane that uses server-side kill switches so most incidents are mitigated in minutes without a new binary. The aim is a cadence six engineers can sustain without a heroic release manager, and a process where a defect is caught on a small slice of users rather than all of them.\n\nWhy two weeks: today's three-to-five-week gap means each release bundles a month of change, so when something breaks the team cannot easily tell which change caused it, and the review that matters most, a rejection or a regression, lands at a random moment. A two-week train halves the batch size while leaving enough slack to absorb one review rejection and resubmission without missing the next train, since review takes one to three days each way. Weekly trains would put review on the critical path every week and mean a release manager who is never off duty, which is the stress the founders want removed. A three-week cadence is defensible, but two aligns with a fixed cut-off day and gives a predictable rhythm. The train is a schedule, not a deadline that forces unfinished work out the door: a feature that is not ready waits for the next train, behind a flag if it is already merged.\n\nConcrete cycle: code freeze on day 1, release candidate cut on day 3, submission to both stores on day 4 so a rejection can be fixed before the cycle closes, and a staged rollout beginning when approval lands, typically around day 6 or 7. Rollout moves through roughly 1 percent, 10 percent, 50 percent and then 100 percent over about five days, holding at each step for at least 24 hours. The release manager watches crash-free sessions, ANR rate and a small set of key funnel events against the previous release, with halt thresholds agreed in advance so nobody debates them under pressure. Store phased-release controls can supply the percentages on each platform; where they do not fit, server-side gating by app version can.\n\nHotfixes: the largest saving comes from needing fewer of them. The staged rollout means a regression reaches a tiny population first, and halting it in the store console needs no new build. For the hotfixes that remain, three levers shorten the two-day path. First, anything that can be turned off with a flag or remote config value should be, because flipping it reaches users in minutes. Second, keep a hotfix branch that is always one cherry-pick from the current release, so the fix can be submitted the same day rather than waiting for the train, and request expedited review, which both stores offer for crashes and security issues only, not ordinary bugs. Third, keep the previous release's build reproducible so a rollback is a rebuild and resubmit rather than a fresh investigation. Together these should end most user-visible bad releases within hours, and make the two-day path a rare exception rather than one release in four. A hotfix that genuinely needs review should be expected to take the normal review time rather than be treated as an emergency every time.\n\nFeature-flag rule: a change ships behind a flag when it is user-visible and could plausibly break a flow, when it touches a critical path such as sign-in, payments, onboarding or data writes, when it changes a server contract that older app versions also depend on, or when it is too large to review as one piece. Such changes are merged dark, enabled first for internal users, then a small percentage, then everyone. A change ships without a flag when it is a copy fix, a bug fix with a clear test, a crash fix, a dependency bump that passes the existing suite, an internal refactor with test coverage, or a change confined to one screen with no shared state. Every flag gets an owner and a removal date when it is created, and the flag and its dead branch are deleted within one cycle of reaching full rollout. Without that discipline flags accumulate and become a new source of bugs, and the team is no safer than before.\n\nGuardrails for six people with no QA: the release manager role rotates across the engineers so knowledge is shared and no one becomes a single point of failure. A short written checklist covers store metadata, privacy declarations, permission descriptions, and a smoke test on physical devices for each platform, and the release is not promoted past 1 percent until someone has checked the dashboards during the first day. Cap work in progress so the release manager is not also the most loaded engineer. Log every review rejection with its cause; if the same cause recurs, such as a missing privacy manifest, fix the root cause rather than treat it as bad luck, because rejections that are unrelated to the change are the one thing this process cannot schedule away.\n\nMeasurement in three months: record baselines now and review five numbers at each retrospective. First, the on-time rate of trains, meaning the share that ship on the scheduled date, with a target above 80 percent; this tests whether the cadence is sustainable without heroics. Second, hotfixes per release that needed a new binary, which should fall from about 0.25 toward 0.1 or lower, with the baseline confirmed from recent history first. Third, median time from a bad release reaching users to mitigation, counting flag flips and halts as mitigation even when no binary ships, which should drop from days to hours for anything a flag covers. Fourth, the share of regressions caught at the 1 or 10 percent stage rather than after full rollout, which is direct evidence the staging is working. Fifth, a short anonymous five-point rating of release stress from each engineer before and after, since the founders' stated goal is that releases feel routine.\n\nCaveats and open questions: the answer depends on analytics and crash reporting being good enough to make the staged-rollout gate meaningful, which should be checked in the first two weeks. It is also unclear whether the backend can target flags per user today; if it cannot, flags will be coarser and the rule above should be narrowed accordingly. Two weeks may be too long if a competitive feature must ship sooner, in which case an off-train release should use the same checklist rather than abandon the cadence. If review times grow beyond one to three days, the interval should lengthen deliberately rather than slip silently. If at three months the hotfix share has not dropped or the stress rating has not improved, the right response is to find which gate is failing, not to add more process to the same six people.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 942,
+        "costUsd": 0.0009006,
+        "latencyMs": 10573,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 926,
+        "costUsd": 0.0009181,
+        "latencyMs": 10618,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 897,
+        "costUsd": 0.0008771,
+        "latencyMs": 10035,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5444,
+        "outputTokens": 2028,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 975,
+        "reasoningTokens": 0,
+        "costUsd": 0.0016802750000000002
+      },
+      "latencyMs": 9083,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1159,
+      "costUsd": 0.0016802750000000002
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.004376075,
+    "elapsedMs": 40309,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1159,
+  "wordBudget": 900
+}

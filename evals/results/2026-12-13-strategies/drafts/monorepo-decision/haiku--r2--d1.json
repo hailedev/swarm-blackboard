@@ -1,0 +1,31 @@
+{
+  "problemId": "monorepo-decision",
+  "alias": "haiku",
+  "run": 2,
+  "index": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:17:22.865Z",
+  "spentUsd": 0.000863,
+  "text": "Recommendation: take a middle path. Keep the 12 repositories as they are, but move the three shared libraries into a single monorepo-style workspace (or a shared-libraries repository with one build and test pipeline), and change how consumers receive them: consumers pin to a published version but are tested against the library's head in CI on every library change. This is not a full monorepo migration, and it is not a pure 'stay multi-repo and tidy up' either, because the core pain is specific to the shared libraries and a targeted fix addresses it without moving every codebase.\n\nThe deciding reasons are these. First, the pain is concentrated: a library change takes days to reach consumers and breaks them late, after the version bump. That is a feedback-loop problem, not a repository-count problem, so moving everything into one repo would spend a large migration budget on the 9 non-shared repositories that are not causing the complaint. Second, teams want to keep owning deploy schedules. A full monorepo tends to pressure shared release trains and a common CI gate, which cuts against that. Third, finance watches CI minutes; a monorepo that rebuilds everything on every commit can raise the bill sharply unless it is paired with affected-only builds, which is itself substantial engineering work. The middle path keeps CI spend close to today's level.\n\nHow this fixes the shared-library problem specifically: today a library is versioned, published, and only then discovered to break consumers. The fix inverts that order. Each of the three libraries gets a consumer-contract test suite that runs the real downstream services' test suites against the library's unreleased head, triggered by any change to the library. A breaking change now fails in the library's own pull request, before a version is bumped, rather than days later in a consumer. Publishing is automated on merge with semantic versioning enforced by the same checks. Consumers then upgrade by renewing a version pin on their own schedule, which preserves team ownership, but the upgrade is already known to be safe because the consumer suite has been run against that exact head. Propagation time drops from days of discovery to the length of one CI run.\n\nMigration plan within one sprint of stopped feature work. Week one, the platform owner (one engineer, plus a part-time reviewer from each team) sets up the shared-library workspace and moves the three libraries into it without changing their published package names, so no consumer breaks. Each team adds, in its own repository, a single CI job that pulls the library head and runs its existing tests; this is additive and does not block merges until it has run green for a week. Week two, the consumer-contract jobs are switched to blocking for the library repos only, and the publish step is automated. Feature work continues throughout; the only interruption is roughly half a day per team for the CI job and a short migration review, which keeps the total stopped feature time well inside one sprint. Deploy ownership is untouched: each team still deploys its services on its own schedule, and only the moment it chooses to adopt a new library version is a team decision.\n\nCI cost, concretely. The added cost is the consumer-contract jobs, which run on library changes, not on every commit in every repo. Library changes are infrequent compared with application commits, so the incremental minutes should be a small fraction of the current spend. To keep this honest, scope each contract job to the consumers of the library being changed, cache dependencies, and cap the matrix. Finance should see a forecast before rollout: estimate minutes per library change times expected library changes per month, and compare it to the current bill. If the estimate exceeds an agreed ceiling, the fallback is to run the full consumer suite nightly rather than on every library pull request, trading a longer feedback loop for lower cost.\n\nRisks and costs of this recommendation, stated plainly. It does not eliminate the multi-repo overhead: there are still 12 repositories, separate pipelines, and duplicated tooling, and cross-cutting changes that touch many repos remain slow. It depends on consumers having reasonable test coverage; a consumer with weak tests gives a false sense of safety, so teams with thin suites will need to invest in them. Version-pinning means consumers can still drift behind if nobody owns upgrades, so a light policy and a dashboard of pinned versions are needed. The platform owner is a single point of dependency during the first two weeks. And if the company later finds that cross-repo changes dominate its work, this middle path will not solve that, and a fuller monorepo move will need to be reconsidered; that is a deliberate deferral rather than a permanent answer. Open questions for the team: what share of breaking-change incidents actually originate in the three libraries, and how much test coverage the consuming services have today. Those two facts would confirm or revise this recommendation.",
+  "words": 826,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2694,
+    "usage": {
+      "inputTokens": 1055,
+      "outputTokens": 1515,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.000863
+    },
+    "latencyMs": 9657,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

@@ -1,0 +1,72 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:23:19.849Z",
+  "spentUsd": 0.0015530500000000003,
+  "outcome": "answered",
+  "text": "Recommendation: migrate credentials lazily through the identity provider's login-time hook, run the monolith and the provider side by side behind a feature flag, and reach the point of no return only once the provider has verified every user's password and the monolith has stopped being consulted for authentication. Nothing is bulk-exported, no password is reset, and every step before the final switch can be undone by flipping a flag. The plan is organised as four phases of roughly three to four weeks each, with the cutover kept to a low-traffic window at the end of the quarter.\n\nPhase 1 (weeks 1-3): prepare without changing behaviour. One engineer provisions the hosted provider, configures the OIDC client and registers the monolith as a relying party. A second engineer builds the credential-import hook on the provider's side, which must accept bcrypt hashes exactly as the monolith stores them and verify them with the same cost factor and algorithm. A third engineer adds the OIDC login path to the monolith behind a flag that is off, and adds a migration_status column (legacy, migrated) to the user table with every row set to legacy. At the end of this phase the provider is reachable and can verify a test account, but no real user is affected and the flag can be removed in one deploy.\n\nPhase 2 (weeks 4-7): dual-read with lazy migration. With the flag on for a small internal cohort and then a percentage ramp, the login handler first tries the provider. The provider calls the hook, which checks the password against the monolith's bcrypt hash through an internal endpoint, or the monolith's login handler forwards the plaintext password over TLS to the hook during the login request, and the provider stores its own hash on success. If the provider rejects the user, the monolith falls back to its local bcrypt check and, on success, marks the user migrated. Because a password is only ever verified in the request in which the user typed it, no hash is copied without proof of possession. Every successful login moves a user from legacy to migrated, so after this phase the active users who logged in are already on the provider. Rolling back means setting the flag to off; the monolith resumes sole authority immediately because nothing in its database has been removed.\n\nPhase 3 (weeks 8-10): the long tail and the decision gate. Users who did not log in during phase 2 stay legacy. Their credentials remain in the monolith and they are still authenticated locally, so none is locked out. A background job reports the count of legacy users with recent activity so the team can judge how many dormant accounts remain. Before the cutover the team checks four things: the provider's error rate and latency against the baseline, the fallback rate, the share of logins served by the provider, and a rehearsal of the rollback in staging with a timed run that must complete well inside one hour. The point of no return is only scheduled once these are green.\n\nSessions while both systems are live. Sessions issued by the monolith remain valid until they expire, so no one is logged out by the migration. New sessions after the OIDC flag is enabled are issued by the provider and the monolith creates its own session on top, mapping the provider's subject identifier to the local user record. Logout must clear both. During the dual-run period the monolith validates either session type, and it must never accept a session whose provider token has been revoked; the token introspection or short token lifetime covers this. Session storage stays in the monolith's existing store until the end, which keeps rollback free of session loss.\n\nThe point of no return and cutover. The irreversible act is not the flag flip but the deletion of the monolith's ability to authenticate anyone. In the low-traffic window the team first disables local-password login for migrated users, so that only the provider can verify them, and then for legacy users the monolith's fallback is disabled once the dormant-user report is accepted. Each sub-step is a separate flag change that can be reversed in minutes. Only after a stable period of several days with no rollback is the one-way step taken: deleting the local password hashes from the monolith database. Until then the hashes are retained encrypted, so a rollback inside the hour, or within the quarter, is still possible by restoring the fallback.\n\nCleanup after the point of no return. Once the hashes are deleted, remove the migration_status column, the fallback branch, the import hook's monolith-side endpoint and the bcrypt dependency from the monolith, and turn off the internal verification endpoint. Revoke the provider's import credentials so the hook can no longer be called. Update runbooks, alerting and the dormant-user policy: users who never returned must reset through the provider's standard recovery flow, which is a decision for the business and should be made explicitly rather than hidden in the migration. Keep an audit log of the migration counts for compliance.\n\nOpen questions and caveats. The largest unknown is how many of the 40,000 users are truly dormant; the answer determines whether the quarter ends with near-complete migration or a residual legacy population that needs a policy. The team must confirm that the provider's hook accepts the exact bcrypt variant in use and that the password is not logged on either side. Three part-time engineers is tight, so the hook and the flag infrastructure should be finished first and the cutover should slip to the next quarter rather than be rushed. None of these steps requires downtime, and every step before the final deletion can be reversed within the hour.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1144,
+        "costUsd": 0,
+        "latencyMs": 21217,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 823,
+        "costUsd": 0,
+        "latencyMs": 14570,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1327,
+        "costUsd": 0,
+        "latencyMs": 24341,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 6943,
+        "outputTokens": 1698,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0015530500000000003
+      },
+      "latencyMs": 10024,
+      "attempts": 1,
+      "truncated": false,
+      "words": 949,
+      "costUsd": 0.0015530500000000003
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0.0015530500000000003,
+    "elapsedMs": 70152,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 949,
+  "wordBudget": 900
+}

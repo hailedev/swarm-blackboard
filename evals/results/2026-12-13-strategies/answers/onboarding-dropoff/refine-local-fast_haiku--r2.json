@@ -1,0 +1,215 @@
+{
+  "problemId": "onboarding-dropoff",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:44:38.957Z",
+  "spentUsd": 0.0023016,
+  "outcome": "answered",
+  "text": "Recommendation: Deploy a split test on step ordering to reduce cognitive load, prioritized by heuristic auditing and high-intent user segmentation. The most significant drop-off risk lies in shifting the friction from administrative action ('Invite Teammates') to technical integration ('Connect Data Source'). Ranking these causes requires distinguishing between intent failure (forgetting to return) and capability failure (unable to integrate). We must determine if the barrier is psychological or technical before shipping a change.\n\nLikely Cause 1: The 'Connect Data Source' step is too technically opaque or requires high-trust actions early in the lifecycle. Evidence confirming this would be a sharp drop-off spike specifically at this step, accompanied by long dwell times indicating struggle. Ruling it out requires seeing that users who skip this step via an alternative flow still engage deeply with the dashboard, suggesting the issue is upstream friction rather than integration difficulty.\n\nLikely Cause 2: The 'Invite Teammates' step creates social friction or delays decision-making for small teams. In B2B contexts, waiting for others slows momentum. Confirmation is found in funnel analytics showing high abandonment specifically after the invite email trigger, with no subsequent activity. Ruling it out involves observing if invited users ever log in; if not, the invitation itself is the blocker. If invited users do log in and proceed, the social friction hypothesis is weakened.\n\nLikely Cause 3: Lack of immediate 'Aha!' moment before data connection. Users may feel they haven't achieved value before investing time in complex integrations. This is confirmed if drop-off correlates with users who have not yet viewed any content or triggered basic events. It is ruled out if users who skip the dashboard build still engage deeply with other features, suggesting the dashboard is not the primary value driver but rather a mandatory gate causing fatigue.\n\nTwo-Week Diagnostic Plan: Week 1 focuses on quantitative segmentation and heuristic review. The designer audits the setup flow against established usability heuristics (Nielsen’s), identifying any high-friction UI elements like complex forms or unclear copy. Simultaneously, engineers segment the 40% drop-off users by time-in-step. Do they stall at 'Connect Data' for hours? This suggests technical difficulty. Do they leave immediately after 'Workspace Name'? This suggests irrelevance. Crucially, analyze server logs for error rates during the 'Connect Data Source' API calls. If error rates are high, the diagnostic confirms technical debt. If errors are low but abandonment is high, the problem is psychological or UX-related. We also segment by cohort: new vs. returning, and device type.\n\nWeek 2 shifts to qualitative inquiry via targeted outreach. The team conducts 10–15 user interviews with the 40% non-completers and a control group of completers, leveraging the small team's agility for rapid synthesis. We must also determine the feasibility of our experimental design by calculating the true sample size against the traffic constraints. With 1,200 sign-ups per month, we have approximately 600 sign-ups over the two-week experiment period. However, not all users will be eligible or complete within the window.\n\nSample Size Calculation for Hypothesis A: To detect a meaningful lift, we must account for the eligibility funnel and the outcome window. Assuming a baseline completion rate of 60% and aiming to detect a 15% relative lift (to 69%) with 80% power and 95% confidence, we need approximately 280 users per arm. With 600 total sign-ups, splitting into two arms gives 300 per arm. This is barely sufficient for the initial assignment, but since the outcome metric is 'completion within 14 days,' we must ensure the experiment runs long enough to capture late completers. Given the four-week constraint, we have exactly two weeks for the run, which aligns with the 14-day window if we start measuring from signup. The sample is tight but feasible if we assume all sign-ups reach the setup flow.\n\nSample Size Calculation for Hypothesis B: We aim to detect a lift in full setup completion. Using the same baseline (60%) and target effect (15% relative lift), we again require ~280 users per arm. With 300 available per arm, this is feasible. However, if the baseline for the 'Invite' step specifically is lower (e.g., 40%), detecting a lift there would require a different sample size. Since our primary metric is full setup completion, we stick with the 60% baseline. The ~300 per arm provides sufficient power to detect the effect within the two-week window.\n\nExperimental Week 3 Hypothesis A: Reducing time-to-value by deferring 'Connect Data Source'. Hypothesis: Moving 'Connect Data' to post-setup as an optional step will increase overall completion rates because users can experience value from empty-state dashboards first. Variant: The control group follows the standard flow. The treatment group sees a simplified dashboard built on dummy data, with 'Connect Real Data' as a later optional action. Primary Metric: Percentage of users completing all required steps (Account, Workspace Name, Invite, Dashboard) within 14 days. Note: Connect Data is deferred in treatment but may count towards completion if the user returns to connect.\n\nBuild Effort for Hypothesis A: The 'dummy data dashboard' requires frontend work from one engineer and design support. This is feasible within the two-week experiment window, as the core backend logic for deferring connection is lightweight. The risk is that 'Connect Data' remains a required step in the metric definition; if so, deferring it does not increase completion rate unless we also make it optional in the metric. We will define completion as 'account + workspace + invite + dashboard view', removing 'connect data' from the primary metric for this test to isolate the friction of the connection step itself.\n\nExperimental Week 3 Hypothesis B: Simplifying social friction by making 'Invite Teammates' optional or deferred. Hypothesis: Removing the requirement to invite teammates allows small solo-founders or early adopters to complete setup, increasing the completion rate. Variant: Control keeps mandatory invites. Treatment makes invites optional with a clear 'Skip for Now' button and a tooltip explaining future benefits. Primary Metric: Full Setup Completion Rate (Account, Workspace Name, Dashboard). We exclude 'Connect Data' from this primary metric as well to isolate the invite friction, consistent with Hypothesis A's adjustment.\n\nBuild Effort for Hypothesis B: Making invites optional is a minimal frontend change. The designer updates copy and UI; the engineer adds the skip logic. This is low effort and can be deployed in days, not weeks, leaving ample time for monitoring. We must ensure that skipping invites does not negatively impact long-term retention, which we will monitor as a secondary metric.\n\nDecision Framework for Shipping: At the end of Week 4, the team evaluates results based on statistical significance and business impact. If Experiment A shows a statistically significant lift in overall completion with no degradation in long-term engagement, ship the deferred data connection flow. This aligns with the principle that reducing friction early drives conversion. If Experiment B shows that making invites optional does not hurt retention but significantly boosts setup completion, ship the optional invite model.\n\nInconclusive Scenario Protocol: When data is noisy or inconclusive, rely on the 'Least Effort Principle' and diagnostic insights from Week 2. If both variants show flat results, assume the current friction is structural or value-related. The team should ship only the change supported by qualitative diagnostics (e.g., if interviews revealed 'Connect Data' was too hard, ship a guided tutorial rather than deferring it). Do not combine changes if results are inconclusive; this confounds attribution.\n\nIf one experiment is significant and the other is not, ship the significant winner. If both are insignificant but point in the same direction, prioritize the change with lower implementation cost and higher theoretical leverage (e.g., optional invites is likely cheaper to implement than dummy dashboards). The decision must be pre-registered to avoid p-hacking.\n\nFinal Implementation Details: The chosen variant must be implemented with clear communication to avoid user confusion. If 'Connect Data' is deferred, ensure the empty dashboard has compelling placeholder content or interactive tutorials. If invites are optional, provide a default 'Public' view or allow solo use effectively. Monitor post-launch metrics for 4 weeks for any reverse causality, such as users who deferred data connecting later but never activating.\n\nIf activation drops, revert immediately. The goal is not just completion but qualified activation, which interviews from Week 2 should help define. This holistic approach ensures that the 40% drop-off is addressed through both quantitative rigor and qualitative empathy, leveraging the small team's agility to iterate quickly.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1090,
+        "costUsd": 0,
+        "latencyMs": 21306,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3003,
+            "outputTokens": 1587,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.001107
+          },
+          "latencyMs": 8448,
+          "attempts": 1,
+          "costUsd": 0.001107,
+          "findings": [
+            {
+              "where": "Sample Size under Experimental Week 3 Hypothesis A: \"With 300 sign-ups per week ... we need roughly 1,500 users total ... we only have ~600 sign-ups for the two-week experiment period\"",
+              "problem": "The stated traffic is inconsistent with the problem: 1,200 sign-ups/month is about 600 per two weeks (300/week), so the answer's own numbers show ~600 total, far short of the 1,500 it says is needed. The answer then hand-waves this as 'accept lower power' rather than computing a feasible design, so the experiment as specified cannot read.",
+              "severity": "blocking",
+              "fix": "Recompute the sample from the 40% baseline and realistic detectable lift using a proper power calculation; state the per-arm sample needed, compare it to the ~600 two-week sign-ups split across arms, and either choose a detectable effect size the traffic supports, extend the window, or pick a higher-traffic primary metric. Make the feasibility explicit."
+            },
+            {
+              "where": "Experimental Week 3 Hypothesis B: \"Primary Metric: Step 4 completion rate (Connect Data Source). Sample Size: Similar statistical constraints apply.\"",
+              "problem": "No sample size is actually computed for Experiment B, and the primary metric is a mid-funnel step rate rather than setup completion, which is the outcome the problem targets; the variant also changes the flow but the metric is not tied to the 40% non-completion goal.",
+              "severity": "major",
+              "fix": "Give the primary metric as full setup completion (or activation) for Experiment B, compute the per-arm sample needed for a stated effect against the real baseline, and show whether it fits in two weeks."
+            },
+            {
+              "where": "Diagnostic plan Week 2 and Experiment A: 'Connect Data Source' deferral vs. 'Likely Cause 1' evidence",
+              "problem": "The answer ranks causes and defines confirming/ruling-out evidence, but its ruling-out criterion for Cause 1 ('users who complete this step have low churn later') is circular and relies on data the team does not have (no recordings or interviews yet, and only per-step funnel numbers). The ranking itself is asserted, not justified from the data available.",
+              "severity": "major",
+              "fix": "State the ranking basis from the funnel data the team has (e.g. size of drop at each step, time-in-step distributions), and define ruling-out evidence that is measurable within the two-week diagnostic without assuming later-retention data."
+            },
+            {
+              "where": "Inconclusive Scenario Protocol: \"The team ships the 'Optional Invite' and 'Deferred Data' combination if both showed positive trends\"",
+              "problem": "Shipping two simultaneous changes on 'positive trends' from underpowered, inconclusive tests contradicts the answer's own statement that results are inconclusive and that the sample is too small; it also confounds the two effects so neither can be attributed.",
+              "severity": "major",
+              "fix": "Define a pre-registered decision rule: ship only on a significant or practically meaningful lift on the primary metric with guardrails held; if inconclusive, ship only the change the diagnostics support, and state the rule for combining changes."
+            },
+            {
+              "where": "Ranking statement: \"The highest probability of drop-off lies between the 'Invite Teammates' and 'Connect Data Source' steps\"",
+              "problem": "This placement is asserted without any figures from the problem, which only says 40% never finish and gives no per-step numbers; the answer presents a location of drop-off as fact.",
+              "severity": "minor",
+              "fix": "Label it as a hypothesis to be confirmed by the per-step funnel, and state which step-to-step transition the team should check first in week 1."
+            },
+            {
+              "where": "Experimental Week 3 Hypothesis A: \"We will run this as a forced variant for new traffic.\"",
+              "problem": "Deferring data connection to post-setup while leaving 'Connect Data Source' as a later optional action is a change to what counts as completing setup, so the 7-day completion metric is not comparable to the baseline 40% figure; the answer does not address this measurement mismatch.",
+              "severity": "minor",
+              "fix": "Define the primary metric so both arms are measured on the same definition of completion, and report the baseline on that same definition."
+            },
+            {
+              "where": "Final Implementation Details: \"Monitor post-launch metrics for 4 weeks\"",
+              "problem": "The four-week window is the entire available time for the team, yet the answer says long-term retention will be measured post-launch via cohort analysis, while the decision at week four depends on 'no degradation in long-term engagement' that cannot be observed in the experiment window.",
+              "severity": "minor",
+              "fix": "Name the guardrail metric that can be read within the experiment window and state that longer-term retention is a post-ship monitor, not a condition of the week-four decision."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3196,
+            "outputTokens": 1444,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 20526,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1042,
+          "costUsd": 0,
+          "text": "Recommendation: Deploy a split test on step ordering to reduce cognitive load, prioritized by heuristic auditing and high-intent user segmentation to isolate whether friction stems from technical complexity or perceived value ambiguity. The highest probability of drop-off lies between the 'Invite Teammates' and 'Connect Data Source' steps, where the barrier shifts from administrative action to technical integration. Ranking these causes requires distinguishing between intent failure (forgetting to return) and capability failure (unable to integrate).\n\nLikely Cause 1: The 'Connect Data Source' step is too technically opaque or requires high-trust actions early in the lifecycle. Evidence confirming this would be a sharp drop-off spike specifically at this step, accompanied by long dwell times indicating struggle. Ruling it out requires seeing that users who skip this step via an alternative flow still engage deeply with the dashboard, suggesting the issue is upstream friction rather than integration difficulty.\n\nLikely Cause 2: The 'Invite Teammates' step creates social friction or delays decision-making for small teams. In B2B contexts, waiting for others slows momentum. Confirmation is found in funnel analytics showing high abandonment specifically after the invite email trigger, with no subsequent activity. Ruling it out involves observing if invited users ever log in; if not, the invitation itself is the blocker. If invited users do log in and proceed, the social friction hypothesis is weakened.\n\nLikely Cause 3: Lack of immediate 'Aha!' moment before data connection. Users may feel they haven't achieved value before investing time in complex integrations. This is confirmed if drop-off correlates with users who have not yet viewed any content or triggered basic events. It is ruled out if users who skip the dashboard build still engage deeply with other features, suggesting the dashboard is not the primary value driver but rather a mandatory gate causing fatigue.\n\nTwo-Week Diagnostic Plan: Week 1 focuses on quantitative segmentation and heuristic review. The designer audits the setup flow against established usability heuristics (Nielsen’s), identifying any high-friction UI elements like complex forms or unclear copy. Simultaneously, engineers segment the 40% drop-off users by time-in-step. Do they stall at 'Connect Data' for hours? This suggests technical difficulty. Do they leave immediately after 'Workspace Name'? This suggests irrelevance. Week 2 shifts to qualitative inquiry via targeted outreach. The team conducts 10–15 user interviews with the 40% non-completers and a control group of completers, leveraging the small team's agility for rapid synthesis.\n\nCrucially, analyze server logs for error rates during the 'Connect Data Source' API calls. If error rates are high, the diagnostic confirms technical debt. If errors are low but abandonment is high, the problem is psychological or UX-related. We also segment by cohort: new vs. returning, and device type. This data drives the experiment design, ensuring we test the most likely bottlenecks identified in Week 1.\n\nExperimental Week 3 Hypothesis A: Reducing time-to-value by deferring 'Connect Data Source'. Hypothesis: Moving 'Connect Data' to post-setup as an optional step will increase overall completion rates because users can experience value from empty-state dashboards first. Variant: The standard flow remains for the control group. The treatment group sees a simplified dashboard built on dummy data, with 'Connect Real Data' as a later optional action. Primary Metric: Percentage of users completing the full setup (including data connection) within 14 days.\n\nSample Size Calculation: With 1,200 sign-ups/month, we have ~600 sign-ups over the two-week experiment period. Splitting into two arms gives ~300 per arm. Assuming a baseline completion rate of 60% (since 40% never finish), we aim to detect a 15% relative lift (e.g., from 60% to 69%). For 80% power and 95% confidence, detecting this effect requires ~280 users per arm. We have exactly that. This is feasible.\n\nExperimental Week 3 Hypothesis B: Simplifying social friction by making 'Invite Teammates' optional or deferred. Hypothesis: Removing the requirement to invite teammates allows small solo-founders or early adopters to complete setup, increasing the completion rate. Variant: Control keeps mandatory invites. Treatment makes invites optional with a clear 'Skip for Now' button and a tooltip explaining future benefits. Primary Metric: Full Setup Completion Rate.\n\nSample Size Calculation: Same traffic pool (~300 per arm). We aim to detect a 15% relative lift in the invite step's completion rate, which is often a bottleneck. For 80% power and 95% confidence, ~280 users per arm are needed. We have that. This experiment directly tests the social friction hypothesis against the technical integration one.\n\nDecision Framework for Shipping: At the end of Week 4, the team evaluates results based on statistical significance and business impact. If Experiment A shows a statistically significant lift in overall completion with no degradation in long-term engagement, ship the deferred data connection flow. This aligns with the principle that reducing friction early drives conversion. If Experiment B shows that making invites optional does not hurt retention but significantly boosts setup completion, ship the optional invite model.\n\nInconclusive Scenario Protocol: When data is noisy or inconclusive, rely on the 'Least Effort Principle' and diagnostic insights. If both variants show flat results, assume the current friction is structural. The team should ship only the change supported by qualitative diagnostics (e.g., if interviews revealed 'Connect Data' was too hard, ship a guided tutorial rather than deferring it). Do not combine changes if results are inconclusive; this confounds attribution.\n\nIf one experiment is significant and the other is not, ship the significant winner. If both are insignificant but point in the same direction, prioritize the change with lower implementation cost and higher theoretical leverage (e.g., deferring data connection often has higher impact than optional invites). The decision must be pre-registered to avoid p-hacking.\n\nFinal Implementation Details: The chosen variant must be implemented with clear communication to avoid user confusion. If 'Connect Data' is deferred, ensure the empty dashboard has compelling placeholder content or interactive tutorials. If invites are optional, provide a default 'Public' view or allow solo use effectively. Monitor post-launch metrics for 4 weeks for any reverse causality, such as users who deferred data connecting later but never activating.\n\nIf activation drops, revert immediately. The goal is not just completion but qualified activation, which interviews from Week 2 should help define. This holistic approach ensures that the 40% drop-off is addressed through both quantitative rigor and qualitative empathy, leveraging the small team's agility to iterate quickly.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2909,
+            "outputTokens": 1781,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011946
+          },
+          "latencyMs": 8868,
+          "attempts": 1,
+          "costUsd": 0.0011946,
+          "findings": [
+            {
+              "where": "Experimental Week 3 Hypothesis A, Sample Size Calculation: \"~600 sign-ups over the two-week experiment period... ~300 per arm... requires ~280 users per arm. We have exactly that.\"",
+              "problem": "The sample is not comfortably sufficient: 1,200 sign-ups/month is about 600 per two weeks, so ~300 per arm is barely above the ~280 needed, with no allowance for users who never reach the measurement window or for the 14-day completion window itself, which pushes readable results past the two weeks available. The claim \"exactly that\" is presented as feasible without that margin check.",
+              "severity": "major",
+              "fix": "Show the per-arm power calculation explicitly with the baseline and detectable effect stated, account for the 14-day outcome window and the eligibility funnel, and state whether the experiment can read within the time available or needs a larger effect size or longer run."
+            },
+            {
+              "where": "Experimental Week 3 Hypothesis B, Sample Size Calculation: \"We aim to detect a 15% relative lift in the invite step's completion rate... ~280 users per arm.\"",
+              "problem": "The sample is calculated for the invite step's completion rate, but the primary metric is full setup completion, and the same ~280-per-arm figure is reused without recomputing for the different baseline. Using the invite-step rate as the baseline changes the required n substantially, so the figure is unsupported.",
+              "severity": "major",
+              "fix": "Recompute the sample for the stated primary metric (full setup completion) using its actual baseline, state the baseline and effect used, and make the metric and the sample calculation consistent."
+            },
+            {
+              "where": "Experimental Week 3 Hypothesis A variant: \"The treatment group sees a simplified dashboard built on dummy data\"",
+              "problem": "Deferring Connect Data and showing a dummy-data dashboard is a substantial build that the two engineers and designer must deliver before Week 3, yet the plan does not estimate the effort against the four-week limit, and the answer also keeps 'Connect Data' as a required step in the primary metric, so the deferral may not change completion as measured.",
+              "severity": "major",
+              "fix": "State the build effort for each variant against the team's capacity, and confirm the primary metric's definition matches the change being tested (whether deferred connection counts as completion)."
+            },
+            {
+              "where": "Experimental Week 3 Hypothesis A: \"Assuming a baseline completion rate of 60% (since 40% never finish)\"",
+              "problem": "The 40% non-completion figure is for full setup, so the baseline is fine, but the 15% relative lift from 60% to 69% is stated as a hypothesis outcome without justification; the diagnostic weeks give no evidence that deferral would produce that size of effect, so the experiment is powered for an assumed rather than evidenced effect.",
+              "severity": "minor",
+              "fix": "Justify the minimum detectable effect from diagnostic evidence (e.g., the share of drop-off concentrated at the Connect step) and state what lift would be meaningful."
+            },
+            {
+              "where": "Diagnostic Plan, Week 2: \"conducts 10–15 user interviews with the 40% non-completers\"",
+              "problem": "Recruiting and running 10–15 interviews with non-completers in one week is unrealistic for a team of two engineers and a designer who also run the Week 1 segmentation and audit, and the answer does not allocate time or describe recruitment of people who did not finish setup.",
+              "severity": "minor",
+              "fix": "Specify who conducts the interviews, the recruitment channel and incentive for non-completers, and the realistic count given the team's capacity."
+            },
+            {
+              "where": "Decision Framework for Shipping: \"If Experiment A shows a statistically significant lift... ship the deferred data connection flow\" and Inconclusive Scenario: \"deferring data connection often has higher impact than optional invites\"",
+              "problem": "The inconclusive protocol asserts a general claim that deferring data connection has higher impact than optional invites without evidence from the team's own data, contradicting the answer's own insistence on diagnostic-driven decisions.",
+              "severity": "minor",
+              "fix": "Remove the unsupported impact ranking or base the tie-break on the diagnostic evidence gathered in Weeks 1 and 2."
+            },
+            {
+              "where": "Diagnostic Plan, Week 1 and Cause 1: \"Do they stall at 'Connect Data' for hours? This suggests technical difficulty.\"",
+              "problem": "The cause ranking rests on time-in-step, but the answer assumes dwell time reflects struggle; long dwell can equally reflect a user who left and returned, and the answer never states how returning sessions are separated from continuous struggle, so the confirm/rule-out evidence is not reliable as written.",
+              "severity": "minor",
+              "fix": "Define how a stalled session is distinguished from an abandoned-and-returned session in the funnel data, and state the threshold used to label technical difficulty."
+            },
+            {
+              "where": "Recommendation: \"Deploy a split test on step ordering to reduce cognitive load\"",
+              "problem": "The headline recommends a split test on step ordering, but the two experiments proposed in the body test deferral and optionality, not ordering; the recommendation does not match the experiments delivered.",
+              "severity": "minor",
+              "fix": "Align the recommendation with the actual experiments (deferral and optional invites) or change the experiments to test the stated ordering change."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2989,
+            "outputTokens": 1844,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 27175,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1383,
+          "costUsd": 0,
+          "text": "Recommendation: Deploy a split test on step ordering to reduce cognitive load, prioritized by heuristic auditing and high-intent user segmentation. The most significant drop-off risk lies in shifting the friction from administrative action ('Invite Teammates') to technical integration ('Connect Data Source'). Ranking these causes requires distinguishing between intent failure (forgetting to return) and capability failure (unable to integrate). We must determine if the barrier is psychological or technical before shipping a change.\n\nLikely Cause 1: The 'Connect Data Source' step is too technically opaque or requires high-trust actions early in the lifecycle. Evidence confirming this would be a sharp drop-off spike specifically at this step, accompanied by long dwell times indicating struggle. Ruling it out requires seeing that users who skip this step via an alternative flow still engage deeply with the dashboard, suggesting the issue is upstream friction rather than integration difficulty.\n\nLikely Cause 2: The 'Invite Teammates' step creates social friction or delays decision-making for small teams. In B2B contexts, waiting for others slows momentum. Confirmation is found in funnel analytics showing high abandonment specifically after the invite email trigger, with no subsequent activity. Ruling it out involves observing if invited users ever log in; if not, the invitation itself is the blocker. If invited users do log in and proceed, the social friction hypothesis is weakened.\n\nLikely Cause 3: Lack of immediate 'Aha!' moment before data connection. Users may feel they haven't achieved value before investing time in complex integrations. This is confirmed if drop-off correlates with users who have not yet viewed any content or triggered basic events. It is ruled out if users who skip the dashboard build still engage deeply with other features, suggesting the dashboard is not the primary value driver but rather a mandatory gate causing fatigue.\n\nTwo-Week Diagnostic Plan: Week 1 focuses on quantitative segmentation and heuristic review. The designer audits the setup flow against established usability heuristics (Nielsen’s), identifying any high-friction UI elements like complex forms or unclear copy. Simultaneously, engineers segment the 40% drop-off users by time-in-step. Do they stall at 'Connect Data' for hours? This suggests technical difficulty. Do they leave immediately after 'Workspace Name'? This suggests irrelevance. Crucially, analyze server logs for error rates during the 'Connect Data Source' API calls. If error rates are high, the diagnostic confirms technical debt. If errors are low but abandonment is high, the problem is psychological or UX-related. We also segment by cohort: new vs. returning, and device type.\n\nWeek 2 shifts to qualitative inquiry via targeted outreach. The team conducts 10–15 user interviews with the 40% non-completers and a control group of completers, leveraging the small team's agility for rapid synthesis. We must also determine the feasibility of our experimental design by calculating the true sample size against the traffic constraints. With 1,200 sign-ups per month, we have approximately 600 sign-ups over the two-week experiment period. However, not all users will be eligible or complete within the window.\n\nSample Size Calculation for Hypothesis A: To detect a meaningful lift, we must account for the eligibility funnel and the outcome window. Assuming a baseline completion rate of 60% and aiming to detect a 15% relative lift (to 69%) with 80% power and 95% confidence, we need approximately 280 users per arm. With 600 total sign-ups, splitting into two arms gives 300 per arm. This is barely sufficient for the initial assignment, but since the outcome metric is 'completion within 14 days,' we must ensure the experiment runs long enough to capture late completers. Given the four-week constraint, we have exactly two weeks for the run, which aligns with the 14-day window if we start measuring from signup. The sample is tight but feasible if we assume all sign-ups reach the setup flow.\n\nSample Size Calculation for Hypothesis B: We aim to detect a lift in full setup completion. Using the same baseline (60%) and target effect (15% relative lift), we again require ~280 users per arm. With 300 available per arm, this is feasible. However, if the baseline for the 'Invite' step specifically is lower (e.g., 40%), detecting a lift there would require a different sample size. Since our primary metric is full setup completion, we stick with the 60% baseline. The ~300 per arm provides sufficient power to detect the effect within the two-week window.\n\nExperimental Week 3 Hypothesis A: Reducing time-to-value by deferring 'Connect Data Source'. Hypothesis: Moving 'Connect Data' to post-setup as an optional step will increase overall completion rates because users can experience value from empty-state dashboards first. Variant: The control group follows the standard flow. The treatment group sees a simplified dashboard built on dummy data, with 'Connect Real Data' as a later optional action. Primary Metric: Percentage of users completing all required steps (Account, Workspace Name, Invite, Dashboard) within 14 days. Note: Connect Data is deferred in treatment but may count towards completion if the user returns to connect.\n\nBuild Effort for Hypothesis A: The 'dummy data dashboard' requires frontend work from one engineer and design support. This is feasible within the two-week experiment window, as the core backend logic for deferring connection is lightweight. The risk is that 'Connect Data' remains a required step in the metric definition; if so, deferring it does not increase completion rate unless we also make it optional in the metric. We will define completion as 'account + workspace + invite + dashboard view', removing 'connect data' from the primary metric for this test to isolate the friction of the connection step itself.\n\nExperimental Week 3 Hypothesis B: Simplifying social friction by making 'Invite Teammates' optional or deferred. Hypothesis: Removing the requirement to invite teammates allows small solo-founders or early adopters to complete setup, increasing the completion rate. Variant: Control keeps mandatory invites. Treatment makes invites optional with a clear 'Skip for Now' button and a tooltip explaining future benefits. Primary Metric: Full Setup Completion Rate (Account, Workspace Name, Dashboard). We exclude 'Connect Data' from this primary metric as well to isolate the invite friction, consistent with Hypothesis A's adjustment.\n\nBuild Effort for Hypothesis B: Making invites optional is a minimal frontend change. The designer updates copy and UI; the engineer adds the skip logic. This is low effort and can be deployed in days, not weeks, leaving ample time for monitoring. We must ensure that skipping invites does not negatively impact long-term retention, which we will monitor as a secondary metric.\n\nDecision Framework for Shipping: At the end of Week 4, the team evaluates results based on statistical significance and business impact. If Experiment A shows a statistically significant lift in overall completion with no degradation in long-term engagement, ship the deferred data connection flow. This aligns with the principle that reducing friction early drives conversion. If Experiment B shows that making invites optional does not hurt retention but significantly boosts setup completion, ship the optional invite model.\n\nInconclusive Scenario Protocol: When data is noisy or inconclusive, rely on the 'Least Effort Principle' and diagnostic insights from Week 2. If both variants show flat results, assume the current friction is structural or value-related. The team should ship only the change supported by qualitative diagnostics (e.g., if interviews revealed 'Connect Data' was too hard, ship a guided tutorial rather than deferring it). Do not combine changes if results are inconclusive; this confounds attribution.\n\nIf one experiment is significant and the other is not, ship the significant winner. If both are insignificant but point in the same direction, prioritize the change with lower implementation cost and higher theoretical leverage (e.g., optional invites is likely cheaper to implement than dummy dashboards). The decision must be pre-registered to avoid p-hacking.\n\nFinal Implementation Details: The chosen variant must be implemented with clear communication to avoid user confusion. If 'Connect Data' is deferred, ensure the empty dashboard has compelling placeholder content or interactive tutorials. If invites are optional, provide a default 'Public' view or allow solo use effectively. Monitor post-launch metrics for 4 weeks for any reverse causality, such as users who deferred data connecting later but never activating.\n\nIf activation drops, revert immediately. The goal is not just completion but qualified activation, which interviews from Week 2 should help define. This holistic approach ensures that the 40% drop-off is addressed through both quantitative rigor and qualitative empathy, leveraging the small team's agility to iterate quickly.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.0023016,
+    "elapsedMs": 86323,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1383,
+  "wordBudget": 900
+}

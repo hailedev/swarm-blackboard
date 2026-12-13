@@ -1,0 +1,72 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:15:07.553Z",
+  "spentUsd": 0.00138755,
+  "outcome": "answered",
+  "text": "Recommendation: run a split architecture. Contracts from clients who have consented in writing are summarised through a hosted API from a mid-tier model; contracts from non-consenting clients are summarised on a locally run open-weight model on a single workstation the firm owns, so that no text from those contracts leaves the firm's network. Consent is a hard routing gate, not a per-document judgement: each client record carries a consent flag, set and verified before ingestion, and the router fails closed, so any contract with a missing, unrecorded or ambiguous flag goes to the local queue or to a human queue and never to the API.\n\nReasoning: the consent rule is a legal gate, so the architecture must make the forbidden path impossible rather than merely discouraged. A purely hosted setup is cheapest and strong on quality, but it would breach the agreements of every client who refuses consent. A purely local setup satisfies the rule everywhere, but it pushes all 300 monthly documents, some 80 pages long, through modest hardware with a small model, where quality degrades and turnaround slows. The split keeps the frontier-quality, low-cost path for consenting clients and keeps refusing clients entirely inside the firm. A single pipeline with two backends, selected by the enforced flag, is also the simplest thing one part-time non-engineer can run and maintain. Before any consenting client's text goes to the provider, the firm should confirm that the client's written consent names that provider, and that the provider's terms prohibit training on inputs and state a retention period.\n\nCost model, with assumptions visible: 300 contracts a month, averaging 40 pages at roughly 1,000 tokens per page, so about 40,000 input tokens per contract. Assume a 60 percent consent rate, so 180 contracts go to the API (about 7.2 million input tokens) and 120 stay local (about 4.8 million input tokens). Assume summaries of about 2,000 output tokens each. At an assumed blended price of $3 per million input tokens and $12 per million output tokens for a mid-tier hosted model, API spend is about $21.60 for input plus about $4.30 for output, roughly $26 a month. Allowing a 2x factor for chunking overhead, re-runs and retries gives about $52. The local path uses a workstation with a 24 GB GPU costing about $2,500 to $3,000; amortised over 36 months that is about $80 a month. Electricity for a few hours of running a day is roughly $15 to $25 a month. Open-weight models and open-source inference servers carry no licence cost. External total: about $52 + $80 + $20, or roughly $150 a month, leaving about $150 of headroom for contingency, a second GPU for resilience, or a larger model. The staff day a week is outside the $300 cap by the stated scope, but the firm should budget it explicitly, and should price any freelancer on call for breakage, which is not in the figures above. If the true consent rate is near zero the API line nearly vanishes and the local line dominates, which still fits.\n\nQuality checks before reliance: build a gold set of 30 to 40 contracts spanning sizes and types, with reference summaries written and checked by a lawyer who reads the source. Score each candidate model on factual accuracy of key fields (parties, dates, term, renewal, termination and notice periods, liability caps, indemnities, payment terms, governing law), on omissions of clauses the lawyer flags, and on invented content. Set an explicit acceptance threshold before testing, for example zero fabricated key figures and at least 95 percent recall on the checklist, and rerun the evaluation whenever the model or prompt changes. Every production summary should cite clause or page references for each key fact so a reviewer can verify in seconds. No summary is relied on until a named reviewer signs it off, and a random sample of at least 10 percent of live output is checked against the source each week. Any mismatch on a key field triggers a re-run and a log entry. Track disagreement between the two paths on the same test documents to detect drift between the local and hosted models. Chunking of long contracts with a reconciliation step is the most likely source of silent error, so it should be tested explicitly on the 80-page documents.\n\nWhat would change the recommendation, and how the firm would notice. If consent rises above roughly 90 percent, the hosted path dominates and the workstation can be retired or repurposed; the monthly consent register would show it. If consent falls toward zero, everything moves local and the machine may need upgrading, pushing hardware cost up. If volume grows past about 1,000 contracts a month, API spend approaches the cap and the GPU queue becomes a bottleneck, visible in turnaround and queue-length logs. If hosted prices fall, the API share becomes cheaper and should be rechecked quarterly; if they rise sharply, more work shifts local. If the local model's error rate on the gold set exceeds the hosted model's by a material margin, more volume goes to the API where permitted, or human review time grows for local output. If the staff member cannot sustain the day a week, operational risk rises sharply and a managed local service should be considered, though that may breach the cap. Each trigger needs a named owner and a monthly review of consent tags, token counts by route, spend against the $300 cap, and the weekly quality sample results, so that changes are noticed rather than discovered after a client complaint or a change in the agreements.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 730,
+        "costUsd": 0.0008007,
+        "latencyMs": 8977,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 716,
+        "costUsd": 0.0007817000000000001,
+        "latencyMs": 8408,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 813,
+        "costUsd": 0.0008797000000000001,
+        "latencyMs": 9519,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5003,
+        "outputTokens": 1755,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00138755
+      },
+      "latencyMs": 7873,
+      "attempts": 1,
+      "truncated": false,
+      "words": 926,
+      "costUsd": 0.00138755
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.00384965,
+    "elapsedMs": 34777,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 926,
+  "wordBudget": 900
+}

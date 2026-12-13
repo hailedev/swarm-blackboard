@@ -1,0 +1,72 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:26:11.294Z",
+  "spentUsd": 0.00150395,
+  "outcome": "answered",
+  "text": "My recommendation is a middle path: stay multi-repo, but make the three shared libraries the only thing that flows through a single gated pipeline. Each library publishes immutable, automatically generated prerelease builds on every merge to its main branch, and every consumer repository runs its own test suite against the latest prerelease of each library it depends on, as a required check on any pull request that could be affected. A full monorepo would remove the propagation delay, but it would also pull 30 engineers across five teams into a shared build graph, a shared branching model and, in practice, a shared release train, which conflicts with the requirement that teams keep their own deploy schedules, and it cannot be done inside one sprint. The deciding reason is that the pain is concentrated in three packages, not in twelve repositories, so the cheapest effective fix targets the seam between library and consumer rather than the storage layout of the code.\n\nThe shared-library problem is specifically a latency problem: a library change merges, is not published or exercised against consumers, and the breakage surfaces only when a consumer bumps the version days later. Under this plan, a merge to a library's main branch publishes a prerelease such as 1.4.0-rc.<sha> to the internal registry within minutes. A scheduled and on-demand job then opens or updates a canary change in each consumer that pins the new prerelease and runs its suite. A library release is blocked from being promoted to a stable version until its consumers have passed against the prerelease, and a consumer's pull request cannot merge while it is failing against the library's current prerelease. Breakage is therefore detected at the moment the library change is made, by the people who can fix either side, instead of after a stable bump has already propagated. Contract tests for each library's public surface run in the library's own pipeline, so the most common breaks are caught before any consumer is involved.\n\nThe migration fits inside one sprint because it changes configuration and process, not code layout. In the first three working days, a platform engineer, or two people from separate teams, adds the prerelease publishing step to the three library pipelines and configures the internal registry with retention rules so old prereleases expire. For TypeScript consumers the version resolution is handled by a small script that rewrites the dependency to the current prerelease in the canary job, and for Go consumers the same effect is achieved with a go.mod replace directive injected only in CI, so committed files do not change. In the remaining days, one team pilots the canary job on its repositories, then the other four teams adopt it in their own pipelines during normal work, with each team owning its own required-check configuration. Nothing blocks feature work for more than a few hours of pairing, and total stopped feature time stays well under one sprint. Deploy ownership does not change: each team still decides when its services ship. The only new gate is that a pull request touching a dependency must be green against the library's latest prerelease, which teams control through their own branch protection rules.\n\nCI cost rises, and finance should expect it. Each library merge fans out to every consumer that depends on it, so a library with five consumers costs five extra suite runs per merge on top of the normal pipeline. Three measures keep this bounded. First, the canary runs only the consumer tests that exercise the library's changed surface when that can be determined, and falls back to the full suite otherwise. Second, dependency caches are keyed on the prerelease version, so unrelated feature branches keep hitting warm caches. Third, library merges are batched by a short debounce window, so a burst of five commits to one library produces one canary run rather than five. In a realistic estimate this adds roughly 15 to 25 percent to CI minutes in the first quarter, and it should be reviewed against the current cost of late-breaking incidents, which consume engineer time that is not on the bill but is far larger. If finance wants a hard cap, the fan-out can be limited to consumers that merged in the last week.\n\nThe risks are real. The canary depends on consumers keeping good test coverage: a consumer with a thin suite will pass against a broken library, and the plan does not fix that. Teams must be held to a minimum test standard for anything that depends on a shared package. Prerelease churn can also produce noisy failures when a library is unstable for a day, and teams may start ignoring red canaries unless ownership of each failure is clearly assigned to the library team or the consumer team. There is a cultural cost, because libraries must now treat their prerelease stream as a real interface, with deprecation discipline and changelogs, and the library teams take on more responsibility than they had before. Finally, this plan does not remove the structural overhead of twelve repositories, such as duplicated tooling and cross-repository refactors that still take multiple pull requests. If those become the dominant pain after the canary is working, a monorepo for just the shared libraries and their closest consumers is a reasonable next step, to be decided on evidence rather than now.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 865,
+        "costUsd": 0,
+        "latencyMs": 16105,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1019,
+        "costUsd": 0,
+        "latencyMs": 19014,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1202,
+        "costUsd": 0,
+        "latencyMs": 22813,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 7132,
+        "outputTokens": 1562,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00150395
+      },
+      "latencyMs": 9880,
+      "attempts": 1,
+      "truncated": false,
+      "words": 885,
+      "costUsd": 0.00150395
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0.00150395,
+    "elapsedMs": 67812,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 885,
+  "wordBudget": 900
+}

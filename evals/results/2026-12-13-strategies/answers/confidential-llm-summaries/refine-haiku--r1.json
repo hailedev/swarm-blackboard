@@ -1,0 +1,215 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:21:28.252Z",
+  "spentUsd": 0.006223080000000001,
+  "outcome": "answered",
+  "text": "Recommendation: run a split architecture. Contracts from clients who have given written consent to third-party processing go to a hosted API model, which is the cheaper and higher-quality option for those documents. Contracts from non-consenting clients, and any document whose consent status is unknown, are processed by a locally run open-weight model on a single workstation that never sends text outside the firm. The default for every contract is local, and a contract is routed to the API only when a consent record exists and has been checked against the stored signed consent immediately before each API call, not merely a flag in the matter system. A missing or unmatched record defaults to local and is logged. Because the check runs per contract, a wrongly set flag cannot send unconsented text to a third party; the most that can happen is a contract being held for manual review. Reconciliation of all consent flags against signed consents still runs weekly as a backstop, and a random sample of routed matters is audited quarterly. Any mismatch found by any of these controls is a stop-routing incident for that client, and contracts already sent to the API in error are reported to the client and the responsible partner the same day, with the API provider asked to confirm deletion.\n\nAssumptions for the cost model: 300 contracts a month, averaging 35 pages (about 12,000 words, roughly 16,000 tokens of input), with 1,000 tokens of output per summary plus a second pass for clause extraction, so about 40,000 input and 3,000 output tokens per contract once chunking and a verification prompt are included. Consent share is 50 percent at launch, so 150 contracts go to the API and 150 stay local. API cost for the consented half is 6 million input and 0.45 million output tokens per month; at a mid-tier hosted model priced around $3 per million input and $15 per million output, that is $18 plus about $7, roughly $25 a month. Local hardware is one workstation with a 24 GB GPU (roughly $2,500 to $3,000) amortised over 36 months, about $80 a month, plus electricity of roughly $20 a month, so the local share costs about $100 a month.\n\nSensitivity against the all-in budget, which is API spend plus roughly $100 of local spend: at 50 percent consent and assumed prices the total is about $125. At 100 percent consent (300 contracts) the API bill doubles to about $50, for a total of about $150. The all-in $300 ceiling is breached at about 8 to 9 times assumed API prices at 50 percent consent, and at about 2 to 3 times assumed prices at full consent, because at full consent the local box sits idle and its amortisation is the only local cost that remains. Prices should therefore be monitored against these multiples, not against the API line alone.\n\nThroughput check: the local box must handle about 150 contracts of 40,000 input and 3,000 output tokens each, roughly 6 million input and 0.45 million output tokens. At an assumed 1,500 tokens per second of prompt processing and 35 tokens per second of generation on a quantised 24 GB-class model, a contract takes about 30 seconds of prefill and about 90 seconds of generation, or about 2 minutes, so 150 contracts need about 5 hours of machine time a month. Before purchase the firm must confirm by benchmark that the chosen model's context window and KV cache hold the largest 80-page contract, roughly 45,000 tokens, using chunking with overlap so that no single pass exceeds the window; the 40,000-token average is only valid if that chunking strategy is in place. These throughput figures are estimates to be confirmed on the chosen hardware.\n\nStaff time is not in the cash figure and must be counted in the all-in view. One day a week is about 20 percent of one person's month. That day has to cover local box maintenance, the weekly consent reconciliation, the quarterly audit, and the weekly 10 percent output sample together. The firm should either price that time at its loaded hourly rate, which may consume much of the remaining headroom, or show it as a role already funded and fully allocated to this work. Stating that the day covers all four tasks, with a time estimate for each, is what makes the all-in claim checkable. Total external and hardware spend is roughly $125 a month against the $300 ceiling, leaving headroom for a second GPU, a higher-tier API model, or growth to around 600 contracts a month, but only if staff time is accounted for.\n\nQuality control before reliance: build a gold set of 40 to 60 contracts across the firm's common types, have a qualified lawyer write reference summaries, and score each model's output against them on a rubric covering parties, term and termination, payment, liability caps, governing law, and any unusual clauses. Run the same gold set on both the local and API models before go-live and set a minimum pass threshold for each field, with the local model required to meet it on its own because it handles the majority of refusals. Require every summary to cite the page or clause from which each key fact is drawn, so a reviewer can check against the source in seconds. Sample 10 percent of live output each week, track factual error rate by model and by field, and treat any missed material clause in the sample as a trigger to re-review that batch and re-score the gold set. No summary is relied on for advice until a human has read the cited passages for the fields flagged as material.\n\nWhat would change the recommendation: consent rates rising to near 100 percent would make a pure API design cheaper and simpler, though the local path should be kept for refusals. Volume growing beyond roughly 1,000 contracts a month, or median length moving from 35 pages toward 80, would push the local GPU toward its throughput limit and justify a second machine or a hosted private deployment. A sharp fall in API prices, or a new open model that closes the quality gap, would make local less necessary. Stricter client terms that forbid even hosted private deployments would remove the API option for more clients. The firm would notice through monthly reporting: consent-record counts reconciled to signed consents, per-contract processing time and queue length on the local box, API invoices against the forecast, the weekly sample error rate, and staff hours spent against the one-day allowance. Each has a threshold set in advance, and crossing one should prompt a scheduled review rather than an ad hoc change.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 654,
+        "costUsd": 0.0007092,
+        "latencyMs": 7843,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 1738,
+            "outputTokens": 1766,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00107
+          },
+          "latencyMs": 9033,
+          "attempts": 1,
+          "costUsd": 0.00107,
+          "findings": [
+            {
+              "where": "\"at a mid-tier hosted model priced around $3 per million input and $15 per million output, that is roughly $18 plus $7, about $25 a month\"",
+              "problem": "Recomputed: 6M x $3/M = $18 and 0.45M x $15/M = $6.75, so about $25 is correct. However, the answer then says 'even at ten times that it stays well under budget' without showing the figure; ten times is about $250, which with hardware and electricity would exceed the $300 ceiling once the 300-contract (not 150) case is considered.",
+              "severity": "major",
+              "fix": "State the sensitivity explicitly: at 100 percent consent (300 contracts) and a 10x price, API cost is roughly $500, which breaks the budget. Show the price or volume at which the total reaches $300."
+            },
+            {
+              "where": "\"Local hardware: ... about $80 a month\" and \"Local total is therefore about $100 a month\"",
+              "problem": "$2,500 to $3,000 over 36 months is $69 to $83 a month, so $80 is consistent. But the local box is sized for the non-consenting 50 percent plus unknowns, which is 150 or more contracts at 40,000 tokens each; the answer never checks that a single 24 GB GPU can process that throughput within working hours, so the cost model does not establish feasibility.",
+              "severity": "major",
+              "fix": "Add a throughput estimate (contracts per hour on the chosen GPU and model) showing the local share fits the monthly processing window with headroom."
+            },
+            {
+              "where": "\"Staff time is the real cost ... the firm should confirm it is not charged to this line\"",
+              "problem": "The success criterion asks for a cost model that fits $300 a month all-in. The answer excludes staff time, which the constraint ('one technically capable staff member ... a day a week') makes a real resource cost, and it defers the question. The fit to budget therefore rests on an unverified assumption.",
+              "severity": "major",
+              "fix": "Either price the staff day (e.g. at loaded hourly cost, roughly 20 percent of a month) and show the total still fits, or state clearly that the $300 excludes staff time and that the day is already allocated, with that allocation documented."
+            },
+            {
+              "where": "\"This keeps the firm compliant by design rather than by staff judgment on each file.\"",
+              "problem": "The compliance claim omits that the consent flag must be accurate and current in the matter system; a stale or wrongly set flag would send a non-consenting contract to the API. The answer does not describe any check on flag accuracy, so 'compliant by design' overstates what the routing rule guarantees.",
+              "severity": "major",
+              "fix": "Add a control that verifies consent flags against signed written consents, with a periodic audit, and state that the default-local rule protects only against missing flags, not wrongly set ones."
+            },
+            {
+              "where": "Assumptions for the cost model: \"about 40,000 input and 3,000 output tokens per contract\" and \"150 consented contracts ... 6 million input and 0.45 million output tokens per month\"",
+              "problem": "The arithmetic is internally consistent (150 x 40,000 = 6M; 150 x 3,000 = 0.45M), but the per-contract token estimate is not justified against the stated 16,000-token document; the 40,000 figure implies roughly 2.5 passes over the full document, which the answer never reconciles with its chunking and verification description.",
+              "severity": "minor",
+              "fix": "Show how the 40,000 input tokens per contract is derived (passes x document tokens, plus prompts) so the figure can be checked against the stated 35-page average."
+            },
+            {
+              "where": "\"the consenting share is 50 percent at launch\" and \"Contracts from non-consenting clients, and any document whose consent status is unknown, are processed by a locally run open-weight model\"",
+              "problem": "The local path is sized on the assumption that 50 percent of 300 contracts go local, but the answer also says unknown-status documents default local, so the local share is at least 50 percent and could be higher during onboarding. The cost model uses only the 50 percent case.",
+              "severity": "minor",
+              "fix": "Present the cost at the 100 percent local case (300 contracts) alongside the 50 percent case to show the budget holds at the worst routing mix."
+            },
+            {
+              "where": "\"Sample 10 percent of live output each week ... The firm would notice through its monthly reporting\"",
+              "problem": "Quality checking relies on a 40 to 60 document gold set and lawyer reference summaries, but the answer does not estimate the lawyer time needed to write them or assign who does it, and that time is outside the budget and the one-day-a-week staff allocation. The success criterion requires quality checks to be concrete about who does what and when.",
+              "severity": "minor",
+              "fix": "Name the reviewer role, estimate hours to build the 40 to 60 gold set and each weekly 10 percent sample, and state where that time comes from."
+            },
+            {
+              "where": "\"A pure-local design would also fit (about $100 a month) but would sacrifice quality on the consented 50 percent\"",
+              "problem": "The claim that the API is higher quality for consented documents is asserted without basis, and the answer's own gold-set process is the only proposed way to establish it. The routing decision therefore relies on an unverified quality premise.",
+              "severity": "minor",
+              "fix": "State that the quality advantage is a hypothesis to be tested against the gold set, and make the split decision conditional on the measured score gap."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2737,
+            "outputTokens": 1778,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00117346
+          },
+          "latencyMs": 8065,
+          "attempts": 1,
+          "truncated": false,
+          "words": 972,
+          "costUsd": 0.00117346,
+          "text": "Recommendation: run a split architecture. Contracts from clients who have given written consent to third-party processing go to a hosted API model, which is the cheaper and higher-quality option for those documents. Contracts from non-consenting clients, and any document whose consent status is unknown, are processed by a locally run open-weight model on a single workstation that never sends text outside the firm. The default for every contract is local, and a contract is routed to the API only when a consent flag has been recorded in the matter system. Because a missing flag defaults to local, the routing rule protects against missing consents; it does not by itself protect against wrongly set flags, so the firm also reconciles consent flags against the signed written consents each month and audits a random sample of routed matters quarterly, treating any mismatch as a stop-routing incident for that client.\n\nAssumptions for the cost model: 300 contracts a month, averaging 35 pages (about 12,000 words, roughly 16,000 tokens of input), with 1,000 tokens of output per summary plus a second pass for clause extraction, so about 40,000 input and 3,000 output tokens per contract once chunking and a verification prompt are included. Consent share is 50 percent at launch, so 150 contracts go to the API and 150 stay local. API cost for the consented half: 6 million input and 0.45 million output tokens per month; at a mid-tier hosted model priced around $3 per million input and $15 per million output, that is $18 plus about $7, roughly $25 a month. Sensitivity: at 100 percent consent (300 contracts) the API bill doubles to about $50; at ten times the assumed prices it is roughly $250 at 50 percent consent and roughly $500 at 100 percent consent, which breaks the budget. The API stays under $300 only while prices stay within about 10 times the assumed level at 50 percent consent, or within about 5 times at full consent.\n\nLocal hardware: one workstation with a 24 GB GPU (roughly $2,500 to $3,000) amortised over 36 months is about $70 to $85 a month, taken as $80, plus electricity of roughly $20 a month at this utilisation, so the local share costs about $100 a month. Throughput check: the local box must handle about 150 contracts of 40,000 input and 3,000 output tokens each, which is about 6 million input and 0.45 million output tokens. At an assumed 1,500 tokens per second of prompt processing and 35 tokens per second of generation on a quantised 24 GB-class model, a contract takes roughly 30 seconds of prefill and about 90 seconds of generation, or about 2 minutes each, so 150 contracts need about 5 hours of machine time a month, well inside a working week even with retries. These throughput figures are estimates to be confirmed by a benchmark on the chosen hardware before purchase.\n\nTotal external and hardware spend is roughly $125 a month against the $300 ceiling, leaving headroom for a second GPU, a higher-tier API model, or growth to around 600 contracts a month. Staff time is not in that figure. One day a week is about 20 percent of a month of one person's time, a real cost that the firm must either price at its loaded hourly rate (which would roughly consume the remaining headroom if the rate is high) or document as an already-allocated internal activity outside this budget line. The recommendation fits the $300 cash budget only on the second reading, and the firm should state that explicitly. A pure-local design would also fit (about $100 a month) but would give up quality on the consented half; a pure-API design fails the constraint for non-consenting clients and is ruled out.\n\nQuality control before reliance: build a gold set of 40 to 60 contracts across the firm's common types, have a qualified lawyer write reference summaries, and score each model's output against them on a rubric covering parties, term and termination, payment, liability caps, governing law, and any unusual clauses. Run the same gold set on both the local and API models before go-live and set a minimum pass threshold for each field, with the local model required to meet it on its own because it handles the majority of refusals. Require every summary to cite the page or clause from which each key fact is drawn, so a reviewer can check against the source in seconds. Sample 10 percent of live output each week, track the factual error rate by model and by field, and set a rule that any summary with a missed material clause in the sample triggers re-review of that batch and a re-score of the gold set. No summary is relied on for advice until a human has read the cited passages for the fields flagged as material.\n\nWhat would change the recommendation: consent rates rising to near 100 percent would make a pure API design cheaper and simpler, though the local path should be kept for refusals. Volume growing beyond roughly 1,000 contracts a month, or a shift in median length from 35 pages toward 80, would push the local GPU toward its throughput limit and justify a second machine or a hosted private deployment. A sharp fall in API prices, or a new open model that closes the quality gap, would make local less necessary. Stricter client terms that forbid even hosted private deployments would remove the API option for more clients. The firm would notice through monthly reporting: consent-flag counts from the matter system reconciled to signed consents, per-contract processing time and queue length from the local box, API invoices compared against the forecast, and the weekly sample error rate. Each of these has a threshold set in advance, and crossing one should prompt a scheduled review rather than an ad hoc change.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2299,
+            "outputTokens": 2000,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0012431000000000002
+          },
+          "latencyMs": 0,
+          "attempts": 1,
+          "costUsd": 0.0012431000000000002,
+          "findings": [
+            {
+              "where": "Throughput check: \"a contract takes roughly 30 seconds of prefill and about 90 seconds of generation, or about 2 minutes each, so 150 contracts need about 5 hours\"",
+              "problem": "150 contracts x 2 minutes = 300 minutes = 5 hours, which holds. But 3,000 output tokens at 35 tokens/s is about 86 seconds and 40,000 input tokens at 1,500 tokens/s is about 27 seconds, consistent. The problem is the output: the stated 1,000 tokens per summary plus clause pass is 3,000 tokens, yet the local box is assumed to handle the full 40,000-token input per contract for a model with a 24 GB-class context, which is not checked against context window limits for 80-page contracts (about 45,000 tokens+).",
+              "severity": "major",
+              "fix": "Verify that the chosen local model's context window and KV cache fit the largest 80-page contract with chunking, and state the chunking strategy so the per-contract token count is valid at the upper end of the size range."
+            },
+            {
+              "where": "Local throughput assumption and sensitivity: \"The API stays under $300 only while prices stay within about 10 times\"",
+              "problem": "At ten times assumed prices the API bill is $250 at 50 percent consent, which is correct ($247.5). But the total budget then also includes local spend of about $100, so the all-in figure at ten times prices is about $350, above the $300 ceiling. The answer says the API alone stays under $300 but never states the combined figure against the $300 all-in constraint.",
+              "severity": "major",
+              "fix": "Restate the sensitivity against the combined budget: all-in spend is API plus roughly $100 local, so the all-in ceiling is breached at about 8 to 9 times assumed prices at 50 percent consent, and at about 2 to 3 times at full consent."
+            },
+            {
+              "where": "Staff time: \"the recommendation fits the $300 cash budget only on the second reading\"",
+              "problem": "The constraint says the $300 is all-in for this capability and the staff member gives one day a week. Treating staff time as an already-allocated internal activity sidesteps the constraint; the problem asks for a fit against budget including all cost, and a day a week of a non-engineer's time is substantial overhead for maintaining a local GPU, consent reconciliation, and weekly sampling.",
+              "severity": "major",
+              "fix": "Account for the staff day in the all-in view, either at a loaded rate or by showing the work fits within an existing role's time, and state explicitly whether the one-day-a-week allowance covers the local box maintenance, monthly reconciliation, quarterly audit and weekly 10 percent sample review together."
+            },
+            {
+              "where": "Routing rule: \"a contract is routed to the API only when a consent flag has been recorded in the matter system ... treating any mismatch as a stop-routing incident\"",
+              "problem": "The safeguard relies on flags in the matter system that are set by staff. The stated controls (monthly reconciliation, quarterly sample audit) are periodic, so a wrongly set flag could send non-consented text to a third party for up to a full month before detection; the answer does not bound that exposure or require a per-contract check.",
+              "severity": "major",
+              "fix": "Add a control that checks the consent flag against a stored copy of the signed consent before each API call, or at minimum reduce reconciliation to weekly with a stated maximum exposure window, and state what is done with contracts already sent in error."
+            },
+            {
+              "where": "Cost model: \"at a mid-tier hosted model priced around $3 per million input and $15 per million output, that is $18 plus about $7, roughly $25 a month\"",
+              "problem": "Recomputing: 6M input at $3/M is $18, and 0.45M output at $15/M is $6.75, so $24.75 total, which is consistent. However the input figure itself is inconsistent: 150 contracts x 40,000 input tokens = 6M, matching, but the assumption of 40,000 input tokens per contract is stated as 16,000 tokens of raw input plus chunking and a verification prompt; this multiplier is asserted without showing the breakdown.",
+              "severity": "minor",
+              "fix": "Show the per-contract token breakdown (raw text, chunking overhead, second-pass prompt) so the 40,000 input figure is traceable rather than asserted."
+            },
+            {
+              "where": "Consent share sensitivity: \"at 100 percent consent (300 contracts) the API bill doubles to about $50\"",
+              "problem": "At full consent the local share disappears, so the total is API only, but the answer's claim that pure API at 100 percent stays within budget and that 'roughly $500 at 100 percent consent' breaks the budget conflicts with the earlier statement that the API stays under $300 within about 5 times at full consent; 5 times prices gives about $250 plus $100 local is not the relevant comparison and the thresholds are stated inconsistently.",
+              "severity": "minor",
+              "fix": "Use one consistent sensitivity table giving combined all-in monthly cost at each consent share and price multiple, and derive the break-even multiples from it."
+            },
+            {
+              "where": "Quality control: \"Sample 10 percent of live output each week\" and \"a qualified lawyer write reference summaries\"",
+              "problem": "The gold set is 40 to 60 contracts and the quality plan assumes a qualified lawyer's time for reference summaries, which is not costed against the one-day-a-week staff allocation or the budget. Also the quality thresholds for a minimum pass rate per field are referenced but no numeric threshold is given.",
+              "severity": "minor",
+              "fix": "Give the numeric per-field pass threshold, and cost or allocate the lawyer's time for building and refreshing the gold set."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": true,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3520,
+            "outputTokens": 2007,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00136626
+          },
+          "latencyMs": 8185,
+          "attempts": 2,
+          "truncated": false,
+          "words": 1106,
+          "costUsd": 0.00273652,
+          "text": "Recommendation: run a split architecture. Contracts from clients who have given written consent to third-party processing go to a hosted API model, which is the cheaper and higher-quality option for those documents. Contracts from non-consenting clients, and any document whose consent status is unknown, are processed by a locally run open-weight model on a single workstation that never sends text outside the firm. The default for every contract is local, and a contract is routed to the API only when a consent record exists and has been checked against the stored signed consent immediately before each API call, not merely a flag in the matter system. A missing or unmatched record defaults to local and is logged. Because the check runs per contract, a wrongly set flag cannot send unconsented text to a third party; the most that can happen is a contract being held for manual review. Reconciliation of all consent flags against signed consents still runs weekly as a backstop, and a random sample of routed matters is audited quarterly. Any mismatch found by any of these controls is a stop-routing incident for that client, and contracts already sent to the API in error are reported to the client and the responsible partner the same day, with the API provider asked to confirm deletion.\n\nAssumptions for the cost model: 300 contracts a month, averaging 35 pages (about 12,000 words, roughly 16,000 tokens of input), with 1,000 tokens of output per summary plus a second pass for clause extraction, so about 40,000 input and 3,000 output tokens per contract once chunking and a verification prompt are included. Consent share is 50 percent at launch, so 150 contracts go to the API and 150 stay local. API cost for the consented half is 6 million input and 0.45 million output tokens per month; at a mid-tier hosted model priced around $3 per million input and $15 per million output, that is $18 plus about $7, roughly $25 a month. Local hardware is one workstation with a 24 GB GPU (roughly $2,500 to $3,000) amortised over 36 months, about $80 a month, plus electricity of roughly $20 a month, so the local share costs about $100 a month.\n\nSensitivity against the all-in budget, which is API spend plus roughly $100 of local spend: at 50 percent consent and assumed prices the total is about $125. At 100 percent consent (300 contracts) the API bill doubles to about $50, for a total of about $150. The all-in $300 ceiling is breached at about 8 to 9 times assumed API prices at 50 percent consent, and at about 2 to 3 times assumed prices at full consent, because at full consent the local box sits idle and its amortisation is the only local cost that remains. Prices should therefore be monitored against these multiples, not against the API line alone.\n\nThroughput check: the local box must handle about 150 contracts of 40,000 input and 3,000 output tokens each, roughly 6 million input and 0.45 million output tokens. At an assumed 1,500 tokens per second of prompt processing and 35 tokens per second of generation on a quantised 24 GB-class model, a contract takes about 30 seconds of prefill and about 90 seconds of generation, or about 2 minutes, so 150 contracts need about 5 hours of machine time a month. Before purchase the firm must confirm by benchmark that the chosen model's context window and KV cache hold the largest 80-page contract, roughly 45,000 tokens, using chunking with overlap so that no single pass exceeds the window; the 40,000-token average is only valid if that chunking strategy is in place. These throughput figures are estimates to be confirmed on the chosen hardware.\n\nStaff time is not in the cash figure and must be counted in the all-in view. One day a week is about 20 percent of one person's month. That day has to cover local box maintenance, the weekly consent reconciliation, the quarterly audit, and the weekly 10 percent output sample together. The firm should either price that time at its loaded hourly rate, which may consume much of the remaining headroom, or show it as a role already funded and fully allocated to this work. Stating that the day covers all four tasks, with a time estimate for each, is what makes the all-in claim checkable. Total external and hardware spend is roughly $125 a month against the $300 ceiling, leaving headroom for a second GPU, a higher-tier API model, or growth to around 600 contracts a month, but only if staff time is accounted for.\n\nQuality control before reliance: build a gold set of 40 to 60 contracts across the firm's common types, have a qualified lawyer write reference summaries, and score each model's output against them on a rubric covering parties, term and termination, payment, liability caps, governing law, and any unusual clauses. Run the same gold set on both the local and API models before go-live and set a minimum pass threshold for each field, with the local model required to meet it on its own because it handles the majority of refusals. Require every summary to cite the page or clause from which each key fact is drawn, so a reviewer can check against the source in seconds. Sample 10 percent of live output each week, track factual error rate by model and by field, and treat any missed material clause in the sample as a trigger to re-review that batch and re-score the gold set. No summary is relied on for advice until a human has read the cited passages for the fields flagged as material.\n\nWhat would change the recommendation: consent rates rising to near 100 percent would make a pure API design cheaper and simpler, though the local path should be kept for refusals. Volume growing beyond roughly 1,000 contracts a month, or median length moving from 35 pages toward 80, would push the local GPU toward its throughput limit and justify a second machine or a hosted private deployment. A sharp fall in API prices, or a new open model that closes the quality gap, would make local less necessary. Stricter client terms that forbid even hosted private deployments would remove the API option for more clients. The firm would notice through monthly reporting: consent-record counts reconciled to signed consents, per-contract processing time and queue length on the local box, API invoices against the forecast, the weekly sample error rate, and staff hours spent against the one-day allowance. Each has a threshold set in advance, and crossing one should prompt a scheduled review rather than an ad hoc change.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.006932280000000001,
+    "elapsedMs": 33126,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1106,
+  "wordBudget": 900
+}

@@ -1,0 +1,72 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:24:45.504Z",
+  "spentUsd": 0.00154685,
+  "outcome": "answered",
+  "text": "Recommendation: store each note in a local SQLite database on the device, with attachments kept as content-addressed files on the file system and referenced by SHA-256 hash from the database. Synchronise using a CRDT for note text, delivered through a transport layer that is separate from storage. Ship the first release with no server, using device-to-device exchange when devices are near each other, and add a hosted peer later by registering one more transport. Existing users never migrate, because the local data format does not change when a server appears.\n\nOn-device storage: SQLite is the right primary store because it is available on iOS, Android, and desktop, it gives transactional writes that survive crashes and power loss, and two developers can debug it with standard tools. Keeping attachments out of the database as raw files avoids bloating the database with 10 MB blobs and lets you deduplicate identical attachments by hash. Rejected alternatives: JSON or plain-text files lack atomic multi-file updates, so a crash mid-save can leave a note half-written; Realm and similar object stores would work but tie the sync design to one vendor's object model and make the CRDT metadata harder to inspect; a full local-first database with a custom sync wrapper would require a storage engine the team has to maintain itself. Each note row stores the CRDT state or operation log, a version vector, and a last-modified timestamp, so the sync layer can work from the database alone.\n\nSync strategy: text uses a CRDT library such as Automerge or Yjs rather than a hand-written one. A text CRDT assigns each character a unique identity at insertion, so two devices that edit offline produce operations that commute, and merging them on reconnection keeps every insertion and resolves deletions by identity. Rejected: last-write-wins on the whole note, because it silently discards one device's typing, which breaks the core expectation. Rejected: operational transform, because it needs a central sequencer to order operations, and there is none. Structured metadata such as title and tags can use per-field last-write-wins registers, since losing a tag edit is a far smaller harm than losing body text, and this keeps the merge logic simple. Attachments are not merged at all: each attachment is immutable and named by its hash, so two devices either already share it or copy it across, and a note simply references a set of hashes that merges as a union.\n\nReconciling concurrent edits happens on the device when it next exchanges state with a peer. Each side sends the operations the other has not seen, which is determined from the version vectors, and both apply the union locally. Because the CRDT is deterministic, both devices converge to the same text without any arbiter. The user sees a merged note in which both sets of typed text are present. Where two people inserted text at the same position, the CRDT orders the insertions by a stable identity, so the result is readable but may place the two insertions in an order the user did not expect. The app should not present a blocking merge dialog for this, since it is the expected outcome. Instead, after a merge that combined concurrent edits to the same paragraph, show a subtle notice with the option to view the note's history and revert to either device's version. That gives the user a way out without interrupting the common case.\n\nMigration from no server to hosted sync: the local database and attachment store are the source of truth from day one, and the hosted service is introduced as one more peer rather than a replacement. In the first release, the transport is device-to-device exchange over the local network or Bluetooth. When the hosted service launches, the app gains a second transport that talks to the server over authenticated HTTPS or WebSocket. Each device pushes its operation log and attachment hashes to the server, which stores them and relays them to the user's other devices. Nothing on the device is rewritten, because the server speaks the same operation format the device already produces. The first cloud sync is a bulk upload of existing history, which the server validates before accepting. Users opt in from settings, and if they never enable it, they keep the local-only behaviour indefinitely.\n\nRisks and early detection. First, CRDT correctness: the library may converge correctly on common cases but fail on edge cases such as simultaneous deletions of overlapping ranges, or on large histories. Detect this in week one with a test harness that runs two simulated devices through randomised offline edit sequences, syncs them in random orders, and asserts identical final text and no lost insertions. Run it on every commit. Second, storage growth: CRDTs keep history, so a heavily edited note can grow far beyond its visible text. Track the ratio of stored bytes to visible bytes during beta and add compaction once the ratio exceeds an agreed threshold. Third, the SQLite and CRDT library integration on mobile, which can be harder than expected through native bindings. Spike this first so the team learns its cost before building features on top. Fourth, attachment transfer over poor connections: decouple attachments from text so a stalled 10 MB upload never blocks text sync, and test with throttled network profiles. Fifth, user confusion over merges: release the merge notice to a small group of early users and check whether they understand what happened and whether it feels like loss. If any of these risks proves real in the spike or beta, the team can change the CRDT library or the compaction policy without touching the storage format or the migration path, which is why the storage and transport layers are kept separate from the start.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 855,
+        "costUsd": 0,
+        "latencyMs": 15316,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1283,
+        "costUsd": 0,
+        "latencyMs": 22798,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1036,
+        "costUsd": 0,
+        "latencyMs": 17999,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 6896,
+        "outputTokens": 1695,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00154685
+      },
+      "latencyMs": 10126,
+      "attempts": 1,
+      "truncated": false,
+      "words": 951,
+      "costUsd": 0.00154685
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.00154685,
+    "elapsedMs": 66239,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 951,
+  "wordBudget": 900
+}

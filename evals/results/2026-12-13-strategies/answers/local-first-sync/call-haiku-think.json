@@ -1,0 +1,33 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:01:03.452Z",
+  "spentUsd": 0.0014213,
+  "outcome": "answered",
+  "text": "Recommendation: store each note on the device as a local SQLite database that is the source of truth, with note text held as a CRDT document (for example Automerge or a comparable text CRDT library) and attachments stored as content-addressed blobs on disk, referenced by hash from the database. Sync should use one replica protocol from day one: each device records its changes as an append-only operation log, and any sync target, whether a folder, a peer device, or later a hosted service, is just another replica that exchanges those operations. The app is fully functional without any target, and the hosted service becomes an additional peer rather than a new data model.\n\nWhy this storage choice: SQLite is mature on iOS, Android, macOS, Windows and Linux, supports transactions and full-text search, and tolerates crashes well. Putting the CRDT state and the operation log in the same database means a local edit and its sync record commit together. Attachments stay outside the database as hashed files because 10 MB blobs in a database or inside a document bloat every sync and every snapshot. Content addressing also makes deduplication and resumable uploads straightforward.\n\nAlternatives rejected: whole-record last-writer-wins (as in most default object stores) silently discards one device's text, which violates the explicit expectation of not losing text. Three-way text merge like git produces conflict markers that are unreasonable on a phone and still needs a tie-breaking policy. Operational transform needs a central server to order operations, which contradicts offline use and the no-server first release. Embedding attachments in the note's CRDT was rejected for size reasons. Making a cloud service the primary store with a local cache was rejected because it makes the server load-bearing and turns the later launch into a migration.\n\nConcurrent edits: text edits from two devices are merged automatically by the CRDT, so both users' insertions and deletions survive. Metadata such as title, tags and pinned state uses per-field last-writer-wins with a hybrid logical clock and device identifier as the tiebreaker. Attachments are keyed by hash, so adding the same file on two devices produces one blob. If one device deletes an attachment while the other edits the note's text, the deletion applies to the attachment only and the text edits remain; deleted notes and attachments go to a trash for 30 days so any deletion can be undone.\n\nWhat the user sees: in the normal case nothing, the merged note just contains both edits. Where the two devices changed the same sentence, the merged text can interleave in ways that read oddly, so the app should flag the note with a quiet 'merged from two devices' notice showing when the edit arrived from the other device, and keep a per-note history with one-tap restore of either version. Never show a blocking dialog for text conflicts; the principle is that the user never has to choose to keep their words.\n\nMigration from no server to hosted sync: the on-disk operation log and replica format are the sync format from the first release, versioned in a header so later changes can be read by newer clients. The first release ships a sync-target setting that is off by default and can point at a user-owned folder, which doubles as a test bed for the protocol. When the hosted service launches, the new client adds it as a target; on first connection the app uploads the existing operation log and any missing attachments by hash, and the server merges them into its replica. Users do nothing, and no data is exported or transformed. Local database schema changes are handled by ordinary forward-only migrations shipped with app updates.\n\nRisks and early tests. First, CRDT history can grow large for heavily edited notes, so measure the stored size after compaction against plain text size on a realistic corpus, and set a threshold such as 5 times the text size that triggers a rethink of compaction. Second, merge latency on older phones for long notes; benchmark merge time for a 50 KB note with 10,000 edits and treat anything above about 200 ms as a failure. Third, interleaved text may confuse users; test with a small beta cohort and count how often the restore-history action is used after a merge notice. Fourth, the format becomes a lock-in for a library that may be abandoned; keep the operation log in a documented, library-independent envelope so the CRDT state can be rebuilt. Fifth, encryption for the hosted service: decide early whether the service can read note content, since end-to-end encryption requires key sync across devices and is much harder to add later. Finally, run a randomized two-device simulation harness with offline edits and check that no committed characters disappear, and test 10 MB attachment uploads over throttled mobile connections before the first paying customers arrive.",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 988,
+      "outputTokens": 2645,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 1187,
+      "costUsd": 0.0014213
+    },
+    "latencyMs": 15595,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "words": 800,
+  "wordBudget": 900
+}

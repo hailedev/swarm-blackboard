@@ -1,0 +1,80 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:38:08.775Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "The firm should adopt a strict hybrid architecture. Contracts from clients who withhold written consent must be summarized locally using an open-source model to ensure zero data egress. For the subset of contracts where clients have provided explicit written consent, the firm should use a hosted API for superior reasoning on complex legal clauses. This split is non-negotiable: sharing text with third-party APIs violates the binding agreements with non-consenting clients, while relying solely on local models risks insufficient quality for high-stakes legal summaries within a tight budget.\n\nCost modeling begins by acknowledging that 300 contracts at 10–80 pages each represent significant volume. We must assume a conservative split: 50% of clients consent (150 contracts) and 50% do not (150 contracts). For the 150 non-consenting contracts, we use a local model like Llama-3-8B or Mistral-7B on a dedicated GPU. The hardware cost for a capable machine (e.g., NVIDIA RTX 4060 Ti or similar) is approximately $450–$600. Amortized over three years (36 months), this is roughly $15–$20 per month. Electricity and minor maintenance add ~$5/month. This leaves $275–$280 for the API portion of the workflow.\n\nFor the 150 consenting contracts, we utilize a hosted API such as GPT-4o or Claude Haiku. The key constraint is cost per token. A standard summary prompt plus output for a 20–40 page contract averages 6,000–8,000 tokens. At current commercial rates (~$3–$10 per million input tokens), the cost per contract is roughly $0.05–$0.10. For 150 contracts, this totals $7.50–$15.00 per month. Even allowing for significant variance or retries, allocating $50/month for API usage is highly conservative and well within the remaining budget. The total monthly cost is approximately $20 (hardware) + $5 (power) + $50 (API) = $75. This fits comfortably under the $300 cap, leaving a substantial buffer for price fluctuations or increased volume.\n\nHandling non-consenting clients requires an offline-only pipeline. The technically capable staff member will install an inference server such as Ollama or LM Studio on the local hardware. No internet connection is required for the model execution. The workflow involves converting PDFs to text using a local OCR tool, passing the text through the local LLM with a structured prompt for summarization, and storing the output locally. Because the model runs entirely on-premise, no contract text ever touches a third-party server, satisfying the legal prohibition against sharing data without written consent.\n\nSummary quality must be verified before reliance, as neither local models nor APIs are perfect. For API summaries, implement an automated 'self-critique' step: use the API to generate a checklist of key terms (termination dates, liability caps) and verify their presence in the source text via simple keyword extraction. Flag any summary missing these elements for human review. For local model outputs, which may be less coherent, enforce a stricter check: the staff member must manually spot-check 10% of all local summaries each week. Use a heuristic checklist: does the summary contain the correct party names? Are financial values accurate? If errors are detected in the sample, the entire batch for that month is re-reviewed.\n\nThe technically capable staff member can manage this with one day per week without writing code. Their weekly tasks include: updating system prompts based on error logs from the spot-checks; monitoring the local server for stability; and performing the manual 10% audit of local summaries. The remaining three days of their week are dedicated to professional services work, not software development. Use no-code tools like Make or Zapier to trigger API calls for consenting contracts if desired, but simple file-dropping into an output folder is sufficient and more robust.\n\nThe firm will know the recommendation needs changing by monitoring two metrics: cost adherence and error rates. If consent rates drop significantly (e.g., below 20%), the local model must handle the bulk of the workload. Current 7B–8B models may struggle with 80-page dense legal texts, leading to hallucinations or missed details. The firm would notice this through increased manual review times and client complaints about summary accuracy. If API prices rise sharply or volume doubles beyond 600 contracts/month, the $300 cap may be breached. Monthly cost reports will catch this instantly.\n\nTo further safeguard against failure, establish a fallback protocol. If the local model consistently fails quality checks for non-consenting clients, the firm must negotiate harder for written consent or refuse service for those specific complex contracts. Legal summaries are high-risk; if the local model cannot distinguish material terms, no automated summary is reliable enough to rely on. In such cases, manual review by the staff member becomes necessary, which will quickly exceed the one-day-a-week constraint, signaling a need to change business processes or acquire better hardware.\n\nThis hybrid approach respects the legal constraints, stays well within budget, and leverages the best of both technologies: the privacy of local inference for restricted data and the intelligence of cloud APIs for permitted data. The remaining $200+ in monthly budget provides a safety net for unexpected costs or hardware upgrades.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1103,
+        "costUsd": 0,
+        "latencyMs": 23032,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "void",
+        "words": 154,
+        "costUsd": 0,
+        "latencyMs": 3172,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 488,
+        "costUsd": 0,
+        "latencyMs": 10252,
+        "calls": 1
+      },
+      {
+        "index": 4,
+        "outcome": "answered",
+        "words": 822,
+        "costUsd": 0,
+        "latencyMs": 17511,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 4522,
+        "outputTokens": 1153,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 21346,
+      "attempts": 1,
+      "truncated": false,
+      "words": 820,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0,
+    "elapsedMs": 75313,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 820,
+  "wordBudget": 900
+}

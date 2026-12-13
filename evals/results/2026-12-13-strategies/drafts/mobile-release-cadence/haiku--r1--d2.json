@@ -1,0 +1,31 @@
+{
+  "problemId": "mobile-release-cadence",
+  "alias": "haiku",
+  "run": 1,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:04:46.492Z",
+  "spentUsd": 0.0009181,
+  "text": "Recommendation: move to a fixed two-week release train, cut from a rolling release branch on a set day, with every release staged to a percentage of users over several days, feature flags for anything that is not ready for everyone, and a hotfix path that goes through review in parallel with a server-side kill switch so most incidents never need a new binary. Expect the cadence to feel routine within two or three cycles, and expect fewer user-visible bugs because each release reaches the full audience gradually rather than all at once.\n\nWhy two weeks: the review queue is one to three days each way, so a release that slips needs roughly a week to absorb a rejection and resubmission without missing the next train. A three-to-five-week cadence today means each release carries a month of accumulated change, which is exactly what makes the one-in-four hotfix rate so painful: many changes interact, and the cause of a bug is hard to find. A two-week train halves the batch size and gives the release manager a predictable rhythm. Weekly would be better for batch size but, with six engineers and no QA, would put review rejections on the critical path every week, which is the stress the founders want to remove. One-week-or-faster is also not sustainable without a platform team, so two weeks is the longest interval that still keeps batches small and the shortest that absorbs a rejection without drama.\n\nConcrete schedule: code freeze on day 1 of the cycle, a release candidate cut on day 3, submission to both stores on day 4, and a staged rollout starting as soon as approval lands, typically around day 6 to 7. Rollout proceeds through roughly 1 percent, 10 percent, 50 percent, then 100 percent over about five days, with the release manager checking crash rate, ANR rate, and key funnel events at each step and holding if any crosses its threshold. Store phased-release features on both platforms can supply the percentages; where they do not fit, the team can use server-side gating by app version.\n\nHotfix path: the right answer is to need fewer hotfixes, and the second-best is to make the ones you do need faster. For fewer, the staged rollout catches most regressions at the 1 percent stage, before they reach most users, and the feature-flag discipline below means a bad feature can be turned off without any new build. For faster, keep a hotfix branch that is always one cherry-pick from the current release, submit it immediately rather than waiting for the train, and request expedited review, which both stores offer for critical fixes and which typically cuts the wait substantially. Separately, add a remote config kill switch for every risky surface so that a live incident is mitigated in minutes by flipping a flag, while the binary fix works through review in the background. Users are then protected for the review window without depending on it.\n\nFeature-flag rule: a change goes behind a flag when it is user-visible and not yet finished, when it touches a core flow such as sign-in, payments, or onboarding, when it changes a server contract the old app versions also depend on, or when it is a risky experiment whose result you may want to reverse. A change ships without a flag when it is a pure bug fix or copy correction with no new state, when it is internal refactoring with test coverage, or when it is trivially reversible in the next build. Every flag gets an owner and a removal date, and flags older than one cycle after full rollout are deleted, since stale flags are the main way this approach turns into a mess.\n\nGuardrails for the team: cap work in progress so the release manager is not also the most loaded engineer, rotate the release manager role every cycle so the knowledge is shared rather than held by one person, and keep a written checklist covering store metadata, privacy declarations, and a smoke test on physical devices for each platform. Review rejections should be logged with their cause, because recurring rejections point to a fixable process gap rather than bad luck.\n\nMeasurement in three months: track five numbers each cycle and review them at the retrospective. First, release interval actual versus planned, to confirm the train holds without heroics. Second, count of hotfixes per release, which should fall from about 0.25 toward 0.1 or lower. Third, time from incident detection to user mitigation, which should drop from days to under a few hours for anything a flag can cover. Fourth, the share of crashes or regressions caught at the 1 percent or 10 percent stage rather than after full rollout, which is the direct evidence that staging is doing its job. Fifth, a qualitative team signal such as a short survey on release stress, since the founders stated that routine rather than stress is the goal.\n\nCaveats and open questions: two weeks may be too long if a major competitive feature must ship sooner, in which case the team should accept an off-train release with the same checklist rather than abandon the cadence. Store phased-release controls differ between iOS and Android, and the exact percentages may need adjusting per platform. The baseline of one-in-four hotfixes is an estimate from recent history, so the team should confirm the count before judging improvement. And the plan assumes review times stay within one to three days; if they grow, the two-week interval may need to lengthen, which should be a deliberate decision rather than a silent slip.",
+  "words": 926,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 986,
+      "outputTokens": 1639,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0009181
+    },
+    "latencyMs": 10618,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

@@ -1,0 +1,31 @@
+{
+  "problemId": "monorepo-decision",
+  "alias": "local-fast",
+  "run": 1,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:43:07.398Z",
+  "spentUsd": 0,
+  "text": "Recommendation: Adopt a middle path by creating a structured 'Core Platform' monorepo for the three shared libraries and their direct consumers, while keeping the remaining nine feature repositories independent. This hybrid approach isolates the high-friction shared code into a single repository where dependencies are explicit and testing is unified, effectively solving the propagation and breakage issues without requiring a massive, disruptive overhaul of the entire organization's development workflow.\n\nShared Library Solution Details: Moving the three shared libraries and their immediate consumer services into one monorepo solves the propagation problem by eliminating version bumping for internal updates. In a monorepo, consumers pull changes from the same filesystem or version control history instantly. We implement strict dependency management using tools like Turborepo (for TypeScript) or Bazel/Make (for Go), ensuring that if a library changes, all dependent services are tested automatically in the same CI pipeline. This prevents late-breaking changes because integration tests run against the modified code before any merge is accepted, and there is no need to wait for a new package version to be published and installed.\n\nMigration Plan: To stay within the one-sprint limit for stopped feature work, we will not migrate existing repositories. Instead, in Sprint 1, we create the new 'Core Platform' monorepo structure. We copy the three shared libraries into it. Then, we selectively move only the services that directly import these libraries into the monorepo; other services continue to use internal package references via private registries. This selective migration means teams do not need to rewrite build scripts or CI pipelines for their entire codebases. Teams own their deploy schedules by keeping their code in separate deployment pipelines or namespaces within the monorepo, ensuring they can still release independently without blocking each other.\n\nCI Cost Strategy: To address Finance’s concerns, we leverage parallelism and smart caching. The monorepo tooling will only re-test affected services when a shared library changes, rather than running full suites for every change. We use build caches that persist between pushes, drastically reducing redundant compilation time. For Go and TypeScript, this can cut CI minutes by 40-60% because we avoid rebuilding unchanged code. Additionally, we set up CI budget alerts to monitor usage closely during the transition, ensuring that any initial overhead from setting up new pipelines is offset by long-term efficiency gains.\n\nRisks and Costs: The primary risk is developer friction in the monorepo structure; engineers must learn new tooling and potentially manage conflicts more frequently. There is also a migration cost of one sprint where feature work is paused to set up the infrastructure, though no individual team loses more than this because the change is centralized. The financial cost is minimal as it uses existing tools but requires engineering hours for setup. However, the long-term gain in stability and faster propagation justifies this temporary investment. Teams outside the core platform remain unaffected by these risks.\n\nDeploy Ownership: Team-owned deploy schedules are preserved by configuring the CI/CD pipeline to trigger deployments only when code changes in specific directories or services are detected. Even within the monorepo, each team’s service has its own deployment gate. This means a change in Library A triggers tests for Service B and C, but only deploys Service B if its code changed. This ensures that teams retain control over their release timing while benefiting from the unified testing environment of the monorepo.",
+  "words": 558,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2694,
+    "usage": {
+      "inputTokens": 545,
+      "outputTokens": 703,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 10355,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

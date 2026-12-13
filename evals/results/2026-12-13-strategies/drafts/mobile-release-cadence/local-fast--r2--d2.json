@@ -1,0 +1,31 @@
+{
+  "problemId": "mobile-release-cadence",
+  "alias": "local-fast",
+  "run": 2,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:44:25.370Z",
+  "spentUsd": 0,
+  "text": "The team should shift to a continuous integration and deployment (CI/CD) model with weekly releases for non-critical updates, reserving immediate hotfixes for critical failures only. The current three-to-five-week cadence creates artificial bottlenecks where changes accumulate, increasing the risk of conflicts and making it difficult to isolate which feature caused a bug. By adopting a weekly release cycle, the team reduces the scope of each change set, making code reviews more thorough and testing more manageable. This frequency is achievable because the core engineering work—writing tests and ensuring backward compatibility—becomes routine rather than heroic. It aligns with the constraint of having six engineers by distributing the review load; if each engineer is responsible for reviewing their peers' changes within a two-day window, the team can sustain this pace without burning out. The 'stress-free' feeling comes from predictability: stakeholders know that when code merges to main, it ships in seven days unless a critical blocker arises.\n\nTo address the hotfix problem, the team must implement an internal staging environment and a 'staged rollout' or feature flagging strategy for high-risk changes. A standard hotfix today takes two days due to the app store review queue; while we cannot bypass the official Apple/Google review for major version submissions, we can reduce the *need* for hotfixes by catching bugs before they reach production. The key is distinguishing between a 'hotfix' (a code change requiring a new store submission) and an 'immediate fix' (a backend config change or feature flag toggle). For any change that modifies user-facing UI logic or payment flows, it must go behind a feature flag. This allows the team to release the code immediately but keep the feature disabled by default. They can then enable it for a small percentage of users (e.g., 1%) and monitor error logs. If an issue arises, they simply toggle the flag off, reverting the user experience instantly without touching the app store binary. This makes hotfixes rarer because bugs are caught in the staged rollout phase rather than in the wild.\n\nThe rule for feature flagging should be strict: all changes that affect core user journeys (checkout, login, feed generation) or any new code path must be behind a flag. Only cosmetic fixes, documentation updates, or changes to non-critical internal tools may ship without flags. This binary rule prevents 'feature flag fatigue' where developers ignore flags because everything is one. By limiting flags to high-risk areas, the team maintains speed for low-risk changes while ensuring safety for high-stakes ones. The release manager (one of the six engineers) oversees this process by verifying that the CI pipeline runs full test suites on every PR. Since there is no dedicated QA, automated unit and integration tests are the primary safety net. The 'staged rollout' mentioned earlier applies to the flag itself: once a flagged feature is merged, it is released to 1% of users. If error rates remain stable for 24 hours, the percentage increases to 10%, then 100%. This phased approach ensures that bugs are caught by real users in a controlled manner, drastically reducing the likelihood of a catastrophic failure that requires a two-day hotfix cycle.\n\nTo measure success in three months, the team must track two specific metrics: 'Mean Time to Recovery' (MTTR) for production issues and 'Bug Escape Rate.' MTTR measures how quickly a bug is resolved once it hits production. Currently, even if the code fix is immediate, the two-day store review inflates this number. With feature flags, the code fix can be deployed in minutes, and the toggle flip is instant. If the MTTR drops from roughly 48 hours to under four hours, the process is working. Second, track 'Bug Escape Rate,' defined as the percentage of bugs found by users versus those caught in testing or staged rollouts. The goal is to reduce this rate by 50%. This is measurable because they can use crash reporting tools (like Firebase or Crashlytics) and error tracking services (like Sentry) to categorize bugs. If most bugs are caught during the 1% staged rollout, they will not appear in the wild. These metrics provide objective evidence that the new process reduces stress and improves quality, replacing the subjective feeling of 'heroics' with data-driven confidence.\n\nThis plan respects all constraints by leveraging the existing six engineers and avoiding the need for a dedicated QA platform. The weekly cadence is sustainable because it breaks down large projects into smaller, reviewable units, preventing the 'big bang' releases that cause stress. The hotfix path is faster not by bypassing the store review (which is impossible), but by making the binary irrelevant for most fixes via feature flags. When a flag can solve the issue, no new store submission is needed, eliminating the two-day wait entirely. For cases where a binary change is truly required, the staged rollout minimizes the chance that such a hotfix is ever needed. The team knows it works in three months if MTTR is low and bug escapes are rare. This approach transforms releases from stressful events into routine operations, aligning with the founders' vision while adhering strictly to the resource limitations.",
+  "words": 847,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 535,
+      "outputTokens": 1086,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 15784,
+    "attempts": 2,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

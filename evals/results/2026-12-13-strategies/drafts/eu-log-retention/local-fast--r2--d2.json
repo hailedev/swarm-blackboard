@@ -1,0 +1,31 @@
+{
+  "problemId": "eu-log-retention",
+  "alias": "local-fast",
+  "run": 2,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:52:11.894Z",
+  "spentUsd": 0,
+  "text": "**Recommendation:** Implement a tiered retention schedule where application logs are kept for 90 days, infrastructure logs for 12 months, audit logs for 3 years, and database backups for 90 days. To honor the 30-day deletion promise, you must shift from physical deletion to technical suppression (anonymization or access restriction) at day 30, while retaining the underlying data in a segregated, immutable state until the retention period expires.\n\n**Application Logs (90 Days):** Keep these for 90 days to satisfy basic operational troubleshooting and short-term security incident investigation. Since these logs contain user identifiers and free text, they are considered Personal Data under GDPR. A 90-day window balances the need for debugging with the risk of retaining sensitive user input indefinitely. After 90 days, delete them physically or anonymize them immediately.\n\n**Infrastructure Logs (12 Months):** Retain IP-address-bearing logs for one year to support forensic analysis of significant security incidents and to meet industry standards for non-Personal Data (if IPs are aggregated) or low-risk Personal Data. Under GDPR, you must argue 'legitimate interests' for network security, which is weaker than contractual necessity but widely accepted for a 12-month window if access is restricted to the security lead.\n\n**Audit Logs (3 Years):** Retain immutable audit logs for three years to satisfy your security lead's requirement and potential regulatory or legal defense needs. While GDPR requires data minimization, Article 6(1)(f) allows retention for legal claims or substantial public interest. For a small company, proving 'legal obligation' is hard, so frame this as 'legitimate interests' in defending against future disputes, with strict access controls to mitigate risk.\n\n**Database Backups (90 Days):** Maintain daily backups for 90 days to enable Point-in-Time Recovery (PITR) after accidental deletion or corruption. This aligns with current infrastructure capabilities. The 30-day contract termination promise conflicts with this; you cannot physically delete data from backups without breaking recovery capabilities, so you must use logical deletion.\n\n**Honoring the 30-Day Deletion Promise:** Since physical deletion from 90-day backups and logs is technically impossible within 30 days without destroying other customers' data or violating retention policies for others, you must implement 'Data Suppression.' At day 30 post-termination, flag the specific customer’s PII in all logs and backups as 'Suppressed/Delete Me.' The system should automatically mask these fields in queries. This is not 'deletion' in the GDPR Article 17 sense of erasure, but it effectively renders the data inaccessible for any purpose other than legal holds.\n\n**GDPR Concepts & Legal Basis:** For EU customers, rely on Contractual Necessity (Art 6(1)(b)) for the core service and Legitimate Interests (Art 6(1)(f)) for security logs. You must document a 'Legitimate Interest Assessment' (LIA) for each log type. Do not claim you are deleting data in compliance with Art 17; instead, claim you are preventing further processing by suppressing access. This distinguishes between 'erasure' (impossible with backups) and 'restriction of processing' (possible via suppression).\n\n**Mechanisms for Automation:** Deploy a centralized log management tool (e.g., ELK Stack, Splunk Free, or open-source alternatives like Graylog) with automated lifecycle policies. Configure the tool to automatically purge application logs after 90 days. For backups, use a cron job or backup software feature that deletes snapshots older than 90 days. Use a separate 'Archive' partition for audit logs that is immutable (WORM storage) and auto-deleted after 3 years.\n\n**Proving the Schedule Ran:** To prove compliance without a dedicated compliance team, maintain an immutable 'Audit Trail of Audits.' This is a single row in a database or a flat file that logs every time a retention policy was triggered. For example, when application logs are purged, the system logs: 'User ID X removed at Timestamp T from Source Y.' This proves you did not retain data beyond the limit. Store this meta-audit log for 3 years.\n\n**Handling the Conflict:** Explicitly document in your Privacy Policy that while data is logically suppressed after 30 days, physical deletion occurs only upon retention schedule expiration (90-365 days). This disclosure protects you from 'failure to delete' claims by showing good faith technical limitation. The EU regulator generally accepts suppression if physical deletion is technically impossible due to backup architecture.\n\n**Limitations & Caveats:** You are not claiming full GDPR Article 17 compliance for the 30-day window, as this is legally risky for B2B contracts. You are relying on 'Right to be Forgotten' being satisfied via suppression. If a user demands true erasure, you may need to manually reconstruct backups, which is infeasible. Accept this risk by limiting the volume of free text in logs where possible.\n\n**Team Capacity:** With six engineers and no compliance officer, avoid complex cryptographic key rotation or manual review processes. Automation is critical. The LIA documents must be reviewed annually by the security lead, not continuously. Keep evidence storage lightweight (JSON files) to reduce maintenance overhead.",
+  "words": 788,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2695,
+    "usage": {
+      "inputTokens": 551,
+      "outputTokens": 1112,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 15184,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

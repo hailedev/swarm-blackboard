@@ -1,0 +1,80 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:34:02.926Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "The recommended design is a local-only Token Bucket with asynchronous, eventually consistent synchronization to a global state store. This approach satisfies the strict latency requirement of under five milliseconds by performing all rate-limit decisions in memory on the serving node, while maintaining approximate global quota enforcement through background replication. Unlike sliding window counters or fixed windows, the token bucket natively accommodates bursty clients. A paying customer with 600 requests per minute can consume all 600 tokens within a two-second window and then remain idle for the rest of the minute. This matches the behavior of scheduled jobs that send their entire allowance instantly, whereas algorithms like Sliding Window Logs impose artificial smoothing or complex timestamp tracking that increases latency and complexity without improving the handling of legitimate bursts.\n\nState management relies on a hybrid architecture to handle the three-region constraint. Each API node maintains an in-memory token bucket initialized with the customer’s plan limit (60 for free, 600/6000 for paid). When a request arrives, the node checks if tokens are available. If yes, it decrements the local counter and returns success immediately. This operation is O(1) and takes microseconds. To enforce global consistency, the node asynchronously publishes the consumed tokens to a distributed key-value store (such as Redis Cluster) in the background. Since DNS load balancing can route consecutive requests from the same client to different regions, each region holds its own view of the quota. This implies a specific inaccuracy: during simultaneous bursts across regions, the system may allow N times the global quota, where N is the number of active regions involved in the burst, before the asynchronous updates converge. For example, if a user sends 600 requests to Region A and 600 to Region B simultaneously, both buckets are empty only after their respective local checks fail. This over-provisioning is bounded by the replication lag window.\n\nTo mitigate the risk of this inaccuracy without violating latency constraints, we implement a semi-consistent model. The local token bucket is authoritative for burst decisions but is capped by the most recently synced global count fetched from the store during warm-up or at defined intervals (e.g., every few seconds). If a client’s global state indicates near-exhaustion, the local node aggressively restricts new tokens, effectively creating a soft hard-limit. This prevents catastrophic over-allowance while preserving the ability to handle instant bursts within the window where global state is known. The primary source of error remains replication lag; if a customer depletes their quota in Region A and rapidly switches to Region B via DNS rotation, they may receive fresh tokens until Region B’s store updates. This trade-off accepts approximate enforcement for high availability and low latency.\n\nWhen the global state store is slow or unavailable, the system operates in a fail-open mode. The API continues to serve requests based on local memory checks. Since the local token bucket does not depend on network I/O for individual decisions, latency remains well below five milliseconds. During this outage, rate limiting degrades to local-only enforcement. If the store is unreachable, the asynchronous sync workers drop updates, but existing local tokens continue to decrement. Clients will experience no service interruption; they will simply consume their local allocation. Once a region’s local tokens are exhausted, that specific node begins returning 429 errors. However, because DNS load balancing distributes requests across regions, clients can often retry against other healthy nodes that still have available tokens. This ensures the API never goes down due to storage failures, meeting the availability constraint at the cost of temporary global consistency loss.\n\nClients learn their limits through standard HTTP headers included in every response: X-RateLimit-Limit (the plan limit), X-RateLimit-Remaining (tokens left in the local bucket), and X-RateLimit-Reset (time until tokens replenish). When a client exhausts their quota, they receive a 429 Too Many Requests status code with a Retry-After header indicating seconds to wait. This header is calculated based on the token refill rate, ensuring predictable backoff. Clients must implement exponential backoff with jitter to avoid thundering herd problems when limits are restored. For bursty clients who consume their quota in two seconds, the Retry-After value will reflect the time needed to regenerate sufficient tokens, typically aligning with the plan’s minute-long window.\n\nThe design’s primary flaw is the potential for quota bypass through region hopping during replication lag. A malicious or misconfigured client could exploit the window between local consumption and global synchronization to exceed their plan limit by up to the sum of quotas across active regions. Additionally, server restarts may reset local buckets if state is not persisted locally, potentially granting free tokens. To address this, we can implement a conservative initial sync that pre-allocates fewer tokens than the full limit, acting as a buffer against drift. While this design does not offer strict real-time global consistency, it optimally balances the conflicting constraints of <5ms latency and high availability. The inaccuracy is bounded and acceptable for bursty traffic patterns, ensuring legitimate scheduled jobs are not penalized while preventing widespread service degradation.\n\nA final consideration is the handling of free-tier clients. With a limit of 60 requests per minute, their bursts are smaller but more frequent relative to their allowance. The same token bucket logic applies, but monitoring should flag excessive burst frequency as it may indicate automated abuse rather than legitimate scheduled jobs. The system’s reliance on HTTP headers for client-side rate adherence assumes well-behaved clients; malicious actors ignoring 429 responses will still be blocked locally in each region, though they may exhaust the global quota across regions more quickly. This hybrid approach provides a robust, low-latency solution that gracefully degrades under failure while maintaining approximate global fairness.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1044,
+        "costUsd": 0,
+        "latencyMs": 20129,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1053,
+        "costUsd": 0,
+        "latencyMs": 20444,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "void",
+        "words": 136,
+        "costUsd": 0,
+        "latencyMs": 2768,
+        "calls": 2
+      },
+      {
+        "index": 4,
+        "outcome": "answered",
+        "words": 1008,
+        "costUsd": 0,
+        "latencyMs": 18231,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 5006,
+        "outputTokens": 1184,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 23114,
+      "attempts": 1,
+      "truncated": false,
+      "words": 938,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 7,
+    "costUsd": 0,
+    "elapsedMs": 84686,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 938,
+  "wordBudget": 900
+}

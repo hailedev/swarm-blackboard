@@ -1,0 +1,72 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:23:29.455Z",
+  "spentUsd": 0.00147005,
+  "outcome": "answered",
+  "text": "Recommendation: run the six weeks as measure, diagnose, fix in priority order, speed up CI, then hold a no-new-flakes rule. Spend the two engineer-weeks mainly on diagnosis and the handful of fixes that remove most of the noise, not on rewriting the suite. The targets at week six are a flaky-failure rate below 1% of runs (down from roughly 8%), a median CI time under 25 minutes (down from 45), and no net loss of covered behaviour.\n\nWeek one is measurement only, with no test changes. Instrument CI to record, for every test in every run, its outcome, duration and the failure message, and to tag a run as flaky when a red build turns green on an immediate re-run with no code change. Break the 45 minutes into queue time, provisioning, per-layer execution (unit, integration, browser) and reporting, so you know where time actually goes. Collect at least two weeks of history if it already exists in CI logs; the baseline is the flaky-failure rate per run, the count of distinct tests involved, and the per-layer time. Record these numbers in writing on day one, because the week-six targets are only meaningful against them.\n\nDiagnosis comes before any fix. Rank tests by how often they fail and then pass on re-run; the 8% of runs will usually be dominated by a small set of tests, and the top ten usually account for most of the damage. For each, reproduce the failure locally or in a clean CI runner, under the same parallelism, and sort the cause into one of a few groups: shared state leaking between tests (database rows, globals, cached sessions), unsynchronised asynchronous work, time or randomness dependence, brittle browser selectors or timing, or a call to an unstable external service. Only the reproduced cause counts; a test that fails once with no reproduction stays in the watch list rather than getting a speculative fix. Keep a one-line note per test recording its cause, since that note decides whether the test is fixed, quarantined or removed.\n\nInterventions follow in order of impact per engineer-hour, and the costs below are the budget, out of the two engineer-weeks. First, a fail-fast stage in CI that runs the cheap unit tests first and stops the pipeline on the first hard failure in an early stage, costing about 0.25 engineer-weeks and removing wasted waiting. Second, fix the root causes of the top five to ten flaky tests found in diagnosis, which is most of the budget at about 1 engineer-week, favouring fixes that remove shared state or add real synchronisation over added sleeps, which only hide the race. Third, isolate external dependencies in integration and browser tests with standard mocks or local stubs where one already exists, about 0.25 engineer-weeks. Quarantine any test that cannot be fixed within the budget: move it to a separate nightly job so it stops reddening the main build while it stays alive. Deletion is allowed only when a higher-level test already covers the same behaviour, or when the behaviour no longer exists, and each deletion should cite the covering test in the pull request.\n\nCI time comes down by parallelism and selection, not by deleting coverage. Split the pipeline so unit, integration and browser stages run in parallel where their dependencies allow it, shard the browser tests across agents using recorded durations so the shards finish together, and cache dependencies and build artifacts between runs. Where the team's tooling supports it, run only the tests affected by a change on pull requests and keep the full suite on the main branch. Expect the largest gain from sharding the browser layer if it is the slowest, and verify each change against the per-layer timings from week one. This step costs roughly 0.5 engineer-weeks, with the remainder kept as a reserve for slippage in the fixes.\n\nThe rule that keeps the suite healthy afterwards is simple and enforceable: a new or modified test must pass repeated runs before merging, and any test that fails intermittently on main is quarantined the same day, with an owner and a ticket, rather than retried until it passes. Put the flaky-failure rate and the median CI time on a dashboard that the whole team sees, and review them at each sprint. Re-run the diagnosis query each month; a rising rate is the early warning that the rule has been bypassed.\n\nCheckpoints: at the end of week two, the fail-fast stage is live and the top five causes are identified; at week four, most of the top ten are fixed or quarantined and the flaky rate should be visibly falling; at week six, confirm against the targets, the per-test list of deletions and substitutions, and the quarantine list, which should be short and owned. If the week-six rate is still above 1%, the next move is more diagnosis on the remaining watch list, not a broader refactor, since that is the work the budget does not cover.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1088,
+        "costUsd": 0,
+        "latencyMs": 21159,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1003,
+        "costUsd": 0,
+        "latencyMs": 18389,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 800,
+        "costUsd": 0,
+        "latencyMs": 15024,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 6873,
+        "outputTokens": 1546,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00147005
+      },
+      "latencyMs": 9597,
+      "attempts": 1,
+      "truncated": false,
+      "words": 824,
+      "costUsd": 0.00147005
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0.00147005,
+    "elapsedMs": 64169,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 824,
+  "wordBudget": 900
+}

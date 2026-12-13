@@ -1,0 +1,31 @@
+{
+  "problemId": "mobile-release-cadence",
+  "alias": "haiku",
+  "run": 2,
+  "index": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:11:19.636Z",
+  "spentUsd": 0.0009241000000000001,
+  "text": "Recommendation: move to a fixed two-week release train, with each release going out to a staged rollout of 1 percent, then 10, 50 and 100 percent over about a week, and with a hotfix path that uses the same review-independent levers wherever possible. Cut the release lead time from the current ad hoc three to five weeks to a predictable fourteen days, and make most hotfixes unnecessary by shipping risky changes behind feature flags that can be turned off server-side in minutes, without waiting for the app store.\n\nWhy two weeks: the review queue costs one to three days each way, and a rejection can add another cycle. A three-week cadence would leave little slack for a rejection before the next train, and a weekly cadence would demand more release-management effort than one part-time release manager on a six-person team can sustain without heroics. A two-week train gives roughly ten working days from code freeze to submission, leaves room for one rejected build to be resubmitted in the same cycle, and lets the release manager run the same checklist every time. The cadence is the thing that makes releases feel routine: people know when the train leaves and what goes on it, so the question shifts from whether to ship to what is on this train.\n\nFeature flags: the rule is that any change that alters user-visible behaviour in a critical path (checkout, sign-in, payments, onboarding, data writes) ships behind a flag by default, and the flag is turned on by staged percentage after the build is live. Pure refactors, copy fixes, crash fixes, analytics-only changes and internal tooling ship without a flag, since a flag adds cleanup cost and gives no protection there. Every flag gets an owner and an expiry date of no more than two releases, and flags past expiry are removed in the next train so the codebase does not accumulate dead branches. The flag system must be able to disable a feature for all users without a new build, and the team should verify that kill switch once per release as part of the checklist.\n\nHotfix path: the goal is to make hotfixes rarer, and when one is needed, to make it reach users faster. Most of today's two-day hotfixes are caused by a change that could have been flagged off. So the first lever is the kill switch: if a regression is behind a flag, the on-call engineer disables the flag and users are fixed in minutes with no review. The second lever is the staged rollout itself, which limits the blast radius of any bad release so that a problem reaches 1 percent of users before it reaches everyone, and the rollout can be paused or halted in the store console. The third lever is a hotfix branch that is cut from the released tag, kept deliberately small, and submitted to review with an expedited review request when the issue is a crash or a security fix; expedited requests are not guaranteed, so the team should not plan around them. A hotfix that must ship as a new binary still takes about two days, and the honest expectation is that the rate of such hotfixes should fall from roughly one in four releases to something closer to one in ten.\n\nHeroics and review rejections: to reduce the release manager's load and the cost of rejections, the team should keep a written pre-submission checklist covering store guidelines the app has previously failed on, screenshots and metadata, permission strings, and privacy disclosures, and should run a release-candidate build through the same automated tests the team already has before submission. Rejections are a fact of the process, so the plan should assume one in every three or four submissions needs a resubmission and should budget a second review cycle inside the fortnight rather than treating each rejection as an emergency.\n\nMeasuring success in three months: the team should track five numbers from the first release onward. First, release cadence adherence: the share of planned trains that shipped on their scheduled date, with a target of at least eight in ten. Second, hotfix rate: the share of releases followed by a binary hotfix within ten days, with a target of below one in ten, down from about one in four. Third, time to mitigate: the median time from a user-impacting problem being detected to users being protected, whether by kill switch, halted rollout or hotfix, with a target measured in hours for flagged features and under three days otherwise. Fourth, rollout catches: the number of issues caught during the 1 percent or 10 percent stage that would otherwise have reached all users, which the team should log explicitly so the value of the staged process is visible. Fifth, release-manager effort: a rough count of hours spent per release, which should trend down as the checklist matures.\n\nCaveats and open questions: a fortnightly train will not suit every change, and some urgent fixes will still ship off-cycle, so the team should agree in advance what counts as off-cycle and accept that exceptions are part of the design rather than failures. The flag rule depends on the team discipline to clean up flags, which is the most likely point of decay and should be reviewed at each retrospective. Three months is enough to see cadence and hotfix rate move, but probably not enough to see user-facing bug counts settle; the team should read those as lagging indicators and not judge the process on them alone. Finally, the numbers assume the review queue behaves roughly as it does today; if Apple or Google review times change materially, the cadence should be revisited rather than defended.",
+  "words": 945,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 986,
+      "outputTokens": 1651,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0009241000000000001
+    },
+    "latencyMs": 10431,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

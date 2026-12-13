@@ -1,0 +1,31 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "alias": "haiku",
+  "run": 2,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:14:59.676Z",
+  "spentUsd": 0.0008797000000000001,
+  "text": "Recommendation: run a split architecture. Process contracts from clients who have consented in writing through a hosted API, and process contracts from non-consenting clients on a locally run open-weight model on a single workstation that never sends text off the firm's network. Do not send any non-consenting client's text to a third party under any circumstances, and do not use a single pipeline that tries to decide per-document at runtime without an enforced consent flag set in the matter-management system before ingestion.\n\nReasoning: the consent constraint is a hard legal gate, not a cost trade-off, so the architecture has to make the forbidden path impossible rather than merely discouraged. A purely hosted approach is cheapest and highest quality but cannot serve the clients who refuse consent. A purely local approach satisfies the contracts everywhere but pushes all 300 monthly documents through modest hardware, where long 80-page contracts with a small model will degrade quality and slow turnaround. The split gets the cost and quality of a frontier API where it is permitted and keeps refusing clients fully inside the firm. Non-consenting documents are routed by a consent flag on the client record; the router fails closed, so any document with a missing or unverified flag goes to the local path or to a human queue, never to the API. The vendor agreement should also confirm no training on customer data and a stated retention period, and the firm should record which vendor and region processes consenting-client text.\n\nCost model (assumptions visible, monthly): assume 300 contracts, average 40 pages, roughly 1,000 tokens per page, so about 40,000 input tokens per contract and 12 million input tokens per month if everything went to the API. Assume the firm's consent rate is 60 percent, so about 180 contracts go to the API, about 7.2 million input tokens, plus 2,000 output tokens per summary, roughly 0.36 million output tokens. At an assumed blended price of $3 per million input tokens and $12 per million output tokens for a mid-tier hosted model, API spend is about $21.6 plus $4.3, roughly $26 per month. Add a 2x allowance for chunking overhead and re-runs, giving about $52. Local path: 120 contracts, about 4.8 million input tokens. A workstation with a 24 GB GPU costs about $2,500 to $3,000; amortised over 36 months that is about $80 per month. Electricity for a workstation running a few hours a day is roughly $15 to $25 per month. Software is open-source at zero licence cost. Staff time is outside the $300 cap by the stated scope, but the day-a-week allocation is to be budgeted separately. Total cash-and-amortisation: about $52 + $80 + $20 = $152 per month, leaving roughly $150 headroom for contingency, a second GPU for resilience, or a larger model. The budget fits under these assumptions; if the true consent rate is near zero, the API line drops to nearly nothing and the local line dominates, which still fits.\n\nQuality checks before reliance: build a gold set of 30 to 40 contracts drawn across size and type, with summaries written and checked by a lawyer who reads the source. Score each summary on factual accuracy of key fields (parties, dates, term, renewal, termination, liability caps, governing law, payment terms), on omissions of clauses the lawyer flags, and on invented content. Require that every summary cites clause or page references, and sample-check at least 10 percent of live output each week against the source. Set a rule that a summary is not relied on until a named reviewer has signed off, and that any mismatch on a key field triggers a re-run and a log entry. Track disagreement rates between the two paths on the same test documents to detect drift between the local and hosted models.\n\nWhat would change the recommendation and how the firm would notice: if consent rates rise above roughly 90 percent, the hosted path dominates and the local box can be retired or repurposed; the firm would see this in its monthly consent register. If volume grows past about 1,000 contracts a month, the API cost rises toward or beyond the cap and the GPU queue becomes a bottleneck; the firm would see this in turnaround-time and queue-length logs. If hosted model prices fall substantially, the API share becomes cheaper and more attractive; the firm should recheck pricing quarterly. If a local open-weight model's error rate on the gold set exceeds the hosted model's by a material margin, the firm would move more volume to the API where permitted or accept longer human review for local output. If the staff member cannot sustain the day-a-week commitment, operational risk rises sharply, and the firm should consider a managed local service, though that may breach the cap. Each trigger should have a named owner and a monthly review so changes are noticed rather than discovered after a client complaint.",
+  "words": 813,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2690,
+    "usage": {
+      "inputTokens": 1052,
+      "outputTokens": 1549,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008797000000000001
+    },
+    "latencyMs": 9519,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

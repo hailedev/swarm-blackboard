@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku",
+  "run": 2,
+  "index": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:12:40.425Z",
+  "spentUsd": 0.0007488999999999999,
+  "text": "Recommendation: implement a token bucket per customer (and per customer-region shard if needed), with capacity equal to the plan's per-minute allowance and a refill rate of allowance divided by sixty tokens per second. Enforce it locally in each region with a periodically synchronised shared budget, fail open with a strict local fallback when the store is unreachable, and return standard rate-limit headers plus Retry-After on rejection. This gives bursty clients their full minute's quota in a single burst while still bounding sustained throughput.\n\nWhy a token bucket: a fixed-window counter lets a client spend its quota at a window boundary and then stall, and a sliding-window log is accurate but costs memory and a write per request. A leaky bucket smooths output and would delay or drop a scheduled job's two-second burst even though the average rate is legal. A token bucket accumulates unused tokens up to capacity, so a client idle for a minute can send 600 requests immediately, which matches the stated workload. Its per-customer state is two numbers (tokens and last-refill timestamp), so it is cheap to read and update atomically.\n\nWhere state lives: the authoritative counters sit in a regional in-memory store (for example a Redis-compatible cluster) co-located with each region's API servers, so the hot-path check is a local call. Each region holds its own bucket for a customer and is allocated a share of the plan's capacity, say one third each, rebalanced periodically using a gossip or central-coordinator exchange of consumed counts. Because a client's requests may land anywhere, a region may be given a share it does not need while another region exhausts its share early.\n\nThe inaccuracy this implies: with a one-third split and a client hammering one region, that client can only use about 200 of 600 requests per minute until rebalancing moves budget, so it is throttled up to roughly two-thirds below its real quota in the worst case. Conversely, if rebalancing lags by a sync interval of T seconds, the customer can overspend by up to rate times T across regions; with a 1-second sync and a 600-per-minute plan that is about 10 requests of overshoot, roughly 1.7 percent. Global exactness would need a cross-region round trip per request, which breaks the 5 ms budget, so we accept bounded error and document it as a known trade-off.\n\nStore slow or down: every limiter call runs with a hard timeout of about 2 ms and a circuit breaker. On timeout or open circuit the region falls back to a local-only bucket sized to a conservative slice of the plan, and the request proceeds rather than failing. This is fail-open by design, because the requirement is that the API keeps serving; the cost is that during an outage a customer may exceed its quota by the fallback slack, and free-tier abuse protection is weakened. Limiter errors are logged and emitted as metrics so the overshoot is visible after the fact. The limiter must never sit in the request path with an unbounded wait.\n\nWhat the client sees: every response carries RateLimit-Limit (plan allowance per minute), RateLimit-Remaining (tokens left in the regional bucket, which is an estimate), and RateLimit-Reset (seconds until the bucket is full again). A rejected request returns HTTP 429 with a Retry-After header computed from the time until one token is available, typically under a second for a bursty client, not the full minute. Clients should back off with jitter and treat Remaining as advisory, since regional estimates can differ slightly from the global truth.\n\nOpen questions and limits: the 5 ms budget is a median-latency target and the tail must be measured under load; the chosen sync interval trades overshoot against inter-region traffic and should be tuned from production data; and free-tier limits of 60 per minute are small enough that the regional split of a 60-token bucket leaves only 20 per region, so free accounts may warrant a single home region. These decisions should be validated with load tests that replay bursty and region-hopping traffic before rollout.",
+  "words": 670,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1054,
+      "outputTokens": 1287,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0007488999999999999
+    },
+    "latencyMs": 8147,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

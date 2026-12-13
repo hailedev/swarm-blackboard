@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku",
+  "run": 1,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:06:12.717Z",
+  "spentUsd": 0.0008824,
+  "text": "Recommendation: enforce each customer's quota with a token bucket whose capacity equals the per-minute allowance and whose refill rate is that allowance divided by sixty seconds, keep the bucket state in a per-region in-memory counter that is periodically synchronised with a regional store, and fail open with a bounded local fallback when the store is slow or unavailable. This gives bursty clients their full minute's quota in a single two-second spike while holding the long-run rate to the plan limit, adds no network round trip to the request path, and keeps the API serving when the limiter's storage fails.\n\nWhy a token bucket. A fixed-window counter resets at minute boundaries, so a client can send its allowance at the end of one window and again at the start of the next, briefly doubling its rate; that is an unacceptable error for a 600 per minute plan. A sliding-window log is exact but stores a timestamp per request, which is expensive at 6,000 requests per minute across three regions. A leaky bucket smooths output and would reject a legitimate scheduled job that sends its whole minute's allowance in two seconds, because the queue or the drain rate forbids the burst. A token bucket with capacity equal to the minute allowance accepts exactly that burst, then refills at ten tokens per second for a 600 per minute plan, so the sustained rate can never exceed the plan limit over any minute. Its state is two numbers per customer: tokens remaining and last refill time.\n\nWhere state lives and how regions share quota. Storing the bucket in one global store would put a cross-region round trip on every request, which exceeds the five millisecond budget for a client far from that store. Instead each region keeps a local bucket per customer and holds a share of the quota, for example one third each for a three-region deployment, with the shares rebalanced every few seconds from observed demand. Each region also reports consumption to a regional store asynchronously, and the rebalancer uses those figures. The result is that a single customer can be served by all three regions and the global count is approximately correct, but not exact. If a customer sends everything to one region, that region's share is the effective limit until rebalancing moves tokens, so a burst can be throttled earlier than the global quota would allow, while a client spreading requests across regions can, in the worst window, exceed its quota by up to the amount of consumption not yet reported, roughly one rebalance interval of its rate. We accept that error: at a 600 per minute plan and a two-second rebalance interval, the overshoot is on the order of 20 requests in the worst case, about three percent of one minute's allowance.\n\nStorage failure. The local bucket check is an in-process operation costing well under a millisecond, so the limiter adds almost nothing when healthy. When the regional store is slow, the rebalancer and reporting calls time out after a short budget, for example 20 milliseconds, and the region keeps enforcing its last known share. When the store is unreachable entirely, the region fails open: it continues to admit requests using its local bucket and the last allocation, with a cap on how much it will admit beyond the plan rate so that a store outage cannot turn into unlimited traffic. This trades precision for availability, which is the right trade because a rate-limit outage must never become an API outage. The inaccuracy during an outage is bounded by the cap times the outage duration, and this is logged and alerted on so the team knows when enforcement was degraded.\n\nWhat clients see and how they learn their limit. Every response carries headers for the limit, the remaining tokens, and the seconds until the bucket is full again, following the common RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset convention. A throttled request receives HTTP 429 with a Retry-After header giving the seconds until one token is available, which for a 600 per minute plan is about 0.1 seconds, and clients should retry with jittered exponential backoff bounded by that value rather than immediately. Free accounts see a limit of 60 with a refill of one token per second. A client that understands these headers can pace a scheduled job to finish within its minute without guessing.\n\nWhat the design gets wrong. First, cross-region enforcement is approximate, with overshoot bounded by roughly one rebalance interval of consumption and undershoot when traffic is skewed to one region. Second, fail-open means that during a store outage a customer can exceed its plan, and the cap limits but does not eliminate this. Third, the per-customer share model needs a shared notion of customer identity across regions, and a misconfigured plan change may take a few seconds to propagate. Open questions for the team are whether the three-percent worst-case overshoot is acceptable to paying customers and to finance, what the fail-open cap should be set to, and whether a periodic exact reconciliation job should correct billing-relevant counts after the fact.",
+  "words": 843,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1054,
+      "outputTokens": 1554,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008824
+    },
+    "latencyMs": 9026,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

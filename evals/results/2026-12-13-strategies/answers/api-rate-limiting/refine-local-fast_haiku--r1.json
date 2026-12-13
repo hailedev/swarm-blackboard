@@ -1,0 +1,173 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:28:54.136Z",
+  "spentUsd": 0.0015190000000000002,
+  "outcome": "answered",
+  "text": "The recommended design is a Local-First Token Bucket with Asynchronous Global Consensus. This algorithm addresses the bursty nature of legitimate traffic by allocating the full plan quota to a local token reservoir on each API node. When a client sends a scheduled job that dumps its entire minute's allowance in two seconds, the local bucket allows this immediate burst without waiting for remote coordination. This approach is superior to Leaky Buckets or Sliding Window Logs because it provides O(1) latency and natively supports high-volume bursts, whereas those alternatives enforce steady rates or require expensive timestamp lookups that risk breaching the five-millisecond latency constraint.\n\nState management relies on each of the three regions maintaining an independent local cache of the customer's token balance. Because a global hostname routes clients to any region, there is no single source of truth per request. When a request consumes a token locally, an asynchronous message updates the central key-value store. This implies a significant inaccuracy in the healthy state: if a customer sends 600 requests simultaneously to Region A and another 600 to Region B before the global sync completes, both regions will independently allow the traffic. The design explicitly acknowledges this race condition, where the effective limit can reach N times the plan quota (where N is the number of active regions) until the background worker reconciles the balances.\n\nTo handle slow or unavailable state stores, the system operates in a fail-open mode with hard local boundaries. If the global store is unreachable, each region enforces a strict per-region cap derived from the plan quota divided by three. For a paying plan of 600 requests per minute, each region allows a maximum of 200 requests per minute. For free accounts limited to 60 requests per minute, each region allows 20 requests per minute. This ensures that even in a total storage outage, the total burst allowed across all three regions is exactly the plan quota (3 x 200 = 600). The design avoids over-admission during outages by relying solely on these local hard limits, ensuring the API remains available without exceeding the contractual burst capacity.\n\nClient visibility is managed through standard HTTP headers. The X-RateLimit-Limit header indicates the plan's maximum rate (e.g., 600/min). The X-RateLimit-Remaining header reflects the tokens remaining in the *local* bucket, which is an approximation of the global state. During a storage outage, the Remaining header will accurately reflect the local hard limit (e.g., 20 for free users), providing a conservative view. If a client exhausts their local tokens, they receive a 429 Too Many Requests response with a Retry-After header indicating the seconds until replenishment. Clients must implement exponential backoff to avoid thundering herds, understanding that the Remaining count is volatile and subject to race conditions in the healthy path.\n\nThe design's primary failure mode is over-admission during normal operation due to the lack of synchronous global checks. In a healthy state, a malicious or poorly behaved client can send requests to all three regions simultaneously, effectively tripling their quota (e.g., 1,800 requests for a paying plan) before the global sync corrects the balance. The design accepts this inaccuracy as necessary to meet the latency and availability constraints. To mitigate abuse, the background sync worker performs aggressive reconciliation; however, this does not prevent the initial burst. The system explicitly trades strict global consistency for low latency, accepting that legitimate bursty clients may occasionally trigger limits due to local caching delays, while abusive clients are throttled by the hard per-region caps during outages or slow-sync periods.\n\nInaccuracies in the design include the potential for quota bypass via region hopping. If a client consumes their full 600-quota in Region A and immediately switches to Region B before the invalidation propagates, they may access a fresh bucket. This is inherent to the eventual-consistency model. The 1.5x figure mentioned in prior assessments was erroneous; with hard per-region caps of one-third of the quota, the total allowed during an outage is exactly 1.0x the plan quota (3 regions x 200/min = 600). During normal operation, however, the worst-case over-admission remains N times the quota due to independent local buckets. The design does not implement sliding window counters, as they would violate the latency budget; instead, it relies on the bounded local bursts and async reconciliation to maintain system stability.\n\nRetry logic must account for the probabilistic nature of the rate limit. When a client receives a 429, the Retry-After header should suggest waiting until the next token refill cycle or the completion of a sync window, whichever is shorter. Clients cannot rely on X-RateLimit-Remaining being accurate across regions; they must treat it as a local hint. During a storage outage, clients will eventually hit the hard per-region cap (e.g., 20 requests for free users), receiving 429s immediately after the local bucket empties. The system ensures that in this degraded state, the client cannot bypass the limit by switching regions, as each region independently enforces its one-third share of the total quota.\n\nThis design satisfies the success criteria by providing a named algorithm (Local-First Token Bucket) that fits bursty clients, defining clear state management with explicit inaccuracy bounds, handling storage failures via bounded local limits, and specifying standard retry headers. The critical trade-off is accepting N-times over-admission during normal operation to preserve sub-five-millisecond latency. For paying plans, this means a risk of up to 1,800 requests being processed if distributed across regions, mitigated by the hard per-region caps during outages. The system prioritizes availability and low latency over strict global consistency, which is the required trade-off given the constraints.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1044,
+        "costUsd": 0,
+        "latencyMs": 20129,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2677,
+            "outputTokens": 240,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0004009
+          },
+          "latencyMs": 2002,
+          "attempts": 1,
+          "costUsd": 0.0004009,
+          "findings": [
+            {
+              "where": "Handling Slow or Unavailable State Store: \"the region defaults to allowing the request but flags it for later auditing or applies a very generous local soft-limit\"",
+              "problem": "Fail-open with a 'very generous' soft limit is undefined and unbounded in effect; with no authoritative global state during an outage, a free client can burst arbitrarily across all three regions, so the design does not actually enforce plan limits during the failure it is supposed to handle.",
+              "severity": "major",
+              "fix": "Specify a concrete fallback: per-region local limits derived from plan quota divided by region count (or a fixed multiple), with the exact numbers stated, and state the worst-case overshoot in requests during an outage."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2536,
+            "outputTokens": 1329,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 18102,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1010,
+          "costUsd": 0,
+          "text": "Recommended Design: A Hybrid Token Bucket with Local-First Enforcement and Global Asynchronous Sync. This design combines a lightweight, local token bucket on each API node with an eventual-consistent global counter. The algorithm uses the classic token bucket model for its ability to allow bursts up to the limit, directly addressing the requirement that a scheduled job can send 600 requests in two seconds. Unlike leaky buckets, which enforce a steady output rate, token buckets store tokens equivalent to the total quota, providing the flexibility bursty clients need. The local implementation ensures the low-latency requirement is met, as it operates entirely in memory without network hops for every decision.\n\nState Management and Global Quota Sharing: State lives primarily in a distributed key-value store (such as Redis Cluster or DynamoDB) for global consistency but is heavily cached locally on each API node. When a request arrives, the local node checks its own cache of the user’s token balance. If tokens are available, they are consumed immediately, and an asynchronous message updates the central state store. Because three regions share one hostname, a single customer may be routed to any region. To handle this, we use a consistent hashing strategy for user ID to region mapping where possible, but acknowledge that DNS-based load balancing or sticky session failures will distribute requests randomly. Consequently, each region maintains its own view of the user’s quota. This implies an inherent inaccuracy: if User A sends 300 requests to Region 1 and 300 to Region 2 simultaneously, both regions may allow the traffic based on their local caches, effectively doubling the visible burst capability until the global state synchronizes.\n\nThe Algorithm's Fit for Bursty Clients: The token bucket is chosen because it natively supports burstiness. A free client has 60 tokens; they can fire all 60 in two seconds. A paying plan with 600 can fire all 600 in two seconds. This fits the success criterion perfectly. Alternatives like the Sliding Window Log require checking every previous request timestamp, which is computationally expensive and slow, violating the under-5-ms latency constraint. The Token Bucket's O(1) complexity allows for instant decision-making. The key to keeping it within budget is the local-only check. By deferring the global reconciliation to an async background worker, we avoid the network round-trip time that would otherwise add significant latency.\n\nHandling Slow or Unavailable State Store: The system must remain available if storage fails. Therefore, the rate limiter operates in a fail-open mode with strict local boundaries. If the local cache misses or the global sync fails, the region does not simply allow unlimited traffic; instead, it applies a conservative per-region soft-limit derived from the plan quota divided by the number of regions (three). For a paying plan of 600 requests per minute, each region enforces a hard local limit of 200 requests per minute, regardless of global state. For free accounts (60/min), each region enforces a local limit of 20 requests per minute. This ensures that even during a total outage, the total burst allowed across all three regions is at most 1.5 times the plan quota (e.g., 900 requests for a paying client instead of 600). The global store is used only for long-term adjustments and cross-region consistency checks that run every few seconds, not per-request.\n\nClient Visibility and Retry Logic: Clients learn their limits via standard HTTP headers. X-RateLimit-Limit indicates the max requests per minute for their plan (e.g., 600). X-RateLimit-Remaining shows tokens left in the current local bucket. When a client hits zero tokens, they receive a 429 Too Many Requests response. This response must include a Retry-After header indicating how many seconds until more tokens are replenished. The client should implement exponential backoff with jitter to avoid thundering herds. This approach is explicit and standards-compliant, allowing clients to adapt dynamically. The design gets the visibility right by putting all necessary info in the response headers, avoiding the need for complex negotiation protocols.\n\nInaccuracies and Failures: This design has significant flaws regarding strict accuracy. First, the inaccuracy implied by local caching means that during a burst from a single user across multiple regions, the system may allow up to N times the quota (where N is the number of active regions) if they hit simultaneously before sync. For a 60-request free limit, this could temporarily allow 180 requests. Second, during an outage, the local soft-limits mean that if all three regions serve the user simultaneously, the total allowed burst is 1.5x the plan quota (e.g., 900 for a paying plan). Third, the global sync delay creates a window where historical usage data is stale. If a user consumes 100% of their quota in Region A and immediately switches to Region B, they may get a fresh bucket in Region B if the invalidation hasn't propagated. This allows for quota bypassing via region hopping.\n\nTo mitigate these inaccuracies, we implement a sliding window counter with a tolerance threshold. Instead of exact token counts, we allow a 10-20% buffer over the hard limit for bursty clients, acknowledging that legitimate bursts exceed averages. We also add a last-seen-quota check at the local level: if a user’s last known global count was near zero, the local node restricts new requests aggressively regardless of cached tokens. This hybrid approach trades strict mathematical precision for latency and availability, which aligns with the constraints. The main open question is determining the optimal buffer size for the burst tolerance, which depends on empirical data of client behavior.\n\nConclusion: The chosen design—a local token bucket with async global sync—best fits the constraints. It handles bursts natively, keeps latency under 5ms by avoiding synchronous remote calls, and stays up during storage failures by failing open with bounded local limits. While it sacrifices strict global consistency and introduces potential for quota abuse via multi-region hopping, these trade-offs are necessary to meet the low-latency and high-availability requirements. Clients are informed via standard HTTP headers, and retries are managed through exponential backoff. The inaccuracy of allowing up to 1.5 times the burst capacity during an outage is a known limitation that must be monitored.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2579,
+            "outputTokens": 1694,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011181000000000001
+          },
+          "latencyMs": 8779,
+          "attempts": 1,
+          "costUsd": 0.0011181000000000001,
+          "findings": [
+            {
+              "where": "State Management and Global Quota Sharing: \"each region maintains its own view of the user's quota\" and the local-first check consuming tokens immediately",
+              "problem": "Local-first enforcement with asynchronous global sync means a paying client with a 600/min quota can, in the healthy path, pull up to 600 tokens per region, i.e. 1800 in one minute, and this is not bounded by the design's text. The answer never quantifies the healthy-path worst case, though it is the common case, and instead calls the 180-request figure a temporary inaccuracy.",
+              "severity": "blocking",
+              "fix": "Quantify the worst-case over-admission in the normal operating mode as a function of the number of regions and sync interval (for example N x quota in the worst race), and state whether that is acceptable against the plan terms."
+            },
+            {
+              "where": "Handling Slow or Unavailable State Store: \"each region enforces a hard local limit of 200 requests per minute\" and \"the total burst allowed across all three regions is at most 1.5 times the plan quota (e.g., 900 requests for a paying client instead of 600)\"",
+              "problem": "Three regions each allowing 200/min sums to 600, not 900; the 1.5x figure is arithmetically unsupported by the stated per-region limit. Any per-region cap of 200 yields at most 600 total, so the outage bound is either 1.0x or the per-region figure is wrong.",
+              "severity": "major",
+              "fix": "Recompute the outage bound from the per-region limit actually chosen and state the correct total; if the bound is meant to be looser than the plan, give the per-region value that produces it."
+            },
+            {
+              "where": "Handling Slow or Unavailable State Store: \"For free accounts (60/min), each region enforces a local limit of 20 requests per minute\" versus the Inaccuracies paragraph \"For a 60-request free limit, this could temporarily allow 180 requests\"",
+              "problem": "The design claims per-region soft limits prevent over-admission during outages, yet the Inaccuracies section says a free client can get 180 requests (3x) when regions sync late. The two claims are not reconciled; the soft limit does not bound the burst in the normal (store-healthy) path where local caches are authoritative.",
+              "severity": "major",
+              "fix": "State clearly which bound applies in which mode (healthy sync vs. store outage) and give the worst-case total for each, consistent across the sections."
+            },
+            {
+              "where": "Handling Slow or Unavailable State Store and Client Visibility: \"X-RateLimit-Remaining shows tokens left in the current local bucket\"",
+              "problem": "Remaining is per-region and can be inaccurate by up to N x (as the answer itself admits), so clients reading it will be misled about their true remaining quota; the answer does not say what the client sees during a store outage or when its header disagrees with a later 429.",
+              "severity": "major",
+              "fix": "Specify what X-RateLimit-Remaining means (per-region, approximate) and what headers and status codes a client receives during degraded mode, including whether Retry-After is accurate when tokens come from a local bucket."
+            },
+            {
+              "where": "Inaccuracies and Failures: \"we implement a sliding window counter with a tolerance threshold\" and \"allow a 10-20% buffer over the hard limit\"",
+              "problem": "The mitigation switches to a sliding window counter, contradicting the chosen token bucket and the earlier claim that sliding windows are too expensive; the 10-20% buffer also increases the already unbounded over-admission and is not reconciled with the plan limits.",
+              "severity": "major",
+              "fix": "Either keep the token bucket and drop the sliding-window mitigation, or justify the switch against the latency budget and state the resulting worst-case limit including the buffer."
+            },
+            {
+              "where": "Algorithm's Fit for Bursty Clients: \"Unlike leaky buckets... token buckets store tokens equivalent to the total quota\" and \"A paying plan with 600 can fire all 600 in two seconds\"",
+              "problem": "A token bucket with capacity equal to the minute quota refills at quota/60 per second, so bursts are allowed but the refill rate and capacity are not specified; with capacity 600 and refill 10/s, the client gets 600 in two seconds and then only 10/s, which is the intended behaviour, but the answer never states capacity and refill parameters explicitly.",
+              "severity": "minor",
+              "fix": "State bucket capacity and refill rate per plan (for example capacity equal to quota, refill quota/60 per second) and how they are divided across regions."
+            },
+            {
+              "where": "Handling Slow or Unavailable State Store: \"The global store is used only for long-term adjustments and cross-region consistency checks that run every few seconds\"",
+              "problem": "The answer says the global store is off the request path but also says the local node checks its cache and that cache misses trigger soft limits; it never says how a cache miss on a new client is resolved with respect to the 5 ms budget, nor what a slow store does to the background sync backlog.",
+              "severity": "minor",
+              "fix": "Describe cold-start behaviour for an unseen client and what happens to queued sync updates when the store is slow, including bounds on the backlog."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3233,
+            "outputTokens": 1219,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 19811,
+          "attempts": 1,
+          "truncated": false,
+          "words": 923,
+          "costUsd": 0,
+          "text": "The recommended design is a Local-First Token Bucket with Asynchronous Global Consensus. This algorithm addresses the bursty nature of legitimate traffic by allocating the full plan quota to a local token reservoir on each API node. When a client sends a scheduled job that dumps its entire minute's allowance in two seconds, the local bucket allows this immediate burst without waiting for remote coordination. This approach is superior to Leaky Buckets or Sliding Window Logs because it provides O(1) latency and natively supports high-volume bursts, whereas those alternatives enforce steady rates or require expensive timestamp lookups that risk breaching the five-millisecond latency constraint.\n\nState management relies on each of the three regions maintaining an independent local cache of the customer's token balance. Because a global hostname routes clients to any region, there is no single source of truth per request. When a request consumes a token locally, an asynchronous message updates the central key-value store. This implies a significant inaccuracy in the healthy state: if a customer sends 600 requests simultaneously to Region A and another 600 to Region B before the global sync completes, both regions will independently allow the traffic. The design explicitly acknowledges this race condition, where the effective limit can reach N times the plan quota (where N is the number of active regions) until the background worker reconciles the balances.\n\nTo handle slow or unavailable state stores, the system operates in a fail-open mode with hard local boundaries. If the global store is unreachable, each region enforces a strict per-region cap derived from the plan quota divided by three. For a paying plan of 600 requests per minute, each region allows a maximum of 200 requests per minute. For free accounts limited to 60 requests per minute, each region allows 20 requests per minute. This ensures that even in a total storage outage, the total burst allowed across all three regions is exactly the plan quota (3 x 200 = 600). The design avoids over-admission during outages by relying solely on these local hard limits, ensuring the API remains available without exceeding the contractual burst capacity.\n\nClient visibility is managed through standard HTTP headers. The X-RateLimit-Limit header indicates the plan's maximum rate (e.g., 600/min). The X-RateLimit-Remaining header reflects the tokens remaining in the *local* bucket, which is an approximation of the global state. During a storage outage, the Remaining header will accurately reflect the local hard limit (e.g., 20 for free users), providing a conservative view. If a client exhausts their local tokens, they receive a 429 Too Many Requests response with a Retry-After header indicating the seconds until replenishment. Clients must implement exponential backoff to avoid thundering herds, understanding that the Remaining count is volatile and subject to race conditions in the healthy path.\n\nThe design's primary failure mode is over-admission during normal operation due to the lack of synchronous global checks. In a healthy state, a malicious or poorly behaved client can send requests to all three regions simultaneously, effectively tripling their quota (e.g., 1,800 requests for a paying plan) before the global sync corrects the balance. The design accepts this inaccuracy as necessary to meet the latency and availability constraints. To mitigate abuse, the background sync worker performs aggressive reconciliation; however, this does not prevent the initial burst. The system explicitly trades strict global consistency for low latency, accepting that legitimate bursty clients may occasionally trigger limits due to local caching delays, while abusive clients are throttled by the hard per-region caps during outages or slow-sync periods.\n\nInaccuracies in the design include the potential for quota bypass via region hopping. If a client consumes their full 600-quota in Region A and immediately switches to Region B before the invalidation propagates, they may access a fresh bucket. This is inherent to the eventual-consistency model. The 1.5x figure mentioned in prior assessments was erroneous; with hard per-region caps of one-third of the quota, the total allowed during an outage is exactly 1.0x the plan quota (3 regions x 200/min = 600). During normal operation, however, the worst-case over-admission remains N times the quota due to independent local buckets. The design does not implement sliding window counters, as they would violate the latency budget; instead, it relies on the bounded local bursts and async reconciliation to maintain system stability.\n\nRetry logic must account for the probabilistic nature of the rate limit. When a client receives a 429, the Retry-After header should suggest waiting until the next token refill cycle or the completion of a sync window, whichever is shorter. Clients cannot rely on X-RateLimit-Remaining being accurate across regions; they must treat it as a local hint. During a storage outage, clients will eventually hit the hard per-region cap (e.g., 20 requests for free users), receiving 429s immediately after the local bucket empties. The system ensures that in this degraded state, the client cannot bypass the limit by switching regions, as each region independently enforces its one-third share of the total quota.\n\nThis design satisfies the success criteria by providing a named algorithm (Local-First Token Bucket) that fits bursty clients, defining clear state management with explicit inaccuracy bounds, handling storage failures via bounded local limits, and specifying standard retry headers. The critical trade-off is accepting N-times over-admission during normal operation to preserve sub-five-millisecond latency. For paying plans, this means a risk of up to 1,800 requests being processed if distributed across regions, mitigated by the hard per-region caps during outages. The system prioritizes availability and low latency over strict global consistency, which is the required trade-off given the constraints.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.0015190000000000002,
+    "elapsedMs": 68823,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 923,
+  "wordBudget": 900
+}

@@ -1,0 +1,221 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:37:49.629Z",
+  "spentUsd": 0.0022884000000000003,
+  "outcome": "answered",
+  "text": "For on-device storage, use SQLite as the relational store for metadata and attachment references, paired with a local file system directory for binary attachments up to 10 MB. This choice balances query performance for the UI with the structural simplicity required for syncing. The primary alternative, Realm, is rejected because its internal storage format is proprietary and harder to inspect or migrate if the sync layer evolves, whereas SQLite provides transparent, standard SQL access. Crucially, do not store the CRDT state directly in SQLite blobs; instead, use a specialized embedded CRDT library like Automerge or Yjs (via SQLite-backed persistence) which maintains its own internal tree structure for text and metadata. This separation allows the database to handle efficient lookups of note titles while the CRDT engine handles the complex character-level merging logic. Attachments are stored as raw files on disk, with SQLite holding only the file path and a content hash to detect duplicates or corruption.\n\nFor synchronization without a server, implement a character-level Conflict-Free Replicated Data Type (CRDT), specifically using a library like Automerge. This choice is superior for local-first notes because it guarantees convergence of text state regardless of edit order, eliminating the need for a central authority during offline periods. Unlike Operational Transformation, which requires complex compatibility transformations on every insert/delete pair, CRDTs rely on commutative operations and unique IDs for each insertion, ensuring that two devices editing the same note offline will produce identical final states upon sync. Reject simple Last-Write-Wins (LWW) strategies because they silently discard text from one device when conflicts arise, violating the user's expectation that no text is lost. The CRDT approach ensures that every character inserted on either device is preserved in the merged result, even if it results in an interleaved display.\n\nWhen concurrent edits are reconciled, the CRDT library automatically merges the operation logs from both devices into a single coherent state. For text, this often results in 'interleaved' output if two users insert text at the same logical position; for example, inserting 'A' on Device 1 and 'B' on Device 2 might result in 'AB' or 'BA' deterministically based on device ID, but no characters are lost. To address the poor user experience of unreadable interleaved text, implement a visible conflict UI. When a merge occurs, display the merged note with clear markers indicating which parts originated from which device. Crucially, retain pre-merge snapshots per divergence. The user should see a 'Conflict History' view for notes that have undergone divergence, allowing them to manually choose between the local version and the remote version if the auto-merge produces unintelligible text. This selection restores the chosen snapshot as a new edit, which is then merged by the CRDT engine. For metadata fields like titles, treat concurrent edits as conflicts just like text; do not silently discard one title. Surface these conflicts to the user via the same interface, ensuring no data is lost silently.\n\nThe migration path from no server to hosted sync begins by treating the local database as the single source of truth from day one. Implement a 'Sync Token' or 'Last Synced Timestamp' field in the SQLite schema, initialized to null. When you introduce the backend, require users to create an account via email or social login. Upon first login, the app sends its entire CRDT state for all notes and attachment bytes to the server. For attachments up to 10 MB, upload content-addressed bytes using chunked uploads with resume capability. The server indexes these by their content hash; if a hash exists, it is reused; otherwise, it is stored. The handshake completes only when referenced attachments are present or marked pending. Because the server starts with a clean slate for each new user, there is no risk of pre-existing conflicts on the server side. Existing users who never log in continue to function fully offline, as the app logic remains split between 'local only' and 'sync enabled'. This design avoids manual migration because every note and attachment is already present locally and is merely replicated to the cloud.\n\nTo ensure the migration is seamless for multi-device accounts, the account creation step must handle subsequent device sign-ins carefully. When a second device signs into an existing account, it receives the server's current state. Since the server holds the union of all previous uploads, the new device performs a CRDT merge between its local state and the received server state. This ensures convergence without overwriting data or losing edits from either side. Show a loading indicator during this initial sync but allow the user to continue using the app locally. For attachments up to 10 MB, implement chunked uploads with resume capability to handle poor mobile networks. The key is that the server only becomes involved after the first successful sync. This design avoids manual migration because every note and attachment is already present locally and is merely replicated to the cloud. No data restructuring is required; the server stores exactly what the client has, maintaining a mirror of the local-first model.\n\nThe primary risk is the complexity of implementing a correct CRDT under tight time constraints. To detect this early, build a proof-of-concept in week one that simulates two devices editing the same note offline and then syncing. Measure the time to converge and check for data loss in edge cases like simultaneous deletions of the same character. A second risk is attachment synchronization failure on slow networks. Mitigate this by decoupling text sync from attachment sync; text should sync via a lightweight protocol like HTTP POST, while attachments are queued for background transfer. Test early with simulated poor network conditions to ensure the app remains usable. Finally, the risk of state divergence during the initial server handshake is mitigated by the CRDT merge process itself. Since the server starts empty, it simply accepts the user's local state as truth. No manual conflict resolution is needed at this stage, as there are no conflicting server-side versions to resolve.\n\nTo find out if these risks are real, implement integration tests that simulate multi-device offline scenarios against a mock server before the backend is fully built. These tests should verify that the replay mechanism correctly reconstructs state regardless of the order in which devices connect. Monitor the size of CRDT metadata structures; instead of blindly purging operations, use compaction only after all known replicas have acknowledged a causal frontier, or implement snapshotting with a tombstone-retention policy to maintain convergence for offline devices. For attachments, track upload success rates and retry counts to ensure that no data is lost due to transient network failures. If the CRDT merge logic produces unintelligible text in tests, refine the conflict UI to provide better visual cues for users. By validating these assumptions early with automated tests and simulated environments, you can ensure that the transition from local-first to hosted sync is robust and user-friendly without introducing data loss or significant UX friction.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 855,
+        "costUsd": 0,
+        "latencyMs": 15316,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2106,
+            "outputTokens": 1776,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011118
+          },
+          "latencyMs": 9677,
+          "attempts": 1,
+          "costUsd": 0.0011118,
+          "findings": [
+            {
+              "where": "Because the local data has never left the device, the server starts with a clean slate for that user, replaying the history to build its authoritative copy",
+              "problem": "The migration claim is inconsistent: the answer says the sync token is 'initialized to null or zero' and that the server replays 'operations performed after that timestamp', but if the app never recorded operations (only state), there is no operation history to replay; the design also never says whether existing notes are uploaded as full state.",
+              "severity": "blocking",
+              "fix": "Specify that the local store keeps a replayable op log or full CRDT state from day one, that the first sync uploads full state for every existing note, and that this upload is idempotent and resumable for large attachment sets."
+            },
+            {
+              "where": "For on-device storage, you should use SQLite ... The key reason to reject simple JSON files or Realm ... scalability and transactional integrity under concurrent writes",
+              "problem": "The answer leans on scalability and concurrent-write arguments that do not fit a single-user local app with two developers; it never addresses how SQLite interacts with the sync layer (where CRDT state, op logs and vector clocks would live) or whether the CRDT library (Yjs/Automerge) persists its own state, so the storage choice is not tied to the sync design.",
+              "severity": "major",
+              "fix": "State where CRDT document state and operation logs are persisted (e.g., Yjs/Automerge binary state in SQLite rows, or the library's own store), explain how attachments are referenced from that state, and justify the storage choice against the actual sync design rather than generic scalability."
+            },
+            {
+              "where": "implement CRDTs ... specifically an Operational Transformation-inspired approach or a vector clock-based system like Yjs or Automerge",
+              "problem": "Operational Transformation and vector-clock systems are conflated with CRDTs and with Yjs/Automerge, which are CRDT libraries rather than vector-clock systems; the recommendation does not commit to one library, so the team cannot act on it, and the choice materially affects the storage and migration design.",
+              "severity": "major",
+              "fix": "Pick one concrete CRDT library for text, state why it fits the offline two-device requirement, and drop the OT/vector-clock alternative or explain precisely how it would differ."
+            },
+            {
+              "where": "use a 'last-write-wins' fallback for metadata fields (like title or tags) while keeping content merged",
+              "problem": "Claiming CRDTs 'handle insertions and deletions naturally' and that 'well-implemented CRDTs rarely require manual intervention' is asserted without basis; character-level merges of two offline edits yield interleaved text that is often hard to read, and the answer gives the user no concrete conflict UI beyond a vague 'diff view'.",
+              "severity": "major",
+              "fix": "Specify what the user sees: e.g., merged text kept as one note with a visible marker or a conflict history, the rule for deleted-vs-edited text, and how the app shows that a merge happened; acknowledge that interleaving is a known outcome of character-level merges."
+            },
+            {
+              "where": "ensure that when a user first logs in, the server pulls the most recent version from any connected device or prompts the user to choose a base version",
+              "problem": "The server pulling from 'any connected device' contradicts the offline-first model and the no-server origin, and prompting the user to choose a base version reintroduces the data-loss UX the requirement forbids; the answer does not reconcile this with CRDT merging.",
+              "severity": "major",
+              "fix": "Replace the base-version prompt with CRDT merge of the uploaded states at first login, so no user choice is needed and no text is discarded; drop the server-pulls-from-devices idea."
+            },
+            {
+              "where": "The migration is invisible because the app logic remains split between 'local only' and 'sync enabled'",
+              "problem": "The claim that migration is invisible and needs no restructuring is asserted but the answer never addresses that existing users' attachments (up to 10 MB each) must also be uploaded, nor the account-creation step that introduces identity, which users will notice.",
+              "severity": "major",
+              "fix": "Describe the account-creation step explicitly, how existing attachments are uploaded in the background, and what happens to a user who never signs in, showing which parts are truly invisible and which need a one-time prompt."
+            },
+            {
+              "where": "Attachment synchronization latency or failure on slow mobile networks ... Mitigate this by decoupling text sync from attachment sync",
+              "problem": "The answer does not address attachment conflicts at all: two devices replacing or editing the same attachment offline is not covered by the CRDT text merge, and the requirement is 'not to lose text' but still leaves attachments unspecified.",
+              "severity": "minor",
+              "fix": "State how attachments are versioned and conflicted (e.g., content-addressed immutable blobs with both kept on conflict) and that attachment conflicts never overwrite each other."
+            },
+            {
+              "where": "Early detection involves writing integration tests that simulate a 'multi-device offline then online' scenario against your mock server backend",
+              "problem": "The risk section says to test convergence in week one, but gives no concrete success threshold or measured failure signal for whether the CRDT choice is biting, such as data-loss counts or conflict-marker frequency on real edit traces.",
+              "severity": "minor",
+              "fix": "Define measurable early signals: zero lost characters across a randomized offline-edit test corpus, convergence in a set number of steps, and the rate of interleaved merges on realistic edit traces, with a go/no-go threshold."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2982,
+            "outputTokens": 1305,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 21914,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1055,
+          "costUsd": 0,
+          "text": "For on-device storage, use SQLite as the relational store for metadata and references, paired with a local file system directory for binary attachments up to 10 MB. This choice balances query performance for the UI with the structural simplicity required for syncing. The primary alternative, Realm, is rejected because its internal storage format is proprietary and harder to inspect or migrate if the sync layer evolves, whereas SQLite provides transparent, standard SQL access. Crucially, do not store the CRDT state directly in SQLite blobs; instead, use a specialized embedded CRDT library like Automerge or Yjs (via SQLite-backed persistence) which maintains its own internal tree structure for text and metadata. This separation allows the database to handle efficient lookups of note titles while the CRDT engine handles the complex character-level merging logic. Attachments are stored as raw files on disk, with SQLite holding only the file path and a content hash to detect duplicates or corruption.\n\nFor synchronization without a server, implement a character-level Conflict-Free Replicated Data Type (CRDT), specifically using a library like Automerge. This choice is superior for local-first notes because it guarantees convergence of text state regardless of edit order, eliminating the need for a central authority during offline periods. Unlike Operational Transformation, which requires complex compatibility transformations on every insert/delete pair, CRDTs rely on commutative operations and unique IDs for each insertion, ensuring that two devices editing the same note offline will produce identical final states upon sync. Reject simple Last-Write-Wins (LWW) strategies because they silently discard text from one device when conflicts arise, violating the user's expectation that no text is lost. The CRDT approach ensures that every character inserted on either device is preserved in the merged result, even if it results in an interleaved display.\n\nWhen concurrent edits are reconciled, the CRDT library automatically merges the operation logs from both devices into a single coherent state. For text, this often results in 'interleaved' output if two users insert text at the same logical position; for example, inserting 'A' on Device 1 and 'B' on Device 2 might result in 'AB' or 'BA' deterministically based on device ID, but no characters are lost. To address the poor user experience of unreadable interleaved text, implement a visible conflict UI. When a merge occurs, display the merged note with clear markers indicating which parts originated from which device. For metadata fields like titles, use a deterministic Last-Write-Wins rule based on vector clocks to avoid ambiguity. The user should see a 'Conflict History' view for notes that have undergone divergence, allowing them to manually choose between the local version and the remote version if the auto-merge produces unintelligible text. This ensures transparency; while the system prevents data loss, it empowers the user to clean up logical conflicts.\n\nThe migration path from no server to hosted sync begins by treating the local database as the single source of truth from day one. Implement a 'Sync Token' or 'Last Synced Timestamp' field in the SQLite schema, initialized to null. When you introduce the backend, require users to create an account via email or social login. Upon first login, the app sends its entire CRDT state for all notes and attachment file paths to the server. The server accepts this as the initial authoritative state, creating empty replicas that are immediately overwritten by the uploaded data. This upload must be idempotent; if interrupted, the user can retry without duplicating content or corrupting the database. Because the server starts with a clean slate for each new user, there is no risk of pre-existing conflicts on the server side. Existing users who never log in continue to function fully offline, as the app logic remains split between 'local only' and 'sync enabled'.\n\nTo ensure the migration is seamless, the account creation step should be unobtrusive. Upon first login, trigger a background sync of all notes and attachments. Show a loading indicator but allow the user to continue using the app locally during the initial upload. For attachments up to 10 MB, implement chunked uploads with resume capability to handle poor mobile networks. If a user never signs in, they experience zero friction; the hosted service simply does not affect their local state. The key is that the server only becomes involved after the first successful sync. This design avoids manual migration because every note and attachment is already present locally and is merely replicated to the cloud. No data restructuring is required; the server stores exactly what the client has, maintaining a mirror of the local-first model.\n\nThe primary risk is the complexity of implementing a correct CRDT under tight time constraints. To detect this early, build a proof-of-concept in week one that simulates two devices editing the same note offline and then syncing. Measure the time to converge and check for data loss in edge cases like simultaneous deletions of the same character. A second risk is attachment synchronization failure on slow networks. Mitigate this by decoupling text sync from attachment sync; text should sync via a lightweight protocol like HTTP POST, while attachments are queued for background transfer. Test early with simulated poor network conditions to ensure the app remains usable. Finally, the risk of state divergence during the initial server handshake is mitigated by the CRDT merge process itself. Since the server starts empty, it simply accepts the user's local state as truth. No manual conflict resolution is needed at this stage, as there are no conflicting server-side versions to resolve.\n\nTo find out if these risks are real, implement integration tests that simulate multi-device offline scenarios against a mock server before the backend is fully built. These tests should verify that the replay mechanism correctly reconstructs state regardless of the order in which devices connect. Monitor the size of CRDT metadata structures; if they grow excessively large over time, consider purging obsolete operations periodically while maintaining convergence guarantees. For attachments, track upload success rates and retry counts to ensure that no data is lost due to transient network failures. If the CRDT merge logic produces unintelligible text in tests, refine the conflict UI to provide better visual cues for users. By validating these assumptions early with automated tests and simulated environments, you can ensure that the transition from local-first to hosted sync is robust and user-friendly without introducing data loss or significant UX friction.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2479,
+            "outputTokens": 1831,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011766
+          },
+          "latencyMs": 9879,
+          "attempts": 1,
+          "costUsd": 0.0011766,
+          "findings": [
+            {
+              "where": "the CRDT library automatically merges the operation logs... no characters are lost. ... the risk of state divergence during the initial server handshake is mitigated by the CRDT merge process itself",
+              "problem": "The migration design has the server 'accept this as the initial authoritative state, creating empty replicas that are immediately overwritten by the uploaded data'. Overwriting replicas is not a CRDT merge and conflicts with the claim that the merge process mitigates divergence. It also leaves unaddressed the case where a user already has a server account and signs in on a second device that holds different local notes, which is the realistic path for multi-device users.",
+              "severity": "blocking",
+              "fix": "Describe the actual merge when a second device with its own local notes first connects to an account that already holds state: the CRDT union of both replicas, with no overwrite, and the rule for note-ID collisions between devices."
+            },
+            {
+              "where": "For synchronization without a server, implement a character-level Conflict-Free Replicated Data Type (CRDT)... Reject simple Last-Write-Wins (LWW) strategies because they silently discard text",
+              "problem": "The answer rejects LWW for text but then prescribes LWW with vector clocks for titles, which silently discards one device's title on concurrent edits. This contradicts the stated principle that no user edits should be lost and is never reconciled with the 'no text lost' criterion.",
+              "severity": "major",
+              "fix": "Make title (and other metadata) conflicts also CRDT-merged, or surface concurrent title edits to the user as a conflict rather than silently choosing a winner, and state explicitly what happens to the discarded title."
+            },
+            {
+              "where": "This ensures transparency; while the system prevents data loss, it empowers the user to clean up logical conflicts... Conflict History view... choose between the local version and the remote version",
+              "problem": "The conflict UI is built around choosing between two whole versions, but the CRDT has already merged them into one state; the 'local version' and 'remote version' no longer exist as separate stored states unless the answer specifies that the pre-merge snapshots are retained. The answer never says how those snapshots are kept or how the view is derived from the CRDT history.",
+              "severity": "major",
+              "fix": "Specify that the pre-merge heads/snapshots are retained (or reconstructable from CRDT history) per divergence, and describe how a user-selected version is restored as a new edit that is itself merged."
+            },
+            {
+              "where": "Upon first login, the app sends its entire CRDT state for all notes and attachment file paths to the server... Because the server starts with a clean slate for each new user, there is no risk of pre-existing conflicts",
+              "problem": "Sending 'file paths' for attachments is not a sync of attachments: local paths are device-specific and meaningless to the server. The attachment bytes (up to 10 MB each) must be uploaded and content-addressed, which the answer only mentions later as 'chunked uploads' without tying them to the handshake, so the claim that the migration 'merely replicates' everything is unsupported.",
+              "severity": "major",
+              "fix": "Specify that attachments are uploaded by content hash with their bytes, the server indexes them by hash, and the handshake only completes once referenced attachments are present or explicitly marked pending."
+            },
+            {
+              "where": "Monitor the size of CRDT metadata structures; if they grow excessively large over time, consider purging obsolete operations periodically while maintaining convergence guarantees",
+              "problem": "Purging CRDT operation history generally breaks convergence for devices that are offline and still hold older operations; the answer asserts convergence is maintained without a mechanism. This is a false claim about how CRDTs behave.",
+              "severity": "major",
+              "fix": "Replace with a correct approach: compaction only after all known replicas have acknowledged a causal frontier, or snapshotting with a tombstone-retention policy, and state the offline-device case explicitly."
+            },
+            {
+              "where": "Upon first login, trigger a background sync of all notes and attachments... Existing users who never log in continue to function fully offline",
+              "problem": "The answer never states the data model for the local-only to sync-enabled transition in terms of IDs: notes created locally get identifiers that must stay stable across the server, and the answer does not say these IDs are globally unique, which the CRDT merge depends on.",
+              "severity": "minor",
+              "fix": "State that note and character IDs are generated as globally unique (e.g. device ID plus counter or UUID) from day one so later replicas merge without remapping."
+            },
+            {
+              "where": "Text should sync via a lightweight protocol like HTTP POST",
+              "problem": "Text sync over plain HTTP POST of CRDT operations does not address ordering, acknowledgement, or retry of operations across dropped connections; the answer leaves the sync protocol underspecified despite it being a stated success criterion.",
+              "severity": "minor",
+              "fix": "Specify the protocol: operation batches keyed by sequence or version vector, idempotent server-side application, and acknowledgements so the client can retransmit safely."
+            },
+            {
+              "where": "simulate two devices editing the same note offline and then syncing... check for data loss in edge cases like simultaneous deletions of the same character",
+              "problem": "The risk section does not name the principal correctness risk of the recommendation: that interleaved output from concurrent inserts is hard to read and the test plan measures convergence and loss but not readability, so the UX risk the answer itself identified has no early detection criterion.",
+              "severity": "minor",
+              "fix": "Add a measurable readability check (e.g. fraction of concurrent edits producing interleaved text in a scripted corpus) as a week-one test with a threshold that triggers redesign of the conflict UI."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3121,
+            "outputTokens": 1404,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 21507,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1149,
+          "costUsd": 0,
+          "text": "For on-device storage, use SQLite as the relational store for metadata and attachment references, paired with a local file system directory for binary attachments up to 10 MB. This choice balances query performance for the UI with the structural simplicity required for syncing. The primary alternative, Realm, is rejected because its internal storage format is proprietary and harder to inspect or migrate if the sync layer evolves, whereas SQLite provides transparent, standard SQL access. Crucially, do not store the CRDT state directly in SQLite blobs; instead, use a specialized embedded CRDT library like Automerge or Yjs (via SQLite-backed persistence) which maintains its own internal tree structure for text and metadata. This separation allows the database to handle efficient lookups of note titles while the CRDT engine handles the complex character-level merging logic. Attachments are stored as raw files on disk, with SQLite holding only the file path and a content hash to detect duplicates or corruption.\n\nFor synchronization without a server, implement a character-level Conflict-Free Replicated Data Type (CRDT), specifically using a library like Automerge. This choice is superior for local-first notes because it guarantees convergence of text state regardless of edit order, eliminating the need for a central authority during offline periods. Unlike Operational Transformation, which requires complex compatibility transformations on every insert/delete pair, CRDTs rely on commutative operations and unique IDs for each insertion, ensuring that two devices editing the same note offline will produce identical final states upon sync. Reject simple Last-Write-Wins (LWW) strategies because they silently discard text from one device when conflicts arise, violating the user's expectation that no text is lost. The CRDT approach ensures that every character inserted on either device is preserved in the merged result, even if it results in an interleaved display.\n\nWhen concurrent edits are reconciled, the CRDT library automatically merges the operation logs from both devices into a single coherent state. For text, this often results in 'interleaved' output if two users insert text at the same logical position; for example, inserting 'A' on Device 1 and 'B' on Device 2 might result in 'AB' or 'BA' deterministically based on device ID, but no characters are lost. To address the poor user experience of unreadable interleaved text, implement a visible conflict UI. When a merge occurs, display the merged note with clear markers indicating which parts originated from which device. Crucially, retain pre-merge snapshots per divergence. The user should see a 'Conflict History' view for notes that have undergone divergence, allowing them to manually choose between the local version and the remote version if the auto-merge produces unintelligible text. This selection restores the chosen snapshot as a new edit, which is then merged by the CRDT engine. For metadata fields like titles, treat concurrent edits as conflicts just like text; do not silently discard one title. Surface these conflicts to the user via the same interface, ensuring no data is lost silently.\n\nThe migration path from no server to hosted sync begins by treating the local database as the single source of truth from day one. Implement a 'Sync Token' or 'Last Synced Timestamp' field in the SQLite schema, initialized to null. When you introduce the backend, require users to create an account via email or social login. Upon first login, the app sends its entire CRDT state for all notes and attachment bytes to the server. For attachments up to 10 MB, upload content-addressed bytes using chunked uploads with resume capability. The server indexes these by their content hash; if a hash exists, it is reused; otherwise, it is stored. The handshake completes only when referenced attachments are present or marked pending. Because the server starts with a clean slate for each new user, there is no risk of pre-existing conflicts on the server side. Existing users who never log in continue to function fully offline, as the app logic remains split between 'local only' and 'sync enabled'. This design avoids manual migration because every note and attachment is already present locally and is merely replicated to the cloud.\n\nTo ensure the migration is seamless for multi-device accounts, the account creation step must handle subsequent device sign-ins carefully. When a second device signs into an existing account, it receives the server's current state. Since the server holds the union of all previous uploads, the new device performs a CRDT merge between its local state and the received server state. This ensures convergence without overwriting data or losing edits from either side. Show a loading indicator during this initial sync but allow the user to continue using the app locally. For attachments up to 10 MB, implement chunked uploads with resume capability to handle poor mobile networks. The key is that the server only becomes involved after the first successful sync. This design avoids manual migration because every note and attachment is already present locally and is merely replicated to the cloud. No data restructuring is required; the server stores exactly what the client has, maintaining a mirror of the local-first model.\n\nThe primary risk is the complexity of implementing a correct CRDT under tight time constraints. To detect this early, build a proof-of-concept in week one that simulates two devices editing the same note offline and then syncing. Measure the time to converge and check for data loss in edge cases like simultaneous deletions of the same character. A second risk is attachment synchronization failure on slow networks. Mitigate this by decoupling text sync from attachment sync; text should sync via a lightweight protocol like HTTP POST, while attachments are queued for background transfer. Test early with simulated poor network conditions to ensure the app remains usable. Finally, the risk of state divergence during the initial server handshake is mitigated by the CRDT merge process itself. Since the server starts empty, it simply accepts the user's local state as truth. No manual conflict resolution is needed at this stage, as there are no conflicting server-side versions to resolve.\n\nTo find out if these risks are real, implement integration tests that simulate multi-device offline scenarios against a mock server before the backend is fully built. These tests should verify that the replay mechanism correctly reconstructs state regardless of the order in which devices connect. Monitor the size of CRDT metadata structures; instead of blindly purging operations, use compaction only after all known replicas have acknowledged a causal frontier, or implement snapshotting with a tombstone-retention policy to maintain convergence for offline devices. For attachments, track upload success rates and retry counts to ensure that no data is lost due to transient network failures. If the CRDT merge logic produces unintelligible text in tests, refine the conflict UI to provide better visual cues for users. By validating these assumptions early with automated tests and simulated environments, you can ensure that the transition from local-first to hosted sync is robust and user-friendly without introducing data loss or significant UX friction.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.0022884000000000003,
+    "elapsedMs": 78293,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1149,
+  "wordBudget": 900
+}

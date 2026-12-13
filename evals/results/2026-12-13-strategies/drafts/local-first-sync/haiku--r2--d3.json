@@ -1,0 +1,31 @@
+{
+  "problemId": "local-first-sync",
+  "alias": "haiku",
+  "run": 2,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:12:22.512Z",
+  "spentUsd": 0.0008442,
+  "text": "Recommendation: store every note as a local document in an embedded database on each device, with a CRDT (conflict-free replicated data type) as the merge model, and design the sync layer as a pluggable transport from day one so the first release ships with no server at all. Use SQLite as the on-device store, with notes kept as structured rows (or a serialized CRDT document per note) and attachments stored as content-addressed blobs in the filesystem, referenced by SHA-256 hash from the note record. This keeps the app fully usable offline, gives the team one storage format for phone and laptop, and means the hosted service later is just another replica that speaks the same protocol.\n\nWhy SQLite and a CRDT: SQLite is mature on iOS, Android, macOS, Windows and Linux, is well understood by two developers, and handles the text-plus-metadata workload easily. Storing large binary attachments inside the database is a mistake at a 10 MB ceiling, because it bloats the database, slows backups and makes partial sync awkward; content-addressed files avoid all three problems and deduplicate identical images. For merging, a text CRDT (for example Automerge or Yjs for the note body, with last-writer-wins registers for titles and tags) guarantees that two devices editing the same note while offline converge to the same result without a server deciding anything. Rejected alternatives: a server-authoritative model (last write wins on the server) fails the explicit requirement that text is not lost, because whole-note overwrites silently discard one device's edits; a plain file sync through iCloud Drive or Dropbox is tempting but gives opaque whole-file conflict copies, is hard to use with attachments, and ties the product to a vendor. A custom operational-transform engine was also rejected: it is a large correctness risk for a two-person team.\n\nConcurrent edits: each note body is a CRDT, so character-level inserts and deletes from both devices merge automatically when they reconnect. Users will not see a conflict dialog for ordinary text edits. Where a true semantic conflict exists (the same title changed to two different values), last-writer-wins by a hybrid logical clock picks one value deterministically, and the losing value is kept in a note history entry so nothing is destroyed. Attachments are immutable and content-addressed, so two devices adding different attachments simply produce a union. Deletion is a tombstone, and a note deleted on one device but edited on another is restored with a visible notice rather than silently resurrected or silently lost. What the user sees: a quiet banner such as 'This note was edited on two devices; we merged your changes,' with a one-tap view of the merged history. Users should only be asked to choose when the system genuinely cannot decide, and that case should be rare enough to design carefully later.\n\nMigration path: because the on-device format is already a CRDT with stable identifiers, the hosted service requires no data transformation. Phase one ships local-only with a sync protocol defined but no endpoint, and an export/import file format for manual backup. Phase two adds an optional sync transport, for example a user-supplied folder or a self-hosted endpoint, which lets early power users test sync and surfaces protocol bugs without any hosted infrastructure. Phase three turns on the hosted service: the app simply begins syncing its existing change log to the new endpoint after the user signs in, and the server accepts the same operations. Users who never sign in keep working unchanged. The key discipline is that the change log and document identifiers must be stable from release one, and that the app never depends on the server being present.\n\nRisks and early detection: the largest risk is that CRDT merges produce surprising interleavings for prose, so text from two devices appears jumbled even though nothing was lost. Detect this by recording real two-device editing sessions in a dogfood group in the first two months and reviewing the merged output by hand. A second risk is storage growth: CRDT history can make documents much larger than their text, and 10 MB attachments multiply across devices. Measure document size against edit count with synthetic workloads early and set a compaction policy before launch. A third risk is clock skew on phones producing wrong last-writer-wins outcomes; log the chosen winner and any discarded values in a debug view and watch for user reports. Finally, the team should not assume the protocol is right because it passes unit tests: build a small fault-injection harness that drops, duplicates and reorders sync messages, and run it continuously. If any of these risks materialise in the dogfood period, the fallback is to keep the local storage and switch the merge model for the affected field, which is far cheaper than changing the storage format after customers arrive.",
+  "words": 792,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 987,
+      "outputTokens": 1491,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008442
+    },
+    "latencyMs": 9427,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

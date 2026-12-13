@@ -1,0 +1,33 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:02:36.938Z",
+  "spentUsd": 0.0022443000000000003,
+  "outcome": "answered",
+  "text": "Recommendation: use a split. Contracts from clients with written consent on file go to a hosted API using a mid-tier model, under a data processing agreement with zero-retention and no-training terms. Contracts from non-consenting clients, and from any client whose consent cannot be verified, go to a locally run open-weight model on one dedicated workstation with a 24GB GPU, with no outbound network path for that content. Routing is enforced by the pipeline reading a consent flag in the intake system, so nobody has to remember which client is which.\n\nReasoning: the clause forbids sharing contract text with any third party, and an API provider is a third party, so the API cannot touch non-consenting contracts. Running everything locally would satisfy the clause but needs more hardware for the same volume and tends to produce weaker summaries on 80-page documents. The split uses the cheaper, stronger API where it is permitted and keeps the local path as a full fallback that also covers API outages and price changes. Local-only is the right answer if consent turns out to be rare or the API terms prove unacceptable.\n\nCost model, with assumptions visible: 300 contracts a month, averaging 45 pages at about 500 tokens per page, gives about 22,500 input tokens per contract. Adding 30 per cent for chunking and prompts gives about 30,000 input tokens and about 1,500 output tokens. Assume a mid-tier API priced at $3 per million input tokens and $15 per million output tokens, which is about $0.11 per contract. Assume 60 per cent consent, so about 180 contracts a month go to the API, costing about $20; doubling that for retries and price variance gives about $40.\n\nThe local share is about 120 contracts a month. A workstation costing about $2,500 amortised over 36 months is about $70 a month. Power at roughly 400W under load for about 8 processing hours a month is a few dollars, and I allow $5. Open-weight models and inference software are free. Storage, encrypted backup and basic monitoring come to about $15 a month. The total is roughly $40 + $75 + $15 = $130 a month, leaving about $170 of headroom against the $300 ceiling. Staff time, one day a week, is assumed to be existing salaried capacity and is outside this cash budget, but it is the real constraint and is tracked separately.\n\nQuality checks before anyone relies on a summary: build a gold set of about 40 contracts spanning lengths and types. A lawyer writes reference answers for a fixed field list: parties, effective date, term, renewal, termination notice, liability cap, indemnity, governing law, payment terms, and any unusual clauses. Run both paths on the gold set and score each field as correct, incorrect, or missing. Acceptance requires at least 95 per cent correct on critical fields, zero invented clauses, and page citations on every claim. In production, every summary must cite pages. Staff check a random 10 per cent sample, plus every summary with a blank critical field or a low-confidence flag. Any error found raises the sample rate for that contract type, and the gold set is re-scored monthly with about 10 new contracts.\n\nCaveats and open questions: the consent register must be accurate and reviewed, because a mislabelled client is the main legal risk. Scanned PDFs need OCR, and OCR errors degrade both paths. The API provider's terms must be read and confirmed in writing, not assumed. The local model may fail the acceptance threshold on long agreements, in which case the firm must either accept more manual review or narrow the local scope. The single staff member is a single point of failure, so a second person needs basic training and the runbook must be written down. Summaries are reading aids and do not replace lawyer review. The workstation needs full-disk encryption, restricted access, and no general internet exposure.\n\nWhat would change the recommendation: volume above roughly 1,000 contracts a month would push the local path toward multiple GPUs and could break the budget, so the firm would need to shift volume to the API where consent allows or renegotiate scope. If consent rises above about 90 per cent, API-only is cheaper and probably better, and the hardware can be redeployed. If consent falls below about 20 per cent, the local path must scale and may need a stronger GPU. A tripling of API prices still fits the budget at 60 per cent consent, at about $210 a month, so price changes matter mainly if they coincide with volume growth. A local quality shortfall on the gold set triggers reassessment.\n\nHow the firm would notice: a monthly cost dashboard combining API billing, the power meter, and hardware depreciation; a monthly reconciliation of the consent register against routing logs, which should show zero non-consenting contracts sent to the API; queue times and backlog reports, which reveal capacity problems early; trends in sampled error rates from the production review; and the staff member's time log, which flags when the one-day-a-week allocation is no longer enough.",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2690,
+    "usage": {
+      "inputTokens": 1053,
+      "outputTokens": 4278,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 2680,
+      "costUsd": 0.0022443000000000003
+    },
+    "latencyMs": 22057,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "words": 839,
+  "wordBudget": 900
+}

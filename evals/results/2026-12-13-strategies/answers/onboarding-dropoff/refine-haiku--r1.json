@@ -1,0 +1,191 @@
+{
+  "problemId": "onboarding-dropoff",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:23:02.583Z",
+  "spentUsd": 0.00452052,
+  "outcome": "answered",
+  "text": "Recommendation: spend the first two weeks confirming where the 40 % loss actually concentrates, then run one primary experiment that reorders and defers rather than removes steps. A second experiment is specified below but can only run in the window if traffic is split three ways, which weakens its read, so it is treated as a conditional follow-on. The most likely fix is moving the connect-a-data-source step out of the critical path, because it typically demands the most credentials, permissions and data, and small teams often cannot finish it in one sitting. Nothing is removed: the step is deferred, and a sample dataset lets users still reach a first dashboard.\n\nRanked likely causes. (1) Connect a data source: highest friction, needing credentials, permissions and data the user may not have at hand. Confirming evidence is a steep step-4 drop made up mostly of users who reached step 4 and stopped, plus many abandoned connection attempts in event logs. It is ruled out if step-4 completion among those who start it is high and the loss happens before it. (2) Invite teammates: a single-user team cannot invite anyone, and many small-team sign-ups are individuals testing the product. Confirming evidence is a drop concentrated at step 3 among users who skip invites, with completion rising sharply for teams that invite at least one person. It is ruled out if completion is flat across invite and no-invite paths. (3) First dashboard: a blank builder with no data is a cold start, and this step only makes sense after step 4. Confirming evidence is a step-5 drop that is worse when the connection succeeded but nothing was built. (4) Account creation and workspace naming: these are short and low-stakes, so a large drop here more likely signals form errors, verification-email delays or forced naming choices. Confirming evidence is a drop within minutes of sign-up alongside error events. (5) Cross-step timing: users who return after a day may stall at email verification or session expiry, which the funnel alone cannot separate from genuine abandonment.\n\nTwo-week diagnostic plan. Week one: segment the existing funnel by sign-up source, team-size field, device and time-to-next-step, and check error and latency logs at each step. Compute median and 75th-percentile time between steps to separate slow steps from abandoned ones, and confirm which non-completers ever returned. Week two: run five to eight short interviews with recent non-completers recruited by email, asking what they expected after sign-up and what stopped them; add a one-question exit prompt on the step where most users leave. The designer produces a click-through of the reordered flow to test with the same people. The goal is a ranked list with a clear leading suspect, not proof, since samples will be small.\n\nSchedule. Weeks one and two are diagnostic. Week three is Experiment A running on traffic; it reads at the end of week four, when the team also makes the ship decision. Experiment B, a follow-on, cannot complete inside the four-week budget on its own, because a two-week read started in week four would finish after the deadline.\n\nExperiment A (weeks three to four): defer connect-a-data-source. Hypothesis: because the connection step blocks teams without immediate data access, moving it after the first dashboard, populated with sample data, will raise setup completion. Control is the current order. Variant is invite, then first dashboard on sample data, then connect a source as an optional prompt. Setup completion must be defined identically in both arms, for example all five steps completed or explicitly skipped, so the metric is not inflated by the variant simply counting a deferred step differently. Primary metric: setup completion within seven days. Co-primary guardrail: activation of a dashboard built on a real connected source, which shows whether deferral produces real value rather than sample-data tourists.\n\nExperiment B (conditional, weeks three to four if three-way split is feasible): make invite optional and surface it after the first dashboard. Hypothesis: solo testers are blocked by a step they cannot act on, so making invite skippable with a later prompt will raise completion among single-user teams. Control is the current order; variant is first dashboard reachable before invite. Primary metric: setup completion within seven days among single-user sign-ups. Sample: at 1,200 sign-ups a month, roughly 300 sign-ups per arm over two weeks at a 60 % baseline, which gives a minimum detectable effect of about ten percentage points at 80 % power and alpha 0.05; a three-way split drops this to about 200 per arm and a minimum detectable effect of about twelve points, so B is only informative if the effect is large.\n\nSample arithmetic, stated explicitly. For two proportions with baseline p1 = 0.60 and target p2 = 0.65, alpha 0.05 two-sided and power 0.80, the per-arm sample is approximately (1.96 + 0.84)^2 times [p1(1-p1) + p2(1-p2)] divided by (p2 - p1)^2, which is 7.84 times 0.4800 divided by 0.0025, or about 1,505 per arm, about 3,000 in total. At 1,200 sign-ups a month, that is roughly ten weeks of traffic, so a five-point lift cannot be read in two weeks. Inverting the same formula for about 300 per arm gives a minimum detectable effect of roughly (2.80) times sqrt(2 times 0.24 divided by 300) = about 0.10, so the achievable minimum detectable effect in the two-week read is about ten percentage points, not fifteen. Only a large effect of about ten points or more is measurable here, and the decision memo should say so.\n\nDeciding what to ship at week four. Pre-register the decision rule before results arrive. Ship the variant if the primary metric improves with a confidence interval whose lower bound is above zero and no guardrail, namely dashboard activation on connected sources, support tickets, or day-30 retention, degrades beyond a set margin. If the result is positive but the interval crosses zero, the decision is inconclusive: do not ship the full change, but ship the low-risk parts the diagnostic supported strongly, such as clearer error messages, and keep the variant on a holdout while more data accrues. If the result is negative or flat with a tight interval, revert and treat the second-ranked cause as the next hypothesis. Whatever ships, keep a permanent holdout of about ten percent so the effect can be re-checked after launch.\n\nMain caveats. Traffic is too low for fine-grained tests, so prefer changes with large expected effects and accept that small effects will stay unresolved within four weeks. The funnel cannot distinguish users who never intended to finish from those who were blocked, and interviews only partly address this. Deferring steps can shift drop-off to later stages where it is harder to see, so track day-30 activation, not just setup completion. Open questions: what share of sign-ups are solo testers versus real teams, whether the connection step can be partly completed or offered with sample data, and whether engineering can ship feature flags for step order within the four weeks.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 874,
+        "costUsd": 0.0009513999999999999,
+        "latencyMs": 10376,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2272,
+            "outputTokens": 1318,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0008994000000000001
+          },
+          "latencyMs": 7344,
+          "attempts": 1,
+          "costUsd": 0.0008994000000000001,
+          "findings": [
+            {
+              "where": "Experiment A sample paragraph: \"about 600 per arm over two weeks is tight, so detect a five-point lift from a 60 % baseline at 80 % power and alpha 0.05, which needs roughly 1,400 per arm, so plan for a three-week read\"",
+              "problem": "The sample arithmetic is inconsistent with the stated plan: two weeks of ~1,200/month gives ~600 total, i.e. ~300 per arm, not 600 per arm. Detecting 60%→65% at 80% power and alpha 0.05 needs roughly 1,500 per arm, so the full ~3,000 needed is about 10 weeks of traffic, not three weeks. The claim that a three-week read suffices is wrong.",
+              "severity": "blocking",
+              "fix": "Recompute the per-arm sample from the baseline and lift, convert to weeks of traffic at ~600 sign-ups per two weeks split across two arms, and state the real read duration or the minimum detectable effect achievable in two weeks; adjust the plan to match."
+            },
+            {
+              "where": "Week-one diagnostic and the overall two-week plan",
+              "problem": "The diagnostic is scoped to two weeks, but the constraint is that each experiment needs two weeks to read, and experiments A and B are placed in weeks three to four. Experiment B is said to run only if A is conclusive, but the timeline has no room for B within four weeks, and the answer does not reconcile this with the four-week budget.",
+              "severity": "major",
+              "fix": "Lay out a week-by-week schedule showing when each experiment starts and reads, confirm that the four-week limit allows both or explicitly state that only one experiment can complete and that B is out of scope."
+            },
+            {
+              "where": "Experiment A variant: \"connect a source as an optional prompt\" alongside \"first dashboard on sample data\"",
+              "problem": "Deferring the connection while offering a sample dataset changes the first dashboard's content and value, so the primary metric (setup completion) can rise because the setup definition changes, not because users reach value. The metric is not comparable across arms unless setup completion is defined identically for both.",
+              "severity": "major",
+              "fix": "Define setup completion identically across control and variant (for example, all five steps done or explicitly skipped), and track activation of a real connected dashboard as a guardrail or co-primary metric."
+            },
+            {
+              "where": "Cause ranking, item (1): \"it typically requires the most credentials... small teams often lack the data access\"",
+              "problem": "The ranking of connect-a-data-source as most likely is asserted from general plausibility, not from the team's data; the answer never flags that this is a prior, and the experiment A hypothesis is built entirely on it.",
+              "severity": "minor",
+              "fix": "State explicitly that the ranking is a hypothesis, and name the funnel signature that would confirm it (a step-4 drop among users who started a connection) before committing experiment A to it."
+            },
+            {
+              "where": "Deciding what to ship: \"ship the low-risk parts that the diagnostic supported strongly, such as clearer error messages\"",
+              "problem": "Shipping partial changes on an inconclusive test contradicts the pre-registered rule and the claim that inconclusive results do not ship the full change; the answer also assumes error-message changes were supported by the diagnostic, which the diagnostic plan does not test.",
+              "severity": "minor",
+              "fix": "Specify which diagnostic evidence must have been observed before a partial ship is allowed, and pre-register the criteria rather than leaving the partial-ship decision open."
+            },
+            {
+              "where": "Diagnostic week two: \"Use the designer to produce a click-through of the setup flow to test the reordered version with the same people\"",
+              "problem": "A click-through prototype tests comprehension of an order, not whether deferring connection changes completion, and five to eight interviews cannot validate a reordered flow; the answer presents this as a test of the reordered version without caveat.",
+              "severity": "minor",
+              "fix": "Label the click-through as a comprehension check only and make clear it cannot establish a completion effect."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3119,
+            "outputTokens": 1923,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0012841600000000001
+          },
+          "latencyMs": 8321,
+          "attempts": 1,
+          "truncated": false,
+          "words": 994,
+          "costUsd": 0.0012841600000000001,
+          "text": "Recommendation: spend the first two weeks confirming where the 40 % loss actually concentrates, then run one primary experiment that reorders and defers rather than removes steps, with a second experiment only if time allows. The most likely fix is moving the connect-a-data-source step out of the critical path, because it typically demands the most credentials, permissions and data, and small teams often cannot finish it in one sitting. Nothing is removed: the step is deferred, and a sample dataset lets users still reach a first dashboard.\n\nRanked likely causes. (1) Connect a data source: highest friction, needing credentials, permissions and data the user may not have at hand. Confirming evidence is a steep step-4 drop made up mostly of users who reached step 4 and stopped, plus many abandoned connection attempts in event logs. It is ruled out if step-4 completion among those who start it is high and the loss happens before it. (2) Invite teammates: a single-user team cannot invite anyone, and many small-team sign-ups are individuals testing the product. Confirming evidence is a drop concentrated at step 3 among users who skip invites, with completion rising sharply for teams that invite at least one person. It is ruled out if completion is flat across invite and no-invite paths. (3) First dashboard: a blank builder with no data is a cold start, and this step only makes sense after step 4. Confirming evidence is a step-5 drop that is worse when the connection succeeded but nothing was built. (4) Account creation and workspace naming: these are short and low-stakes, so a large drop here more likely signals form errors, verification-email delays or forced naming choices. Confirming evidence is a drop within minutes of sign-up alongside error events. (5) Cross-step timing: users who return after a day may stall at email verification or session expiry, which the funnel alone cannot separate from genuine abandonment.\n\nTwo-week diagnostic plan. Week one: segment the existing funnel by sign-up source, team-size field, device and time-to-next-step, and check error and latency logs at each step. Compute median and 75th-percentile time between steps to separate slow steps from abandoned ones, and confirm which non-completers ever returned. Week two: run five to eight short interviews with recent non-completers recruited by email, asking what they expected after sign-up and what stopped them; add a one-question exit prompt on the step where most users leave. The designer produces a click-through of the reordered flow to test with the same people. The goal is a ranked list with a clear leading suspect, not proof, since samples will be small.\n\nSchedule. Weeks one and two are diagnostic. Week three is Experiment A running on traffic; it reads at the end of week four, when the team also makes the ship decision. Experiment B cannot complete inside the four-week budget, because a two-week read started in week four would finish after the deadline. Treat B as a follow-on to be scheduled after launch, or run it in parallel with A only if engineering can split traffic three ways, which the sample math below makes unattractive.\n\nExperiment A (weeks three to four): defer connect-a-data-source. Hypothesis: because the connection step blocks teams without immediate data access, moving it after the first dashboard, populated with sample data, will raise setup completion. Control is the current order. Variant is invite, then first dashboard on sample data, then connect a source as an optional prompt. Setup completion must be defined identically in both arms, for example all five steps completed or explicitly skipped, so the metric is not inflated by the variant simply counting a deferred step differently. Primary metric: setup completion within seven days. Guardrail and co-primary: activation of a dashboard built on a real connected source, which shows whether deferral produces real value rather than sample-data tourists.\n\nSample arithmetic. At about 1,200 sign-ups a month, two weeks yields roughly 600 sign-ups, or about 300 per arm. Detecting a lift from a 60 % baseline to 65 % at 80 % power and alpha 0.05 needs roughly 1,500 per arm, around 3,000 in total, which is about ten weeks of current traffic. Two weeks therefore cannot detect a five-point lift. Within the two-week read the achievable minimum detectable effect is roughly fifteen points, which only a large effect would clear. Either the team accepts that only a large effect is measurable here, or it extends the read beyond the four-week budget. State this openly in the decision memo rather than promising a clean result.\n\nDeciding what to ship at week four. Pre-register the decision rule before results arrive. Ship the variant if the primary metric improves with a confidence interval whose lower bound is above zero and no guardrail, namely dashboard activation on connected sources, support tickets, or day-30 retention, degrades beyond a set margin. If the result is positive but the interval crosses zero, the decision is inconclusive: do not ship the full change, but ship the low-risk parts the diagnostic supported strongly, such as clearer error messages, and keep the variant on a holdout while more data accrues. If the result is negative or flat with a tight interval, revert and treat the second-ranked cause as the next hypothesis. Whatever ships, keep a permanent holdout of about ten percent so the effect can be re-checked after launch.\n\nMain caveats. Traffic is too low for fine-grained tests, so prefer changes with large expected effects and accept that small effects will stay unresolved within four weeks. The funnel cannot distinguish users who never intended to finish from those who were blocked, and interviews only partly address this. Deferring steps can shift drop-off to later stages where it is harder to see, so track day-30 activation, not just setup completion. Open questions: what share of sign-ups are solo testers versus real teams, whether the connection step can be partly completed or offered with sample data, and whether engineering can ship feature flags for step order within the four weeks.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2515,
+            "outputTokens": 1211,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0008702
+          },
+          "latencyMs": 6267,
+          "attempts": 1,
+          "costUsd": 0.0008702,
+          "findings": [
+            {
+              "where": "Schedule: \"Experiment B cannot complete inside the four-week budget\" versus \"Two experiments for the following two weeks\" in the task",
+              "problem": "The success criteria require two experiments for the following two weeks, but the answer delivers only one experiment and relegates the second to a follow-on. The second experiment's hypothesis, variants, primary metric and sample are never specified, so a required deliverable is missing.",
+              "severity": "blocking",
+              "fix": "Specify Experiment B fully (hypothesis, variant, primary metric, sample needed) and either make it run in the two-week window with a traffic split feasible for the stated sample, or explicitly justify and scope the change to the brief."
+            },
+            {
+              "where": "Sample arithmetic: \"Detecting a lift from a 60 % baseline to 65 % at 80 % power and alpha 0.05 needs roughly 1,500 per arm, around 3,000 in total, which is about ten weeks of current traffic.\"",
+              "problem": "The per-arm sample size is wrong for a 5-point lift from 60% to 65% at 80% power, alpha 0.05 (roughly 1,250 per arm, not 1,500, and not all of the arithmetic is shown); more importantly the answer then says the achievable MDE in two weeks is about fifteen points, which is inconsistent with its own stated sample of about 300 per arm. The MDE for ~300 per arm at 60% baseline is roughly 10 points, so the figures do not reconcile.",
+              "severity": "major",
+              "fix": "Recompute the per-arm sample for the stated baseline and lift with the formula shown, derive the MDE achievable with ~300 per arm from the same formula, and make the two statements agree."
+            },
+            {
+              "where": "Experiment A: \"Control is the current order. Variant is invite, then first dashboard on sample data, then connect a source as an optional prompt.\"",
+              "problem": "Making connect-a-data-source optional and sample-data-based may conflict with the constraint that steps may be deferred or made optional only if nothing is removed; this is permitted, but the answer never confirms that the connect step remains reachable and complete, and the sample-data dashboard path may count as a different activation. The brief's constraint is satisfied in wording but the variant's metric definition is left to be made identical by assertion only.",
+              "severity": "minor",
+              "fix": "State explicitly that the connect step remains fully available and that the completion definition is identical across arms, with the operational check that both arms can reach all five steps."
+            },
+            {
+              "where": "Diagnostic plan: \"Week one ... Week two: run five to eight short interviews ... The designer produces a click-through ... The goal is a ranked list\"",
+              "problem": "Five to eight interviews recruited by email in one week is unrealistic for the stated timeline, and the ranking of causes is asserted (\"the most likely fix is moving the connect-a-data-source step\") before the diagnostic evidence exists, so the leading suspect is not actually derived from the plan.",
+              "severity": "minor",
+              "fix": "Show how the diagnostic data will decide between the top two causes and state the recruiting lead time honestly, or reduce the interview target to a feasible number."
+            },
+            {
+              "where": "Ranked causes: \"Connect a data source ... typically demands the most credentials, permissions and data\"",
+              "problem": "The ranking rests on the unsupported general claim that connection steps are typically the biggest blocker for small teams; no evidence from the product or the brief is cited, and the answer presents it as the most likely cause before any data is examined.",
+              "severity": "minor",
+              "fix": "Frame the ranking as a prior to be tested, with the funnel step-4 drop size cited as the actual basis for the ranking."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3155,
+            "outputTokens": 2281,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00146676
+          },
+          "latencyMs": 8431,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1152,
+          "costUsd": 0.00146676,
+          "text": "Recommendation: spend the first two weeks confirming where the 40 % loss actually concentrates, then run one primary experiment that reorders and defers rather than removes steps. A second experiment is specified below but can only run in the window if traffic is split three ways, which weakens its read, so it is treated as a conditional follow-on. The most likely fix is moving the connect-a-data-source step out of the critical path, because it typically demands the most credentials, permissions and data, and small teams often cannot finish it in one sitting. Nothing is removed: the step is deferred, and a sample dataset lets users still reach a first dashboard.\n\nRanked likely causes. (1) Connect a data source: highest friction, needing credentials, permissions and data the user may not have at hand. Confirming evidence is a steep step-4 drop made up mostly of users who reached step 4 and stopped, plus many abandoned connection attempts in event logs. It is ruled out if step-4 completion among those who start it is high and the loss happens before it. (2) Invite teammates: a single-user team cannot invite anyone, and many small-team sign-ups are individuals testing the product. Confirming evidence is a drop concentrated at step 3 among users who skip invites, with completion rising sharply for teams that invite at least one person. It is ruled out if completion is flat across invite and no-invite paths. (3) First dashboard: a blank builder with no data is a cold start, and this step only makes sense after step 4. Confirming evidence is a step-5 drop that is worse when the connection succeeded but nothing was built. (4) Account creation and workspace naming: these are short and low-stakes, so a large drop here more likely signals form errors, verification-email delays or forced naming choices. Confirming evidence is a drop within minutes of sign-up alongside error events. (5) Cross-step timing: users who return after a day may stall at email verification or session expiry, which the funnel alone cannot separate from genuine abandonment.\n\nTwo-week diagnostic plan. Week one: segment the existing funnel by sign-up source, team-size field, device and time-to-next-step, and check error and latency logs at each step. Compute median and 75th-percentile time between steps to separate slow steps from abandoned ones, and confirm which non-completers ever returned. Week two: run five to eight short interviews with recent non-completers recruited by email, asking what they expected after sign-up and what stopped them; add a one-question exit prompt on the step where most users leave. The designer produces a click-through of the reordered flow to test with the same people. The goal is a ranked list with a clear leading suspect, not proof, since samples will be small.\n\nSchedule. Weeks one and two are diagnostic. Week three is Experiment A running on traffic; it reads at the end of week four, when the team also makes the ship decision. Experiment B, a follow-on, cannot complete inside the four-week budget on its own, because a two-week read started in week four would finish after the deadline.\n\nExperiment A (weeks three to four): defer connect-a-data-source. Hypothesis: because the connection step blocks teams without immediate data access, moving it after the first dashboard, populated with sample data, will raise setup completion. Control is the current order. Variant is invite, then first dashboard on sample data, then connect a source as an optional prompt. Setup completion must be defined identically in both arms, for example all five steps completed or explicitly skipped, so the metric is not inflated by the variant simply counting a deferred step differently. Primary metric: setup completion within seven days. Co-primary guardrail: activation of a dashboard built on a real connected source, which shows whether deferral produces real value rather than sample-data tourists.\n\nExperiment B (conditional, weeks three to four if three-way split is feasible): make invite optional and surface it after the first dashboard. Hypothesis: solo testers are blocked by a step they cannot act on, so making invite skippable with a later prompt will raise completion among single-user teams. Control is the current order; variant is first dashboard reachable before invite. Primary metric: setup completion within seven days among single-user sign-ups. Sample: at 1,200 sign-ups a month, roughly 300 sign-ups per arm over two weeks at a 60 % baseline, which gives a minimum detectable effect of about ten percentage points at 80 % power and alpha 0.05; a three-way split drops this to about 200 per arm and a minimum detectable effect of about twelve points, so B is only informative if the effect is large.\n\nSample arithmetic, stated explicitly. For two proportions with baseline p1 = 0.60 and target p2 = 0.65, alpha 0.05 two-sided and power 0.80, the per-arm sample is approximately (1.96 + 0.84)^2 times [p1(1-p1) + p2(1-p2)] divided by (p2 - p1)^2, which is 7.84 times 0.4800 divided by 0.0025, or about 1,505 per arm, about 3,000 in total. At 1,200 sign-ups a month, that is roughly ten weeks of traffic, so a five-point lift cannot be read in two weeks. Inverting the same formula for about 300 per arm gives a minimum detectable effect of roughly (2.80) times sqrt(2 times 0.24 divided by 300) = about 0.10, so the achievable minimum detectable effect in the two-week read is about ten percentage points, not fifteen. Only a large effect of about ten points or more is measurable here, and the decision memo should say so.\n\nDeciding what to ship at week four. Pre-register the decision rule before results arrive. Ship the variant if the primary metric improves with a confidence interval whose lower bound is above zero and no guardrail, namely dashboard activation on connected sources, support tickets, or day-30 retention, degrades beyond a set margin. If the result is positive but the interval crosses zero, the decision is inconclusive: do not ship the full change, but ship the low-risk parts the diagnostic supported strongly, such as clearer error messages, and keep the variant on a holdout while more data accrues. If the result is negative or flat with a tight interval, revert and treat the second-ranked cause as the next hypothesis. Whatever ships, keep a permanent holdout of about ten percent so the effect can be re-checked after launch.\n\nMain caveats. Traffic is too low for fine-grained tests, so prefer changes with large expected effects and accept that small effects will stay unresolved within four weeks. The funnel cannot distinguish users who never intended to finish from those who were blocked, and interviews only partly address this. Deferring steps can shift drop-off to later stages where it is harder to see, so track day-30 activation, not just setup completion. Open questions: what share of sign-ups are solo testers versus real teams, whether the connection step can be partly completed or offered with sample data, and whether engineering can ship feature flags for step order within the four weeks.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00547192,
+    "elapsedMs": 40739,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1152,
+  "wordBudget": 900
+}

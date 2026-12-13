@@ -1,0 +1,31 @@
+{
+  "problemId": "local-first-sync",
+  "alias": "haiku",
+  "run": 2,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:12:13.076Z",
+  "spentUsd": 0.0008747000000000001,
+  "text": "Recommendation: store each note as a local document in an embedded database on every device, use a CRDT-based document model for the text so that concurrent edits merge automatically, and design the sync layer from day one as a replication protocol that talks to a dumb, content-addressed blob and change store. For the first release, that store is simply the user's own folder or a file-sync service they already run, or nothing at all; in a year it becomes the hosted service. The key idea is that the device database is always the source of truth, and sync is just the exchange of changes between devices, so the app never depends on a server to be correct.\n\nOn-device storage: use SQLite (or an equivalent embedded store) as the single local database on phones and laptops, with each note stored as a row holding a CRDT document state (for example an Automerge or Yjs-style structure) plus metadata, and attachments stored as content-addressed blobs (hashed by SHA-256) in a separate file area, referenced by hash from the note. Storing attachments by hash avoids duplicate copies, makes them easy to verify, and keeps the 10 MB files out of the hot database pages. We reject plain JSON or Markdown files as the primary store because they cannot record concurrent edit history, and we reject a pure document database with last-writer-wins records because it silently drops one device's text, which is exactly the failure customers said they must not see. We also reject storing whole-note snapshots without history, since merging two full snapshots cannot recover the characters each side typed.\n\nSync strategy: exchange operation or change logs rather than whole notes. Each device keeps an append-only log of CRDT changes per note; when two devices meet (directly over local network, via a folder, or later via a hosted endpoint), they exchange the changes the other lacks, identified by version vectors, and merge locally. Because the merge is deterministic and order-independent, both devices converge without a coordinator. This is why offline use is safe: a device edits, queues changes, and reconciles whenever a path to another device appears. Sync is therefore a convenience, never a requirement.\n\nConflict handling: for text, the CRDT merges concurrent insertions and deletions character by character, so two people typing in different parts of a note see both edits, and simultaneous edits at the same spot interleave deterministically rather than one overwriting the other. The user should almost never see a conflict dialog for text. Where a true semantic conflict occurs (for example one device deleted an attachment while the other replaced it), keep both outcomes, mark the note as having a concurrent change, and show a quiet, dismissible 'Two versions were merged' notice with a way to view the history and restore the other branch. Attachments conflict only when the same file is replaced on both sides; in that case keep both versions as distinct attachments rather than choosing one. The rule is simple: never discard user text, and surface only the rare cases that cannot be merged.\n\nMigration path to a hosted service: the change log format and blob addressing are the same whether the transport is a folder, a peer connection, or a server, so the hosted service is added as one more transport endpoint rather than a new data model. Existing users keep their local databases unchanged; enabling sync means signing in, which uploads their existing change logs and blobs to the hosted store, and other devices pull them down on their next connection. Because version vectors and content hashes already exist locally, the upload is idempotent and can be resumed, and users see only an 'Enable sync' toggle. We should ship the protocol and version field in the first release, even if nothing uses the network yet, so that no database rewrite is ever needed.\n\nMain risks and how to find out early: first, CRDT documents grow with edit history, so long-lived notes may become large and slow to load; measure document size and load time against realistic edit traces in the first month and set a compaction policy before paying customers arrive. Second, CRDT libraries are young and bugs in merge code could corrupt text; build a property-based test suite that generates random concurrent edit sequences across simulated devices and asserts convergence, and run it in CI from the start. Third, the storage format could lock the team into one library; isolate the CRDT behind a thin interface so it can be swapped. Fourth, sync over untrusted storage raises confidentiality and key-management questions for the hosted service; decide encryption-at-rest and key ownership before launch, because retrofitting it breaks the no-migration promise. Fifth, two developers cannot cover everything, so keep the hosted service deliberately small: a change-log store and a blob store behind authentication, with no server-side merging. Open questions to resolve early include whether any feature needs server-side search or indexing, how deletion propagates when a device has been offline for months, and what retention policy applies to edit history. Testing these with a few beta users holding two devices each will reveal the real problems far sooner than design review.",
+  "words": 856,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 987,
+      "outputTokens": 1552,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008747000000000001
+    },
+    "latencyMs": 10174,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

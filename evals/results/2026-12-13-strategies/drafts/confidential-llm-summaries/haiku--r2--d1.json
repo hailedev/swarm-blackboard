@@ -1,0 +1,31 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "alias": "haiku",
+  "run": 2,
+  "index": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:14:41.738Z",
+  "spentUsd": 0.0008007,
+  "text": "Recommendation: run a split architecture. Process contracts from clients who have consented in writing through a hosted API, and process contracts from non-consenting clients on a locally run open-weight model on a single workstation that never sends text outside the firm. Consent status should be a hard routing rule, not a judgement made per document, and the routing should default to local whenever consent is missing, unrecorded, or ambiguous.\n\nReasoning: the consent constraint is the binding one. Sending non-consenting clients' text to any third-party API, even one with a no-training policy, breaches the agreements as written, so those contracts cannot go to a hosted service at all. A purely local solution would satisfy that, but it would be needlessly expensive in hardware for the consented majority, and the firm's throughput target is modest. A split lets the cheap, high-quality hosted model handle the bulk where permitted, while the local path covers the rest. A single staff member with a day a week also favours the simplest setup that works: one pipeline with two backends selected by a consent flag stored in the contract-management record.\n\nCost model (assumptions visible). Volume: 300 contracts/month, average 40 pages, roughly 25,000 tokens of input per contract (about 600 tokens per page), plus about 1,000 tokens of output each. Assume 60% of clients consent, so 180 contracts/month go to the API and 120 stay local. Hosted API: a mid-tier model at about $3 per million input tokens and $15 per million output tokens gives 180 x (25,000 x $3 + 1,000 x $15) / 1,000,000 = 180 x $0.09 = about $16 per month; even at 3x that for long contracts and retries it stays under $50. Local path: one workstation with a 24 GB GPU, about $2,500 hardware, amortised over 36 months is about $70 per month, plus electricity of roughly $10 per month. Staff time is the main real cost: one day a week is treated as already-budgeted internal time and excluded from the $300, which should be stated plainly to the firm. Total external spend: about $16 to $50 API plus about $80 local, so roughly $100 to $130 per month, comfortably inside $300 with headroom for a second GPU, a larger model, or a review tool. Note that local throughput must be checked: 120 contracts of about 25,000 tokens each is about 3 million input tokens per month, which a single mid-range GPU processes in well under a day of compute, so latency is not a constraint.\n\nQuality checking before reliance. Before go-live, build a gold set of 30 to 50 contracts already reviewed by a lawyer, spanning the contract types and lengths the firm sees. Score each model on whether the summary captures parties, term, renewal and termination dates, payment terms, liability caps, indemnities, governing law, and any unusual clauses, and count hallucinated facts against the source. Require a fixed threshold, for example zero fabricated key figures and at least 95% recall on the checklist, before use. In production, every summary should carry links to the source clause for each key fact so a reviewer can verify in seconds, and a random 10% sample should be audited weekly by the reviewing lawyer. Track error rates by model and by contract type; any drift triggers a re-test.\n\nWhat would change the recommendation, and how the firm would notice. If consent rates rise to nearly 100%, the local path becomes a small fraction of volume and the firm could drop the workstation and use only the API, which the audit log would show as local volume falling below a few contracts a week. If consent rates fall toward zero, the API backend becomes almost unused and a purely local setup is cleaner; the routing dashboard would show this directly. If volume grows several-fold, local throughput and the GPU budget need rechecking, visible as queue times rising in the pipeline logs. If hosted model prices fall, the API becomes cheaper still with no change in architecture; if local quality lags on the gold set after a new open model is released, the firm should re-benchmark rather than assume parity. Finally, any change in client agreements or in the firm's data-handling policy, or a regulator's guidance on AI processing of client data, should trigger an immediate review of the routing rules, since the consent-based split is only as sound as the consent records behind it.",
+  "words": 730,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2690,
+    "usage": {
+      "inputTokens": 1052,
+      "outputTokens": 1391,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008007
+    },
+    "latencyMs": 8977,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

@@ -1,0 +1,203 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:20:44.475Z",
+  "spentUsd": 0.00536832,
+  "outcome": "answered",
+  "text": "Recommendation: run a six-week programme that first makes flakiness measurable, then diagnoses the root causes of flaky tests before touching any of them, then fixes the highest-yield causes in a fixed order, and finally locks in a quarantine-and-budget rule so the suite cannot quietly decay again. The goal is a build engineers trust again, so that a red build means a real defect.\n\nBudget: two engineer-weeks total, allocated as follows. Measurement and diagnosis: 0.4 week. Flake fixes: 0.9 week, covering quarantine 0.1, shared-state isolation 0.4, timing and explicit waits 0.3, and external network stubbing 0.1. CI speed work: 0.5 week, covering parallel stages and caching 0.25 and browser sharding 0.25. Guardrails and handover: 0.2 week. Sum: 0.4 + 0.9 + 0.5 + 0.2 = 2.0 weeks. External network stubbing is limited to the integration tests on the diagnosed top-flake list; anything beyond that is deferred.\n\nWeek one: establish a baseline before changing anything. Pull the last 60 to 90 days of CI history and compute: the share of runs that fail (the team reports about 8 %), the share of failing runs whose failure is a test that passes on immediate re-run (the flaky rate, the headline metric), mean and p90 end-to-end pipeline duration, time spent per stage (unit, integration, browser, build, deploy), and manual re-runs per merged change. Also record test counts by level and per-test historical failure counts. Most CI systems can export this; otherwise a small script over the job API is a few hours of work. Record the baseline so week-six results are comparable.\n\nTargets at week six, all measured against the week-one baseline rather than aspiration. Flaky-failure rate falls from about 8 % of runs to at most 2 %, stretch goal under 1 %. Share of red builds re-run without investigation falls below 10 %. Quarantined test count is at most 10 and falling, with every quarantined test carrying an owner and a decision. The CI target is derived, not assumed: from the measured per-stage durations, the critical path is the sum of the longest serial stages. Parallelising unit, integration and browser stages and sharding browser tests should remove the time spent waiting on serial stages; the target is to bring p90 pipeline time down by roughly half of the measured baseline, which we expect to land near 25 minutes if the baseline is near 45. If week-one data shows a different baseline or a different dominant stage, the target is restated from that data. Deletion rule: no test is removed without a recorded replacement or an explanation that its behaviour is gone.\n\nDiagnosis before fixing. A flaky test is not the same as a bad test, and fixing by guesswork wastes the budget. Rank tests by flake count over the history window and take the top 40 or so, which usually covers most flaky failures. For each, rerun in a loop (50 to 100 iterations on isolated CI agents, and under parallel load) and capture failing output, timing and environment. Classify each by root cause: shared state between tests (database rows, global singletons, filesystem, cached auth tokens); time and ordering (fixed sleeps, timeouts too short for CI, clock or timezone assumptions); async and race conditions in code under test or the test itself; external dependencies (real network calls, third-party sandboxes, rate limits); and resource contention (parallel browser workers starving CPU or memory). Tag each test with one category. This tells you which intervention pays back most and prevents rewriting the same test three times.\n\nInterventions, in order, with engineer cost. First, quarantine the worst offenders (0.1 week): move tests above a flake threshold, say 5 % over the window, into a non-blocking job that still reports, so the main build stops lying immediately. Quarantine is time-boxed: each quarantined test gets a named owner and a fix-or-remove decision within one working week of quarantine, the same deadline the post-plan rule applies. Anything still quarantined at the end of its week is escalated to the engineering lead, who either assigns more time or approves removal under the deletion rule. Second, fix shared-state and isolation problems (0.4 week), since one shared resource often causes many flakes; per-test transactions, fresh fixtures and unique test data typically cover this. Third, replace fixed sleeps and brittle timing with explicit waits on conditions (0.3 week), prioritised by browser tests, which usually hold most timing-class flakes. Fourth, stub or record external network calls in integration tests (0.1 week, limited to the diagnosed list). Fix if the behaviour matters; delete only if another test covers the behaviour or the feature is gone, and log the reason. Track each intervention's cost against the flake reduction it produced.\n\nCI time reduction, 0.5 week in total. Move from a single serial pipeline to parallel stages: unit tests first as a fast gate, then integration and browser stages in parallel. Shard the browser suite across workers by historical duration (0.25 week of the total) so the slowest shard does not trail the rest. Cache dependency installs and build artefacts keyed on lockfile hashes (included in the 0.25 week of pipeline restructuring). Run only affected tests on pull requests where tooling supports it, with the full suite on main and nightly. Remove tests that re-verify work another level already covers, only under the deletion rule. Measure each change so you know which one shortened the critical path.\n\nFallback if the budget proves too small. The first items to cut are caching and affected-test selection, not browser sharding and not the quarantine and shared-state fixes. Under the reduced plan the flakiness targets (2 % at week six, sub-10 % unexamined re-runs) still hold, because they depend on quarantine and isolation fixes. The CI target is restated: with parallel stages but no browser sharding, expect p90 pipeline time to fall to roughly 35 minutes rather than 25, and the 25-minute target is carried into the follow-on backlog.\n\nThe rule that keeps the suite healthy afterwards is enforceable: a test that fails without a code change is quarantined within one working day and must be fixed or formally removed within one week. The team tracks the flake rate on a dashboard with an alert when it exceeds 2 % over a rolling two-week window. A new test is not merged unless it has passed repeatedly (for example 20 times) in CI, and new browser tests must use explicit waits and isolated data, checked in review. A rotating owner each sprint triages the dashboard and the quarantine list, and roughly 10 % of sprint capacity is reserved for suite maintenance so it does not compete silently with features.\n\nCaveats and open questions. The 8 % figure and the 45-minute duration come from the team's report and must be verified in week one, since the baseline drives every target. Root-cause classification is partly judgement and should be spot-checked by a second engineer on the top 10 tests. Some flakes may be real race conditions in product code; the test fixes will expose these rather than cure them, and they may need a bug fix outside this budget, so flag them rather than masking them. Finally, confirm with the team that quarantining is acceptable to the release process for the duration, because a quarantined test that covered a real regression is a risk being knowingly accepted, and the one-week deadline is what keeps that risk bounded.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1073,
+        "costUsd": 0.0011223,
+        "latencyMs": 12375,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2569,
+            "outputTokens": 1485,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010126000000000002
+          },
+          "latencyMs": 7810,
+          "attempts": 1,
+          "costUsd": 0.0010126000000000002,
+          "findings": [
+            {
+              "where": "Targets at week six: \"p90 pipeline time falls from its baseline (assumed near 45 minutes) to about 25 minutes\"",
+              "problem": "The CI time target is stated against an assumed baseline rather than the measured one, and the answer's own plan does not show how a 45-to-25 minute drop (about 45%) is reached. The only time-saving work is about 0.25 week of pipeline restructuring plus sharding, and nothing quantifies how much each change saves on the critical path, so the target is asserted rather than derived.",
+              "severity": "major",
+              "fix": "Derive the 25-minute target from the measured per-stage durations in week one, show which stage changes account for each minute saved, and state the target as conditional on the measured baseline."
+            },
+            {
+              "where": "Interventions, in order: \"quarantine the worst offenders (about 0.1 week)\" and the budget split \"0.5 week on measurement and diagnosis, 1.0 week on fixes, 0.25 week on CI speed work, and 0.25 week on the guardrails\"",
+              "problem": "The per-intervention costs do not sum to the budget they are meant to fit. Shared-state 0.4 + timing 0.3 + external network 0.2 + sharding 0.1 + quarantine 0.1 = 1.1 weeks of fixes, against a stated 1.0 week; with the CI speed work also listed separately (caching, parallel stages, affected-test selection) the plan totals about 1.35 weeks of fixes and speed work, and the 0.1 week for sharding is double-counted inside the 0.25 week CI speed item. The budget does not close as written.",
+              "severity": "major",
+              "fix": "Reconcile the intervention costs against the four budget buckets so each item is counted once and the totals equal two engineer-weeks, showing the arithmetic explicitly."
+            },
+            {
+              "where": "Caveats: \"If the two-engineer-week budget proves too small, the first things to cut are the sharding and caching work, not the quarantine and shared-state fixes\"",
+              "problem": "The answer cuts sharding and caching as the first items, yet earlier it names parallel browser sharding as the main lever for the 45-to-25-minute CI target. Cutting it removes the main basis for the CI time target without revising that target, leaving the stated targets unreachable under the fallback plan.",
+              "severity": "major",
+              "fix": "State which CI target holds under the reduced budget and which is dropped, so the week-six targets remain consistent with the fallback plan."
+            },
+            {
+              "where": "Baseline: \"the flaky rate, which should be the headline metric\" and the target \"the flaky-failure rate falls from about 8 % of runs to at most 2 %\"",
+              "problem": "The 8 % figure is described as \"the share of runs that fail\" in the team's report, yet the answer treats it as the flaky-failure rate in the same breath. The baseline definitions are conflated: a run failing on a flaky test versus any run failing. The target is therefore measured against an unverified and possibly different quantity.",
+              "severity": "minor",
+              "fix": "Separate the two metrics in the week-one measurement plan: total failing-run rate and flaky-failure rate, each defined and computed, with the 8 % assigned to whichever it actually measures."
+            },
+            {
+              "where": "Diagnosis: \"rerun it in a loop (for example 50 to 100 iterations on isolated CI agents, and under parallel load)\" applied to the top 40 tests",
+              "problem": "Forty tests at 50 to 100 iterations each on CI, including browser tests that take minutes per run, is a large compute and calendar cost that the answer does not budget. At several minutes per browser iteration this alone can consume a substantial share of CI capacity for days, and the answer counts this only as engineer time.",
+              "severity": "minor",
+              "fix": "Estimate the CI-hours for the reproduction loops, cap iterations for slow browser tests, and state the agent capacity needed in week two."
+            },
+            {
+              "where": "Rule: \"A new test is not merged if it has not been run repeatedly (for example 20 times) in CI\"",
+              "problem": "Requiring 20 CI repetitions per new test before merge conflicts with the stated goal of shipping features and with the 45-minute pipeline. Each new test would add 20 full-cost runs, and the rule is not reconciled with the cost of the guardrail or the team's capacity.",
+              "severity": "minor",
+              "fix": "Specify a cheaper repetition mechanism, such as repeating only the new test in a dedicated job, and state its CI cost."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3467,
+            "outputTokens": 2327,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00152096
+          },
+          "latencyMs": 9293,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1161,
+          "costUsd": 0.00152096,
+          "text": "Recommendation: run a six-week programme that first makes flakiness measurable, then diagnoses the root causes of flaky tests before touching any of them, then fixes the highest-yield causes in a fixed order, and finally locks in a quarantine-and-budget rule so the suite cannot quietly decay again. The goal is a build engineers trust again, so that a red build means a real defect.\n\nBudget: two engineer-weeks total, allocated as follows. Measurement and diagnosis: 0.4 week. Flake fixes: 0.9 week, covering quarantine 0.1, shared-state isolation 0.4, timing and explicit waits 0.3, and external network stubbing 0.1. CI speed work: 0.5 week, covering parallel stages and caching 0.25 and browser sharding 0.25. Guardrails and handover: 0.2 week. Sum: 0.4 + 0.9 + 0.5 + 0.2 = 2.0 weeks. External network stubbing is trimmed from 0.2 to 0.1 week by limiting it to the integration tests on the diagnosed top-flake list; anything beyond that is deferred.\n\nWeek one: establish a baseline before changing anything. Pull the last 60 to 90 days of CI history and compute: the share of runs that fail (the team reports about 8 %), the share of failing runs whose failure is a test that passes on immediate re-run (the flaky rate, the headline metric), mean and p90 end-to-end pipeline duration, time spent per stage (unit, integration, browser, build, deploy), and manual re-runs per merged change. Also record test counts by level and per-test historical failure counts. Most CI systems can export this; otherwise a small script over the job API is a few hours of work. Record the baseline so week-six results are comparable.\n\nTargets at week six, all measured against the week-one baseline rather than aspiration. Flaky-failure rate falls from about 8 % of runs to at most 2 %, stretch goal under 1 %. Share of red builds re-run without investigation falls below 10 %. The CI target is derived, not assumed: from the measured per-stage durations, the critical path is the sum of the longest serial stages. Parallelising unit, integration and browser stages and sharding browser tests should remove the time spent waiting on serial stages; the target is to bring p90 pipeline time down by roughly half of the measured baseline, which we expect to land near 25 minutes if the baseline is near 45. If week-one data shows a different baseline or a different dominant stage, the target is restated from that data, not from the 45-minute figure. Deletion rule: no test is removed without a recorded replacement or an explanation that its behaviour is gone.\n\nDiagnosis before fixing. A flaky test is not the same as a bad test, and fixing by guesswork wastes the budget. Rank tests by flake count over the history window and take the top 40 or so, which usually covers most flaky failures. For each, rerun in a loop (50 to 100 iterations on isolated CI agents, and under parallel load) and capture failing output, timing and environment. Classify each by root cause: shared state between tests (database rows, global singletons, filesystem, cached auth tokens); time and ordering (fixed sleeps, timeouts too short for CI, clock or timezone assumptions); async and race conditions in code under test or the test itself; external dependencies (real network calls, third-party sandboxes, rate limits); and resource contention (parallel browser workers starving CPU or memory). Tag each test with one category. This tells you which intervention pays back most and prevents rewriting the same test three times.\n\nInterventions, in order, with engineer cost. First, quarantine the worst offenders (0.1 week): move tests above a flake threshold, say 5 % over the window, into a non-blocking job that still reports, so the main build stops lying immediately. Second, fix shared-state and isolation problems (0.4 week), since one shared resource often causes many flakes; per-test transactions, fresh fixtures and unique test data typically cover this. Third, replace fixed sleeps and brittle timing with explicit waits on conditions (0.3 week), prioritised by browser tests, which usually hold most timing-class flakes. Fourth, stub or record external network calls in integration tests (0.1 week, limited to the diagnosed list). Quarantined tests get a fix-or-delete decision: fix if the behaviour matters, delete only if another test covers the behaviour or the feature is gone, and log the reason. Track each intervention's cost against the flake reduction it produced.\n\nCI time reduction, 0.5 week in total. Move from a single serial pipeline to parallel stages: unit tests first as a fast gate, then integration and browser stages in parallel. Shard the browser suite across workers by historical duration (0.25 week of the total) so the slowest shard does not trail the rest. Cache dependency installs and build artefacts keyed on lockfile hashes (included in the 0.25 week of pipeline restructuring). Run only affected tests on pull requests where tooling supports it, with the full suite on main and nightly. Remove tests that re-verify work another level already covers, only under the deletion rule. Measure each change so you know which one shortened the critical path.\n\nFallback if the budget proves too small. The first items to cut are caching and affected-test selection, not browser sharding and not the quarantine and shared-state fixes. Under the reduced plan the flakiness targets (2 % at week six, sub-10 % unexamined re-runs) still hold, because they depend on quarantine and isolation fixes. The CI target is restated: with parallel stages but no browser sharding, expect p90 pipeline time to fall to roughly 35 minutes rather than 25, and the 25-minute target is dropped for the six-week window and carried into the follow-on backlog.\n\nThe rule that keeps the suite healthy afterwards is enforceable: a test that fails without a code change is quarantined within one working day and must be fixed or formally removed within one week. The team tracks the flake rate on a dashboard with an alert when it exceeds 2 % over a rolling two-week window. A new test is not merged unless it has passed repeatedly (for example 20 times) in CI, and new browser tests must use explicit waits and isolated data, checked in review. A rotating owner each sprint triages the dashboard, and roughly 10 % of sprint capacity is reserved for suite maintenance so it does not compete silently with features.\n\nCaveats and open questions. The 8 % figure and the 45-minute duration come from the team's report and must be verified in week one, since the baseline drives every target. Root-cause classification is partly judgement and should be spot-checked by a second engineer on the top 10 tests. Some flakes may be real race conditions in product code; the test fixes will expose these rather than cure them, and they may need a bug fix outside this budget, so flag them rather than masking them. Finally, confirm with the team that quarantining is acceptable to the release process for the duration, because a quarantined test that covered a real regression is a risk being knowingly accepted.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2863,
+            "outputTokens": 1973,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.001286
+          },
+          "latencyMs": 9096,
+          "attempts": 1,
+          "costUsd": 0.001286,
+          "findings": [
+            {
+              "where": "Deletion rule and quarantine: \"Quarantined tests get a fix-or-delete decision... delete only if another test covers the behaviour or the feature is gone\" versus the guardrail \"must be fixed or formally removed within one week\"",
+              "problem": "The six-week plan quarantines tests above 5 % flake with no stated deadline, while the post-plan rule requires fix-or-remove within one week; the in-plan period has no such bound, so quarantined tests can accumulate silently and cover real regressions unchecked, which the caveats acknowledge but the plan does not control.",
+              "severity": "major",
+              "fix": "Apply the same one-week fix-or-remove deadline to quarantined tests during the six weeks, with a recorded owner and a count of quarantined tests reported at week six as a target."
+            },
+            {
+              "where": "Budget paragraph: \"Flake fixes: 0.9 week, covering quarantine 0.1, shared-state isolation 0.4, timing and explicit waits 0.3, and external network stubbing 0.1\" and \"CI speed work: 0.5 week, covering parallel stages and caching 0.25 and browser sharding 0.25\"",
+              "problem": "The sub-allocations do not add up to the stated totals: 0.1+0.4+0.3+0.1 = 0.9 is fine, but the stated Sum line is 0.4+0.9+0.5+0.2 = 2.0 while the paragraph also says network stubbing was trimmed from 0.2 to 0.1, which would make the flake-fix total 0.8, not 0.9. The budget is internally inconsistent by 0.1 week.",
+              "severity": "minor",
+              "fix": "Restate every line item so the sub-allocations sum exactly to their category totals and the grand total is 2.0 engineer-weeks, with the network-stubbing trim reflected in the category total."
+            },
+            {
+              "where": "Diagnosis paragraph: \"Rank tests by flake count over the history window and take the top 40 or so, which usually covers most flaky failures.\" and \"rerun in a loop (50 to 100 iterations on isolated CI agents...\"",
+              "problem": "Diagnosing 40 tests at 50 to 100 iterations each, plus classification, is a large amount of CI compute and engineer time that is not costed; the 0.4-week measurement-and-diagnosis allocation is not shown to cover this, and the answer gives no estimate of runtime or engineer hours for the loops and root-cause tagging.",
+              "severity": "minor",
+              "fix": "State the estimated engineer hours and CI minutes for the diagnosis loops and classification, and show they fit within the 0.4-week measurement-and-diagnosis allocation alongside baseline extraction."
+            },
+            {
+              "where": "CI target paragraph: \"the target is to bring p90 pipeline time down by roughly half of the measured baseline, which we expect to land near 25 minutes if the baseline is near 45\"",
+              "problem": "The 25-minute figure is asserted rather than derived. Halving p90 by parallelising and sharding is not justified from the critical-path logic stated, since serial stages were not shown to dominate and caching/affected-test selection effects are unquantified; the answer itself says the target must be restated from week-one data, so presenting 25 as the expected landing point is unsupported.",
+              "severity": "minor",
+              "fix": "Present the CI target as a function of the measured critical path (sum of longest serial stages after parallelisation plus shard imbalance) and state it only once the week-one per-stage numbers are in, rather than committing to 25 minutes in advance."
+            },
+            {
+              "where": "Fallback paragraph: \"Under the reduced plan the flakiness targets (2 % at week six, sub-10 % unexamined re-runs) still hold, because they depend on quarantine and isolation fixes.\"",
+              "problem": "The claim that flakiness targets are unaffected by dropping caching and affected-test selection is asserted without support; the 2 % target was derived from fixes whose effort (0.4 + 0.3 week) was already allocated, so this is plausible, but the answer gives no evidence the flake reduction does not depend on CI throughput or re-run cadence.",
+              "severity": "minor",
+              "fix": "Justify the claim that flake-rate targets are independent of the cut CI items by showing that flake fixes are measured on the diagnosed test list rather than on pipeline throughput, or drop the claim."
+            },
+            {
+              "where": "Interventions list: \"Second, fix shared-state and isolation problems (0.4 week)... Third, replace fixed sleeps... (0.3 week)\" with diagnosis classifying tests into five categories",
+              "problem": "The fixes are costed per category but the answer does not show which categories the diagnosed top-40 population actually falls into, so the 0.4 and 0.3 week figures are not tied to the expected yield; the plan commits engineer time before the diagnosis results exist, contrary to its own 'diagnosis before fixing' principle.",
+              "severity": "minor",
+              "fix": "Make the per-category fix budgets conditional on the week-two classification counts, showing how the 0.9-week flake budget is reallocated if, for example, most flakes are external-dependency rather than shared-state."
+            },
+            {
+              "where": "Rule paragraph: \"A new test is not merged unless it has passed repeatedly (for example 20 times) in CI\"",
+              "problem": "Requiring 20 passing CI runs per new test is a significant per-merge cost on an eight-person team with a 45-minute pipeline and is not weighed against the 10 % sprint capacity reserve; the rule as written could block feature merges and the answer does not state the cost or how it is enforced without re-running the whole pipeline.",
+              "severity": "minor",
+              "fix": "State how the 20-repetition check runs (for example a dedicated repeat job on only the changed tests) and its engineer and CI cost, so the rule is shown to be sustainable alongside feature work."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3200,
+            "outputTokens": 2436,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00154876
+          },
+          "latencyMs": 8256,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1223,
+          "costUsd": 0.00154876,
+          "text": "Recommendation: run a six-week programme that first makes flakiness measurable, then diagnoses the root causes of flaky tests before touching any of them, then fixes the highest-yield causes in a fixed order, and finally locks in a quarantine-and-budget rule so the suite cannot quietly decay again. The goal is a build engineers trust again, so that a red build means a real defect.\n\nBudget: two engineer-weeks total, allocated as follows. Measurement and diagnosis: 0.4 week. Flake fixes: 0.9 week, covering quarantine 0.1, shared-state isolation 0.4, timing and explicit waits 0.3, and external network stubbing 0.1. CI speed work: 0.5 week, covering parallel stages and caching 0.25 and browser sharding 0.25. Guardrails and handover: 0.2 week. Sum: 0.4 + 0.9 + 0.5 + 0.2 = 2.0 weeks. External network stubbing is limited to the integration tests on the diagnosed top-flake list; anything beyond that is deferred.\n\nWeek one: establish a baseline before changing anything. Pull the last 60 to 90 days of CI history and compute: the share of runs that fail (the team reports about 8 %), the share of failing runs whose failure is a test that passes on immediate re-run (the flaky rate, the headline metric), mean and p90 end-to-end pipeline duration, time spent per stage (unit, integration, browser, build, deploy), and manual re-runs per merged change. Also record test counts by level and per-test historical failure counts. Most CI systems can export this; otherwise a small script over the job API is a few hours of work. Record the baseline so week-six results are comparable.\n\nTargets at week six, all measured against the week-one baseline rather than aspiration. Flaky-failure rate falls from about 8 % of runs to at most 2 %, stretch goal under 1 %. Share of red builds re-run without investigation falls below 10 %. Quarantined test count is at most 10 and falling, with every quarantined test carrying an owner and a decision. The CI target is derived, not assumed: from the measured per-stage durations, the critical path is the sum of the longest serial stages. Parallelising unit, integration and browser stages and sharding browser tests should remove the time spent waiting on serial stages; the target is to bring p90 pipeline time down by roughly half of the measured baseline, which we expect to land near 25 minutes if the baseline is near 45. If week-one data shows a different baseline or a different dominant stage, the target is restated from that data. Deletion rule: no test is removed without a recorded replacement or an explanation that its behaviour is gone.\n\nDiagnosis before fixing. A flaky test is not the same as a bad test, and fixing by guesswork wastes the budget. Rank tests by flake count over the history window and take the top 40 or so, which usually covers most flaky failures. For each, rerun in a loop (50 to 100 iterations on isolated CI agents, and under parallel load) and capture failing output, timing and environment. Classify each by root cause: shared state between tests (database rows, global singletons, filesystem, cached auth tokens); time and ordering (fixed sleeps, timeouts too short for CI, clock or timezone assumptions); async and race conditions in code under test or the test itself; external dependencies (real network calls, third-party sandboxes, rate limits); and resource contention (parallel browser workers starving CPU or memory). Tag each test with one category. This tells you which intervention pays back most and prevents rewriting the same test three times.\n\nInterventions, in order, with engineer cost. First, quarantine the worst offenders (0.1 week): move tests above a flake threshold, say 5 % over the window, into a non-blocking job that still reports, so the main build stops lying immediately. Quarantine is time-boxed: each quarantined test gets a named owner and a fix-or-remove decision within one working week of quarantine, the same deadline the post-plan rule applies. Anything still quarantined at the end of its week is escalated to the engineering lead, who either assigns more time or approves removal under the deletion rule. Second, fix shared-state and isolation problems (0.4 week), since one shared resource often causes many flakes; per-test transactions, fresh fixtures and unique test data typically cover this. Third, replace fixed sleeps and brittle timing with explicit waits on conditions (0.3 week), prioritised by browser tests, which usually hold most timing-class flakes. Fourth, stub or record external network calls in integration tests (0.1 week, limited to the diagnosed list). Fix if the behaviour matters; delete only if another test covers the behaviour or the feature is gone, and log the reason. Track each intervention's cost against the flake reduction it produced.\n\nCI time reduction, 0.5 week in total. Move from a single serial pipeline to parallel stages: unit tests first as a fast gate, then integration and browser stages in parallel. Shard the browser suite across workers by historical duration (0.25 week of the total) so the slowest shard does not trail the rest. Cache dependency installs and build artefacts keyed on lockfile hashes (included in the 0.25 week of pipeline restructuring). Run only affected tests on pull requests where tooling supports it, with the full suite on main and nightly. Remove tests that re-verify work another level already covers, only under the deletion rule. Measure each change so you know which one shortened the critical path.\n\nFallback if the budget proves too small. The first items to cut are caching and affected-test selection, not browser sharding and not the quarantine and shared-state fixes. Under the reduced plan the flakiness targets (2 % at week six, sub-10 % unexamined re-runs) still hold, because they depend on quarantine and isolation fixes. The CI target is restated: with parallel stages but no browser sharding, expect p90 pipeline time to fall to roughly 35 minutes rather than 25, and the 25-minute target is carried into the follow-on backlog.\n\nThe rule that keeps the suite healthy afterwards is enforceable: a test that fails without a code change is quarantined within one working day and must be fixed or formally removed within one week. The team tracks the flake rate on a dashboard with an alert when it exceeds 2 % over a rolling two-week window. A new test is not merged unless it has passed repeatedly (for example 20 times) in CI, and new browser tests must use explicit waits and isolated data, checked in review. A rotating owner each sprint triages the dashboard and the quarantine list, and roughly 10 % of sprint capacity is reserved for suite maintenance so it does not compete silently with features.\n\nCaveats and open questions. The 8 % figure and the 45-minute duration come from the team's report and must be verified in week one, since the baseline drives every target. Root-cause classification is partly judgement and should be spot-checked by a second engineer on the top 10 tests. Some flakes may be real race conditions in product code; the test fixes will expose these rather than cure them, and they may need a bug fix outside this budget, so flag them rather than masking them. Finally, confirm with the team that quarantining is acceptable to the release process for the duration, because a quarantined test that covered a real regression is a risk being knowingly accepted, and the one-week deadline is what keeps that risk bounded.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00649062,
+    "elapsedMs": 46830,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1223,
+  "wordBudget": 900
+}

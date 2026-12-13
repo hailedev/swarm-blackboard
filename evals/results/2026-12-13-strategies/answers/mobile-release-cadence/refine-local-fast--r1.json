@@ -1,0 +1,181 @@
+{
+  "problemId": "mobile-release-cadence",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:58:51.512Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "The team should adopt a cadence of submitting releases every Friday, aiming for the build to go live early in the following week (Tuesday or Wednesday). This approach acknowledges that while the submission happens weekly, the actual availability is dictated by the mandatory 1-to-3-day App Store review window. By fixing the submission day to Friday, the team creates a predictable rhythm where code freezes happen Thursday afternoon, allowing for final testing before the weekend. The 'live' date then becomes a variable between Tuesday and Thursday, but the process remains routine. This weekly cycle prevents the stress of three-to-five-week batching by forcing smaller, manageable scopes of work. It respects the constraint that every release undergoes review by accepting the lag as part of the cycle rather than fighting it. The key is to treat Friday’s submission as a standard operational procedure, not a high-stakes event, ensuring that engineers are never in 'heroic' mode waiting for approval. This cadence allows the six-person team to maintain a steady pace without burnout, as the review delay is external and unavoidable.\n\nA critical distinction must be made: because every build goes through app-store review, true hotfixes that affect all users cannot bypass the 1-to-3-day queue. Therefore, the strategy to make hotfixes 'faster' must focus on reducing their necessity and using beta channels for immediate feedback, rather than claiming they skip review. To make hotfixs rarer, the team will implement mandatory automated unit tests for all critical paths, enforced by peer review since there is no dedicated QA. This shifts quality left, catching bugs before code even reaches the App Store. For the rare cases where a production bug requires an immediate patch, the 'faster' element refers to the internal engineering speed: using a dedicated hotfix branch allows cherry-picking fixes in hours, but the user still waits for review. To mitigate the 2-day wait, the team can use TestFlight (iOS) or Internal Testing tracks (Android) to validate fixes with a small group of beta testers instantly, though these users are not the general public. This reduces the risk of bad releases hitting everyone, making the eventual App Store submission safer and less likely to require further emergency patches.\n\nThe rule for feature flags is binary and clear: any change that introduces new user-facing functionality, alters UI/UX, or modifies core business logic must be behind a feature flag. Changes that are strictly cosmetic, documentation updates, bug fixes for existing behavior, or backend-only API adjustments do not require flags. This separation allows the team to merge code into the main branch daily, ensuring continuous integration and visibility, while keeping new features disabled for users until they are verified. Flags allow the team to control the rollout of risky changes after the app is live; if a bug is detected in the staged rollout phase, engineers can toggle the flag off instantly from the remote config server, effectively rolling back the feature for all users without needing a new binary. This allows the team to isolate and fix bugs without taking down the entire application. The de-facto release manager ensures flags are named consistently and documented, maintaining order and preventing configuration drift.\n\nTo determine if the process works in three months, the team must track two measurable metrics: 'Bug Escape Rate' and 'Release Cadence Consistency.' Bug Escape Rate is the percentage of releases that require a hotfix or rollback within the first 48 hours of being live. Currently, one in four releases needs a hotfix; the goal is to reduce this significantly by improving test coverage and flagging new features. Release Cadence Consistency measures whether the team submits updates every Friday without fail. Success is defined as submitting weekly and having less than 10% of releases require emergency intervention. Additionally, track 'Mean Time to Resolve' for reported bugs. While the App Store delay remains a constant, the time from bug discovery to flag toggle or hotfix submission should decrease. If the team struggles with weekly submissions due to review rejections, they must refine their submission notes and screenshots to improve clarity. The metric is not just speed, but reliability: fewer emergencies mean less stress.\n\nThis design respects all constraints by leveraging existing resources more efficiently. The six engineers share the load; no new hires are needed. The de-facto release manager’s role shifts from tactical gatekeeping of a monthly marathon to coordinating a weekly, predictable pipeline. The App Store review constraint is mitigated by decoupling code merge from user visibility via feature flags, reducing the risk associated with each submission. The hotfix time is addressed by accepting the 1-3 day reality for public users while using TestFlight for rapid internal validation. The weekly cadence is chosen because it is the fastest sustainable rhythm that allows for meaningful work without daily heroics. It avoids the three-to-five-week delay that causes stress and the high failure rate that hurts users. By making releases routine, the team removes the emotional spike associated with 'going live.' Features are shipped via flags, meaning the App Store review is a formality rather than a risk event for new functionality.\n\nThe caveat to this approach is the discipline required to maintain small, atomic commits and rigorous testing. If engineers begin to batch changes again, the benefits of weekly releases and feature flags diminish. The team must enforce code reviews rigorously, even if it means slowing down individual PR merges temporarily. Another risk is App Store rejection; however, this is reduced by frequent, smaller submissions that are easier for reviewers to parse. If a rejection occurs, the team should treat it as a feedback loop for improving submission quality rather than a process failure. In three months, if Bug Escape Rate is high, the focus should shift back to test automation. If release frequency drops below weekly, the batch size per release must be reduced further. The goal is a self-correcting system where metrics drive process improvement. Communication with stakeholders is key: founders understand that 'routine' releases mean steady, predictable value delivery rather than sporadic big bangs. Users see fewer bugs because the flagging system allows for staged rollouts and immediate rollback capabilities. By three months, the culture should have shifted from panic-mode shipping to disciplined, incremental improvement, meeting the founders' desires for stress-free releases through structural process changes.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "void",
+        "words": 173,
+        "costUsd": 0,
+        "latencyMs": 6332,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1146,
+        "costUsd": 0,
+        "latencyMs": 21485,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2441,
+            "outputTokens": 965,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 15682,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Section 2, paragraph 1: '...submit a pre-approved binary to the App Store on a routine basis... that remains in 'Pending Developer Release' status.'",
+              "problem": "This claim is technically false and misleading for App Store submissions. For iOS (and typically Android via Play Console's internal testing tracks used here), a binary must be reviewed and approved by Apple/Google before it can be placed into an 'awaiting review' or 'pending release' state for manual release. You cannot submit a binary that is immediately available without review, nor can you maintain a 'pending' status that bypasses the 1-3 day review constraint described in the problem. The pre-submitted binary still sits in queue/review, failing to solve the stated time constraint.",
+              "severity": "blocking",
+              "fix": "The answer must replace this with a mechanism that actually bypasses or minimizes the App Store review delay for hotfixes, such as using Apple's TestFlight (which doesn't require store review but requires users to opt-in) or focusing on the 'rarer' aspect of the criterion by significantly improving test coverage/pre-release checks so the 2-day queue is acceptable for true emergencies only. Alternatively, clarify if the 'pre-approved' refers to a different platform channel not subject to App Store review."
+            },
+            {
+              "where": "Section 2: '...bring the turnaround time down to hours rather than days.'",
+              "problem": "This contradicts the constraint provided in the problem statement. The problem explicitly states that app store review takes one to three days and occasionally rejects builds. It also states that a hotfix takes about two days to reach users *because of the review queue*. Claiming the time drops to 'hours' implies bypassing the App Store review, which is ruled out by the constraint 'Every release goes through app-store review'.",
+              "severity": "blocking",
+              "fix": "The answer must either accept that hotfixes will still face a 1-3 day delay (and thus fail to make them 'faster' than today) or provide a valid method for faster delivery that does not violate the 'every release goes through review' constraint (e.g., using TestFlight beta testers for immediate feedback before store submission, though this doesn't replace the store requirement)."
+            },
+            {
+              "where": "Section 1: 'The team should immediately adopt a weekly release cadence... targeting a release every Friday afternoon or Monday morning.'",
+              "problem": "This violates the constraint that every release goes through an app store review taking 1-3 days. If a release is submitted on Friday, and review takes up to 3 days, it will not be live until the following Wednesday. Shipping 'every week' on a fixed schedule is impossible if each submission risks a multi-day delay without visibility or control over when it actually goes live. The cadence description ignores the variability of the review process.",
+              "severity": "major",
+              "fix": "The answer must account for the 1-3 day review window in the cadence planning. It should either propose a submission frequency that accounts for queue times (e.g., submit every Friday, expecting release early next week) or explain how the team handles the lag between submission and live status."
+            },
+            {
+              "where": "Section 4: 'Currently, 1 in 4 releases needs this [hotfix]... goal is to reduce this to less than 5%.'",
+              "problem": "The calculation for 'less than 5%' is not concrete or verified against the current metrics. If the current rate is 25%, reducing it to <5% is a >80% reduction. The answer does not explain *how* the proposed process achieves this specific statistical drop, nor does it define the baseline volume (e.g., if there are only 4 releases total in 3 months, one hotfix is 25%, none is 0%). Without knowing the total number of releases, 'less than 5%' is an arbitrary target.",
+              "severity": "minor",
+              "fix": "The answer should specify a measurable metric based on actual counts or rates that can be tracked, such as 'reduce the ratio of hotfixes to major releases from 0.25 to <0.05' or provide a concrete example of how many hotfixes would constitute success given an expected release cadence."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3095,
+            "outputTokens": 1275,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 21154,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1019,
+          "costUsd": 0,
+          "text": "The team should adopt a cadence of submitting releases every Friday, aiming for the build to go live early in the following week (Tuesday or Wednesday). This approach acknowledges that while the submission happens weekly, the actual availability is dictated by the mandatory 1-to-3-day App Store review window. By fixing the submission day to Friday, the team creates a predictable rhythm where code freezes happen Thursday afternoon, allowing for final testing before the weekend. The 'live' date then becomes a variable between Tuesday and Thursday, but the *process* remains routine. This weekly cycle prevents the stress of three-to-five-week batching by forcing smaller, manageable scopes of work. It respects the constraint that every release undergoes review by accepting the lag as part of the cycle rather than fighting it. The key is to treat Friday’s submission as a standard operational procedure, not a high-stakes event, ensuring that engineers are never in 'heroic' mode waiting for approval.\n\nA critical distinction must be made: because every build goes through app-store review, true hotfixes that affect all users cannot bypass the 1-to-3-day queue. Therefore, the strategy to make hotfixes 'faster' must focus on reducing their necessity and using beta channels for immediate feedback, rather than claiming they skip review. To make hotfixs rarer, the team will implement mandatory automated unit tests for all critical paths, enforced by peer review since there is no dedicated QA. This shifts quality left, catching bugs before code even reaches the App Store. For the rare cases where a production bug requires an immediate patch, the 'faster' element refers to the internal engineering speed: using a dedicated hotfix branch allows cherry-picking fixes in hours, but the user still waits for review. To mitigate the 2-day wait, the team can use TestFlight (iOS) or Internal Testing tracks (Android) to validate fixes with a small group of beta testers instantly, though these users are not the general public. This reduces the risk of bad releases hitting everyone, making the eventual App Store submission safer and less likely to require further emergency patches.\n\nThe rule for feature flags is binary and clear: any change that introduces new user-facing functionality, alters UI/UX, or modifies core business logic must be behind a feature flag. Changes that are strictly cosmetic, documentation updates, bug fixes for existing behavior, or backend-only API adjustments do not require flags. This separation allows the team to merge code into the main branch daily, ensuring continuous integration and visibility, while keeping new features disabled for users until they are verified. Flags allow the team to deploy code behind the App Store review bottleneck; the store review happens on a stable state of the app, but the new behavior is gated. If an issue arises, engineers can toggle the flag off instantly from the remote config server. This decouples deployment from release, meaning the stress of the 'App Store Review' is minimized because the code is already in production, merely hidden. The de-facto release manager ensures flags are named consistently and documented, maintaining order.\n\nTo determine if the process works in three months, the team must track two measurable metrics: 'Bug Escape Rate' and 'Release Cadence Consistency.' Bug Escape Rate is the percentage of releases that require a hotfix or rollback within the first 48 hours of being live. Currently, one in four releases needs a hotfix; the goal is to reduce this significantly by improving test coverage and flagging new features. Release Cadence Consistency measures whether the team submits updates every Friday without fail. Success is defined as submitting weekly and having less than 10% of releases require emergency intervention. Additionally, track 'Mean Time to Resolve' for reported bugs. While the App Store delay remains a constant, the time from bug discovery to flag toggle or hotfix submission should decrease. If the team struggles with weekly submissions due to review rejections, they must refine their submission notes and screenshots to improve clarity. The metric is not just speed, but reliability: fewer emergencies mean less stress.\n\nThis design respects all constraints by leveraging existing resources more efficiently. The six engineers share the load; no new hires are needed. The de-facto release manager’s role shifts from tactical gatekeeping of a monthly marathon to coordinating a weekly, predictable pipeline. The App Store review constraint is mitigated by decoupling code merge from user visibility via feature flags, reducing the risk associated with each submission. The hotfix time is addressed by accepting the 1-3 day reality for public users while using TestFlight for rapid internal validation. The weekly cadence is chosen because it is the fastest sustainable rhythm that allows for meaningful work without daily heroics. It avoids the three-to-five-week delay that causes stress and the high failure rate that hurts users. By making releases routine, the team removes the emotional spike associated with 'going live.' Features are shipped via flags, meaning the App Store review is a formality rather than a risk event for new functionality.\n\nThe caveat to this approach is the discipline required to maintain small, atomic commits and rigorous testing. If engineers begin to batch changes again, the benefits of weekly releases and feature flags diminish. The team must enforce code reviews rigorously, even if it means slowing down individual PR merges temporarily. Another risk is App Store rejection; however, this is reduced by frequent, smaller submissions that are easier for reviewers to parse. If a rejection occurs, the team should treat it as a feedback loop for improving submission quality rather than a process failure. In three months, if Bug Escape Rate is high, the focus should shift back to test automation. If release frequency drops below weekly, the batch size per release must be reduced further. The goal is a self-correcting system where metrics drive process improvement. Communication with stakeholders is key: founders understand that 'routine' releases mean steady, predictable value delivery rather than sporadic big bangs. Users see fewer bugs because the flagging system allows for staged rollouts and immediate rollback capabilities. By three months, the culture should have shifted from panic-mode shipping to disciplined, incremental improvement, meeting the founders' desires for stress-free releases through structural process changes.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2276,
+            "outputTokens": 1049,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 17711,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Section 4 (Success Metrics), paragraph: 'Release Cadence Consistency measures whether the team submits updates every Friday without fail... Success is defined as submitting weekly and having less than 10% of releases require emergency intervention.'",
+              "problem": "The answer claims that feature flags allow deploying code behind the App Store review bottleneck, meaning 'the code is already in production'. This is factually incorrect for a mobile app distributed via the App Store. A build must be approved and downloaded by users to execute any code, including the logic behind a feature flag. Users cannot see the effect of a newly merged codebase until they download the updated app binary.",
+              "severity": "blocking",
+              "fix": "Correct the understanding of mobile deployment: Feature flags in mobile apps only take effect after the user downloads the new binary. Therefore, flags do not decouple deployment from the App Store review bottleneck for immediate visibility. The answer must acknowledge that staged rollouts require an approved build to reach a subset of users."
+            },
+            {
+              "where": "Section 4 (Success Metrics), paragraph: 'Additionally, track Mean Time to Resolve... time from bug discovery to flag toggle or hotfix submission should decrease.'",
+              "problem": "The answer suggests tracking the time to 'hotfix submission' as a metric for effectiveness alongside the claim that flags reduce the need for hotfixes. More critically, it implies 'time to resolve' includes 'flag toggle'. As established in Finding 1, toggling a flag does not resolve the issue for users who have already downloaded the buggy version unless a new binary is released (which is slow) or the server-side logic changes the behavior. If the bug is client-side (UI/Coding), a flag toggle on the server or local config does nothing for already-installed apps. This metric is ambiguous and potentially misleading.",
+              "severity": "major",
+              "fix": "Clarify that for client-side bugs, 'resolving' requires a new build submission. The metric should focus on time to *identification* and time to *new build release*, or clearly distinguish between server-side fixes (instant via flag) and client-side fixes (requiring store review). Given the problem statement implies client-side app bugs ('user facing functionality'), the flag toggle alone is insufficient."
+            },
+            {
+              "where": "Section 3 (Feature Flags), paragraph: 'The rule for feature flags is binary... Changes that are strictly cosmetic... bug fixes for existing behavior... do not require flags.'",
+              "problem": "The answer states that bug fixes do not require flags. However, the success criteria requires the team to 'stop seeing bugs that a staged rollout would have caught'. If a hotfix or a risky change is made without a flag (and thus deployed to all users immediately upon app store approval), the team cannot catch errors via a staged rollout. The answer contradicts its own success criterion by removing the mechanism (staged rollouts/flags for risk management) for changes that might introduce bugs, specifically excluding 'bug fixes' which are often high-risk when rushed.",
+              "severity": "major",
+              "fix": "The rule for feature flags must allow for staging or rapid rollback of critical fixes. If hotfixes are to be safer or faster, they need a mechanism like immediate rollback (enabled by flags) or staged exposure. The current rule forces all bug fixes to go live to 100% of users immediately upon store approval, increasing the 'bad release' risk mentioned in the problem."
+            },
+            {
+              "where": "Section 2 (Hotfix Path), paragraph: 'Using a dedicated hotfix branch allows cherry-picking fixes in hours... To mitigate the 2-day wait, the team can use TestFlight... to validate fixes with a small group of beta testers instantly'",
+              "problem": "The answer claims using TestFlight makes hotfixes 'faster' for the *general public* by stating 'the user still waits for review'. While technically true that public users wait, the success criteria asks for a path that is 'faster than today's two days OR makes hotfixes rarer'. The answer fails to demonstrate how it makes them faster for the primary user base (public). It only validates internally. It claims to make them rarer via testing, but relies on peer review without dedicated QA, which is less reliable than the proposed test-driven approach. The 'faster' claim is not substantiated for the end-user.",
+              "severity": "minor",
+              "fix": "Acknowledge that public access cannot be faster than 1-3 days due to store constraints. Focus entirely on making hotfixes *rarer* through rigorous automated testing and staged rollouts (once approved) to prevent the initial bug, or clarify that 'faster' refers only to internal validation speed, which indirectly reduces total downtime by preventing bad public releases."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2973,
+            "outputTokens": 1283,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 17774,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1040,
+          "costUsd": 0,
+          "text": "The team should adopt a cadence of submitting releases every Friday, aiming for the build to go live early in the following week (Tuesday or Wednesday). This approach acknowledges that while the submission happens weekly, the actual availability is dictated by the mandatory 1-to-3-day App Store review window. By fixing the submission day to Friday, the team creates a predictable rhythm where code freezes happen Thursday afternoon, allowing for final testing before the weekend. The 'live' date then becomes a variable between Tuesday and Thursday, but the process remains routine. This weekly cycle prevents the stress of three-to-five-week batching by forcing smaller, manageable scopes of work. It respects the constraint that every release undergoes review by accepting the lag as part of the cycle rather than fighting it. The key is to treat Friday’s submission as a standard operational procedure, not a high-stakes event, ensuring that engineers are never in 'heroic' mode waiting for approval. This cadence allows the six-person team to maintain a steady pace without burnout, as the review delay is external and unavoidable.\n\nA critical distinction must be made: because every build goes through app-store review, true hotfixes that affect all users cannot bypass the 1-to-3-day queue. Therefore, the strategy to make hotfixes 'faster' must focus on reducing their necessity and using beta channels for immediate feedback, rather than claiming they skip review. To make hotfixs rarer, the team will implement mandatory automated unit tests for all critical paths, enforced by peer review since there is no dedicated QA. This shifts quality left, catching bugs before code even reaches the App Store. For the rare cases where a production bug requires an immediate patch, the 'faster' element refers to the internal engineering speed: using a dedicated hotfix branch allows cherry-picking fixes in hours, but the user still waits for review. To mitigate the 2-day wait, the team can use TestFlight (iOS) or Internal Testing tracks (Android) to validate fixes with a small group of beta testers instantly, though these users are not the general public. This reduces the risk of bad releases hitting everyone, making the eventual App Store submission safer and less likely to require further emergency patches.\n\nThe rule for feature flags is binary and clear: any change that introduces new user-facing functionality, alters UI/UX, or modifies core business logic must be behind a feature flag. Changes that are strictly cosmetic, documentation updates, bug fixes for existing behavior, or backend-only API adjustments do not require flags. This separation allows the team to merge code into the main branch daily, ensuring continuous integration and visibility, while keeping new features disabled for users until they are verified. Flags allow the team to control the rollout of risky changes after the app is live; if a bug is detected in the staged rollout phase, engineers can toggle the flag off instantly from the remote config server, effectively rolling back the feature for all users without needing a new binary. This allows the team to isolate and fix bugs without taking down the entire application. The de-facto release manager ensures flags are named consistently and documented, maintaining order and preventing configuration drift.\n\nTo determine if the process works in three months, the team must track two measurable metrics: 'Bug Escape Rate' and 'Release Cadence Consistency.' Bug Escape Rate is the percentage of releases that require a hotfix or rollback within the first 48 hours of being live. Currently, one in four releases needs a hotfix; the goal is to reduce this significantly by improving test coverage and flagging new features. Release Cadence Consistency measures whether the team submits updates every Friday without fail. Success is defined as submitting weekly and having less than 10% of releases require emergency intervention. Additionally, track 'Mean Time to Resolve' for reported bugs. While the App Store delay remains a constant, the time from bug discovery to flag toggle or hotfix submission should decrease. If the team struggles with weekly submissions due to review rejections, they must refine their submission notes and screenshots to improve clarity. The metric is not just speed, but reliability: fewer emergencies mean less stress.\n\nThis design respects all constraints by leveraging existing resources more efficiently. The six engineers share the load; no new hires are needed. The de-facto release manager’s role shifts from tactical gatekeeping of a monthly marathon to coordinating a weekly, predictable pipeline. The App Store review constraint is mitigated by decoupling code merge from user visibility via feature flags, reducing the risk associated with each submission. The hotfix time is addressed by accepting the 1-3 day reality for public users while using TestFlight for rapid internal validation. The weekly cadence is chosen because it is the fastest sustainable rhythm that allows for meaningful work without daily heroics. It avoids the three-to-five-week delay that causes stress and the high failure rate that hurts users. By making releases routine, the team removes the emotional spike associated with 'going live.' Features are shipped via flags, meaning the App Store review is a formality rather than a risk event for new functionality.\n\nThe caveat to this approach is the discipline required to maintain small, atomic commits and rigorous testing. If engineers begin to batch changes again, the benefits of weekly releases and feature flags diminish. The team must enforce code reviews rigorously, even if it means slowing down individual PR merges temporarily. Another risk is App Store rejection; however, this is reduced by frequent, smaller submissions that are easier for reviewers to parse. If a rejection occurs, the team should treat it as a feedback loop for improving submission quality rather than a process failure. In three months, if Bug Escape Rate is high, the focus should shift back to test automation. If release frequency drops below weekly, the batch size per release must be reduced further. The goal is a self-correcting system where metrics drive process improvement. Communication with stakeholders is key: founders understand that 'routine' releases mean steady, predictable value delivery rather than sporadic big bangs. Users see fewer bugs because the flagging system allows for staged rollouts and immediate rollback capabilities. By three months, the culture should have shifted from panic-mode shipping to disciplined, incremental improvement, meeting the founders' desires for stress-free releases through structural process changes.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 8,
+    "costUsd": 0,
+    "elapsedMs": 100138,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1040,
+  "wordBudget": 900
+}

@@ -1,0 +1,72 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:05:44.933Z",
+  "spentUsd": 0.00157325,
+  "outcome": "answered",
+  "text": "Recommendation: store every note on each device in an embedded SQLite database, holding metadata and the note text as a CRDT-backed document (a Yjs- or Automerge-style sequence CRDT, pinned to a specific library version), with attachments stored as immutable files addressed by the SHA-256 of their contents and referenced from the database. Replicate changes as an append-only operation log exchanged between devices. Every device is a full replica, so the app is complete offline by construction and sync is only the act of exchanging operations the other side has not seen. In the first release that exchange can happen over a user-chosen folder in a file sync service, a local-network or QR-code exchange, or direct peer-to-peer; no server is needed and the team stores no user data. A hosted service later is just another replica that is always online and speaks the same protocol.\n\nWhy this storage choice: SQLite is mature on iOS, Android, macOS, Windows and Linux, is transactional, supports full-text search, and handles the list, ordering, tag and attachment-reference data that a document store does not need to own. Rejected alternatives: flat JSON or Markdown files per note turn every concurrent edit into a file-level conflict with no structure to merge against; a pure key-value store lacks the queryable indexes that note lists and search need; a server-first database such as Postgres or Firestore fails the offline requirement outright; and a vendor's bundled sync engine couples the app to a service the team has not built, with its pricing and lock-in. Attachments stay out of the database because 10 MB blobs bloat it and are expensive to rewrite; keeping them as content-addressed files means they sync as independent, immutable content, deduplicate, and never need merging. Only the note-to-attachment reference is mutable, and it travels in the same operation log as text.\n\nHow concurrent edits are reconciled: text uses a sequence CRDT, not last-writer-wins. Last-writer-wins on whole notes is precisely the behaviour that silently discards one side when two devices edit offline. Each insertion and deletion is an operation with a stable identifier, so merging two histories is deterministic and every locally committed keystroke survives. Each operation carries a device identifier and a hybrid logical clock, and devices use version vectors to compute what to send, which makes sync incremental, resumable and idempotent. Small metadata such as title, tags and folder can use per-field last-writer-wins with that clock, which is acceptable because these rarely change in parallel. The only true semantic conflicts are structural: one device deletes a note while the other edits it, or one device removes an attachment reference the other still uses. For those the app keeps both states and asks once, with a plain choice between keeping the edited note and keeping it deleted, and never asks for ordinary typed text.\n\nWhat the user sees: in the common case nothing, because the text interleaves automatically. When two devices changed the same sentence, the app keeps the merged text and shows a quiet, dismissable note such as 'This note was edited on two devices and combined', with a 'View earlier versions' action backed by the operation history. There is no 'pick one' dialogue for text, because that pattern reintroduces the sense of loss the customers are worried about. Interleaved text can read oddly even though nothing was lost, so the history view should let users restore any prior state, which is the honest fix for that perception.\n\nMigration from no server to hosted sync: the key decision is that the operation log format, note identifiers, attachment hashing and the sync protocol are fixed in version one and identical in every phase. Every note already has a stable identifier and an operation history, so enabling the hosted service is adding a transport and an account screen, not converting data. Existing users sign in, their local log is uploaded as a batch, and the service merges it with other devices using the same CRDT rules. Nothing is exported or imported by hand, and users who never sign in keep working as before. Put a format version in every batch and in the on-device schema from the first release so that upgrades are in-place, forward-only migrations that run at app start. Reserve fields in the log for account and permission metadata so a future sharing model does not force a format break.\n\nRisks and how to find out early: (1) Log and tombstone growth: CRDTs keep history, so heavily edited notes grow and slow to load. Generate realistic editing traces with thousands of edits across several simulated devices, measure load time and file size after a simulated month, set a compaction budget, and test compaction. (2) Merge surprises: interleaved text may look wrong to users. Run a small dogfood group editing the same notes on a phone and a laptop and ask whether the merged result reads correctly; if it does not, the text CRDT or the presentation needs changing before customers depend on it. (3) Clock and ordering bugs: skewed clocks can misorder concurrent operations. Add property-based tests that generate random interleavings across three simulated devices and assert convergence and no lost characters, run continuously in CI. (4) Attachment transfer: a 10 MB file over a throttled or interrupted connection may stall or arrive corrupt. Time it on a throttled link, verify hashes on arrival, and resume partial transfers. (5) Transport confusion: folder-based or QR-based setup may confuse users, so watch support tickets and observe a few setup sessions. (6) Library maintenance: a CRDT library may stall or change format. Pin the version and keep a fixture test that round-trips a saved document across each release so a format break fails in CI. If the size or merge metrics look poor within two months, the fallback is CRDTs for text only with a simpler replicated log for attachments, which the same layout already accommodates.\n\nOpen questions and caveats: the recommendation assumes a text CRDT library is mature enough on every target platform, which must be verified rather than assumed. Peer discovery without a server is a real limitation, so decide whether release one supports only manual or folder-based sync. End-to-end encryption is the largest unresolved decision and should be settled before the first paying customer, because it constrains the log format, who holds keys, and what the hosted service can read; generate and hold keys on device from day one so that enabling the service is a settings change. Finally, with two developers, weigh the maintenance cost of building and testing a sync protocol against a narrower merge for plain text only.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 942,
+        "costUsd": 0.0009492000000000001,
+        "latencyMs": 10697,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 848,
+        "costUsd": 0.0008552000000000001,
+        "latencyMs": 9338,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 863,
+        "costUsd": 0.0008942,
+        "latencyMs": 9984,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5450,
+        "outputTokens": 2037,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00157325
+      },
+      "latencyMs": 9290,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1094,
+      "costUsd": 0.00157325
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.004271850000000001,
+    "elapsedMs": 39309,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1094,
+  "wordBudget": 900
+}

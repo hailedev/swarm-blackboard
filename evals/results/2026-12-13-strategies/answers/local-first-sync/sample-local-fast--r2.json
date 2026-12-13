@@ -1,0 +1,72 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:46:12.499Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "For on-device storage, use SQLite as the relational store for note metadata and attachments, paired with a file system directory for binary assets. This choice balances performance, durability, and ease of debugging for a small team. Reject pure JSON files because they lack transactional integrity under concurrent writes; a single crash can corrupt the entire database. Reject Realm or other NoSQL engines because their lock-free architectures complicate offline sync logic without providing significant advantages over SQLite’s mature indexing for text search. Storing attachments as raw files rather than BLOBs avoids serialization overhead and simplifies sharing via native share sheets.\n\nAdopt a CRDT (Conflict-Free Replicated Data Type) architecture for synchronization, specifically using a library like Yjs or Automerge embedded in the application layer. This is superior to Operational Transformation (OT) because OT requires a central sequencer to resolve operation order, which is impossible without a server in the early phases. CRDTs allow local devices to merge states deterministically regardless of order, ensuring no text is lost. Implement the sync protocol as a 'gossip' mechanism for local peer-to-peer discovery when devices are on the same Wi-Fi, using mDNS or WebRTC for direct connections. This peer-to-peer layer acts as the transport medium and can later be swapped out for a cloud API without changing the core data structures.\n\nReconcile concurrent edits by maintaining a persistent event log alongside the SQLite database. Each text change is recorded as an operation with a unique ID and logical timestamp. When devices reconnect, they exchange these logs. The CRDT engine merges the operations into a unified state vector. For example, if Device A deletes paragraph 1 and Device B modifies it, the CRDT preserves the modification context or marks the deletion based on priority rules defined by the library. Users will see the merged text appear seamlessly in the editor. If the merge results in ambiguous interleaving, the app should flag these sections with a subtle 'Merge Conflict' badge but never silently drop content. This respects the user expectation of not losing text while keeping the workflow smooth.\n\nDesign the migration path by decoupling storage from transport. The local database schema remains static. Introduce a 'Sync Token' column initialized to null. Initially, this token is unused. When you launch the hosted service, it generates a unique Account ID and assigns a starting Sync Token. Existing users simply authenticate; the app then reads their local event logs up to that timestamp and pushes them to the server. The server replays these operations to build its authoritative copy. Because the local data structure never changes, users do not need to migrate manually. The transition is invisible: the server becomes just another peer in the CRDT graph. If a user is offline during this process, they continue using the local database; once online, the first sync initializes the cloud state with their local history.\n\nKey risks include the complexity of debugging CRDT convergence bugs and the potential for storage bloat due to retained operation logs. CRDTs accumulate metadata over time, which can exhaust device storage if not compacted. Early detection involves automated unit tests that simulate 'chaos scenarios': two emulated devices editing the same note with random delays and simultaneous conflicts, verifying deterministic convergence after every commit. Monitor storage growth metrics during beta testing; if log size exceeds 20% of active note text, implement a compaction strategy that prunes resolved operations.\n\nAnother risk is performance degradation on low-end mobile devices due to heavy SQLite queries combined with CRDT calculations. Profile memory and CPU usage during concurrent edits using device profilers. If sync latency exceeds 500ms on standard Wi-Fi, optimize by batching event log transmissions or limiting sync scope to modified notes only. Finally, mitigate the risk of user confusion regarding conflict markers by conducting usability tests with early access builds. Ensure that flagged conflicts are clearly visualized with side-by-side diffs only when necessary, avoiding clutter for non-conflicted edits.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 855,
+        "costUsd": 0,
+        "latencyMs": 15316,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1283,
+        "costUsd": 0,
+        "latencyMs": 22798,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1036,
+        "costUsd": 0,
+        "latencyMs": 17999,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 4838,
+        "outputTokens": 811,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 17419,
+      "attempts": 1,
+      "truncated": false,
+      "words": 648,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0,
+    "elapsedMs": 73532,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 648,
+  "wordBudget": 900
+}

@@ -1,0 +1,72 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:25:26.450Z",
+  "spentUsd": 0.0013315500000000001,
+  "outcome": "answered",
+  "text": "Recommendation: run all non-consenting clients' contracts on a locally hosted open-weight model, and send only contracts from clients who have consented in writing to a hosted API. This split is the only option that respects the no-sharing clause for every contract without requiring the firm to know in advance which clients will consent. Consent status is a per-client legal fact, so the routing rule must be enforced in the pipeline itself: a contract is eligible for the API only if its client has a signed, dated consent on file, and everything else defaults to local processing.\n\nNon-consenting contracts never leave the firm's premises. The staff member runs an open-weight model such as a quantised Llama 3 8B or Mistral 7B through a pre-built runner like Ollama or LM Studio on a single workstation with a 24GB GPU. Text is extracted from PDFs locally, chunked to fit the context window, and summarised section by section, then the chunk summaries are merged into a single document summary. Local processing of 300 contracts of 10 to 80 pages is a batch job that can run overnight on the weekly day and needs no software engineering beyond installing the runner and a short documented script.\n\nCost model, with assumptions visible. Hardware: a workstation with a 24GB GPU at about $2,500 one-time, amortised over 36 months, is roughly $70 per month. Electricity: a machine running around 6 hours a week at roughly 400 W draws under $5 per month. Hosted API: assume worst-case volume of 300 contracts averaging 40 pages, about 500 tokens per page, so 6 million input tokens and about 0.5 million output tokens per month, even if all of it were sent to the API. At $2.50 per million input and $10 per million output tokens for a mid-tier model, that is about $20 per month. Even at 10 times these prices, the API share is $200, but at current prices it is far smaller. Local model and software cost is zero beyond electricity. Total base case is about $75 to $95 per month, comfortably under $300. Staff time is treated as an existing commitment, not a line on this budget; the cost model only tests the direct expense cap as the brief defines it.\n\nQuality checks before anyone relies on a summary. Before go-live, the staff member builds a gold set of 20 to 30 contracts, ideally covering the 80-page end, and has a lawyer write reference summaries listing parties, term, dates, payment amounts, termination rights, liability caps and any exclusivity or assignment clauses. Each candidate model is scored on how many of those items are present and correct. Thereafter, every month a random 10 percent of summaries are checked against the source by a second person for factual accuracy, missed obligations and invented figures. Any summary with a wrong date, amount or party is flagged, and the error type is logged. A simple automated sanity check also flags summaries that are very short, that contain figures not present in the source text, or that fail to mention a dated item the pipeline has already extracted by regex. Summaries are labelled as machine-drafted and must be reviewed by a qualified person before being relied on for advice.\n\nWhat would change the recommendation, and how the firm would notice. First, consent rates: if nearly every client consents, the API share grows and the cost is still well inside budget, so the split simply shifts; if almost no client consents, the local pipeline carries the whole load and the hardware sizing becomes the constraint. Second, volume: if monthly contracts rise well above 300 or average length moves toward 80 pages, local throughput may not finish within the weekly day, which the firm would see as a growing backlog and rising time per batch. Third, model quality: if the local model fails the gold-set threshold on liability and termination clauses, the firm would see repeated spot-check failures and would need either a larger local model with more VRAM or a different consent approach. Fourth, prices: API prices falling would make the API cheaper, but would not change the routing rule, since the constraint is legal rather than financial. Rising prices would only matter at volumes far above current levels. Finally, staffing: if the one technically capable person cannot keep the pipeline current, the firm would notice unpatched tools and missed batches, and would need to fund more time or a managed service.\n\nOpen question for counsel: the definition of consent. If written consent can be obtained in a blanket form covering all future contracts, the API share rises substantially; the firm should ask counsel whether an existing engagement letter clause counts, and should not assume that implied consent is sufficient. Until that is settled, treat every client as non-consenting.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1033,
+        "costUsd": 0,
+        "latencyMs": 20488,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 483,
+        "costUsd": 0,
+        "latencyMs": 9857,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 913,
+        "costUsd": 0,
+        "latencyMs": 16263,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5868,
+        "outputTokens": 1470,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0013315500000000001
+      },
+      "latencyMs": 8981,
+      "attempts": 1,
+      "truncated": false,
+      "words": 795,
+      "costUsd": 0.0013315500000000001
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0.0013315500000000001,
+    "elapsedMs": 55589,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 795,
+  "wordBudget": 900
+}

@@ -1,0 +1,31 @@
+{
+  "problemId": "eu-log-retention",
+  "alias": "haiku",
+  "run": 1,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:08:54.455Z",
+  "spentUsd": 0.0008691,
+  "text": "Recommendation: adopt a tiered retention policy in which application logs are kept 30 days, infrastructure logs 30 to 90 days, audit logs 13 months, and backups 35 days in a rolling window with a documented exception for backups that cannot be selectively purged, while the 30-day termination promise is met by a logical deletion process that runs on the live systems within 30 days and by a bounded, disclosed backup-expiry window for copies that outlive it. The policy should be written, short, owned by one named engineer, and reviewed annually.\n\nApplication logs (30 days). These contain user identifiers and sometimes free text, so they are personal data under GDPR Article 4(1) and should be held no longer than needed. Thirty days covers the realistic debugging, incident and customer-support window. Free text is the main risk, so the team should also redact or hash identifiers at ingestion and avoid logging request bodies, which reduces what must be deleted at all.\n\nInfrastructure logs (30 to 90 days). IP addresses are personal data under the CJEU's Breyer judgment where the controller can reasonably identify the individual, which is generally true for a SaaS provider holding account data. A 30-day default matching application logs is preferable; extend to 90 days only if a concrete security-monitoring need is documented, since longer retention needs a stated justification under the storage-limitation principle.\n\nAudit logs (13 months). The security lead's requirement of at least a year is reasonable for records of administrative and security-relevant actions, and 13 months gives a margin so that a full year of activity is always reconstructable. Audit logs should record actor, action and timestamp, and should not store customer content, so their personal-data footprint stays small. Keep them in a separate store with restricted access.\n\nBackups (35 days rolling). The current 90 days is longer than necessary for operational recovery in most designs; 35 days gives a month of recovery points with margin and shortens the period in which deleted data persists. If the business genuinely needs 90 days for disaster recovery, that should be recorded as a deliberate decision with the reason stated.\n\nThe 30-day promise. Backups and some logs will outlive 30 days, so the promise cannot be honoured by deleting from production alone. The defensible approach is: on termination, delete the customer's data from all live stores within 30 days using a tenant-scoped deletion job; log and purge that customer's entries from application and infrastructure logs within the same window where indexing by tenant makes this possible; and for backups, state in the customer contract and data processing agreement that copies persist in encrypted backups until the 35-day rotation expires, and that they are not restored except for recovery, with restored data re-deleted. Do not claim that backups are purged within 30 days unless the 35-day expiry is actually shorter than the promise, which it is not; be explicit that the effective maximum is 30 days for live data and up to 65 days for backups after termination, and get legal review of the contract wording before signing.\n\nEnforcement and proof. Use scheduled automation rather than people: object-storage lifecycle rules for log buckets, database backup rotation settings, and a nightly tenant-deletion job that writes a record of each run (customer ID, stores touched, row counts, timestamp, success or failure) to an append-only log. Alert on job failure. To prove the schedule ran, retain the job records, lifecycle configuration exports and periodic sampled checks showing no data older than the window exists. Be precise: these records show the mechanism executed and what it reported; they do not by themselves prove every byte was removed, so spot-check restores in a test environment.\n\nGDPR concepts. The policy rests on storage limitation (Article 5(1)(e)), which requires personal data be kept no longer than necessary for the purpose; data minimisation (Article 5(1)(c)); the controller and processor roles, since for customer data the company is typically a processor under Article 28 and must follow the customer's documented instructions on deletion and return; and the erasure right in Article 17 as it applies to the customer's end users, handled through the customer. Be careful not to overclaim: the policy does not make the company GDPR-compliant on its own, US customers raise separate state-law questions, and the team should obtain outside legal advice given there is no compliance function.\n\nCaveats and open questions. Confirm whether the company acts as controller or processor for each data class; confirm the backup disaster-recovery requirement; decide whether 30-day infrastructure logs are sufficient for security monitoring; and check whether any customer contract demands shorter or longer periods than this default. Revisit the policy after the first termination is handled end to end, since that real run is the best test of whether the mechanisms work.",
+  "words": 792,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2695,
+    "usage": {
+      "inputTokens": 1061,
+      "outputTokens": 1526,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008691
+    },
+    "latencyMs": 9730,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

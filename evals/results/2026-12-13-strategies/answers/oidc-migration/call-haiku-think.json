@@ -1,0 +1,33 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:01:55.746Z",
+  "spentUsd": 0.0024471,
+  "outcome": "answered",
+  "text": "Recommendation: run this as a reversible, staged migration in which the monolith remains the authority for credentials and sessions until one late, deliberately prepared point of no return. Bring the hosted identity provider in behind a per-user feature flag, move password hashes into it in bulk, and let the login hook handle anything the bulk import misses. No step removes a capability the monolith already has until the final weeks of the quarter.\n\nReasoning: the existing bcrypt hashes can be copied, not converted. If the provider accepts bcrypt hashes on import, the company never needs to know a plaintext password and no one is forced to reset. A copied hash is non-destructive: the original stays in the monolith, and undoing the import means simply routing logins back to the local path. The login hook is the fallback for accounts that fail import and for any provider limitation, verifying the password against the local bcrypt hash on first login and then creating or updating the account in the provider.\n\nWeeks 1 and 2: confirm the provider's bcrypt import format, supported cost factors and rate limits using synthetic accounts, and register the OIDC client. State afterwards: production is unchanged and nothing depends on the new work. Weeks 3 and 4: add an OIDC login path and a migration verification endpoint to the monolith, both behind a flag that defaults to off. State afterwards: no user is affected, and turning the flag off restores the exact prior behaviour.\n\nWeeks 5 and 6: run the hook in shadow mode. It verifies passwords and compares outcomes, but local login remains the only path users see. Then enable OIDC for a staff pilot and then 1 percent of users. State afterwards: most users still log in locally, a growing set of accounts exists in the provider, and a flag flip returns any user to local login within minutes.\n\nWeek 7: bulk-import bcrypt hashes in batches of about 2,000, keeping the monolith hash column untouched and writing a migrated_at marker per user. Reconcile counts and spot-check a sample of logins for each batch. State afterwards: every active user exists in the provider with a working credential, and the monolith is still authoritative.\n\nWeeks 8 to 10: ramp OIDC routing to 10, 50 and then 100 percent of logins, holding each stage for three days and watching failure rates, lockouts and support tickets. Keep the hook running for any account whose import failed or is missing. State afterwards: all logins flow through the provider, while the monolith still holds the hashes and can still verify them locally.\n\nUsers who do not log in during the quarter are covered by the bulk import, so they never need the hook and never need a reset. Their existing passwords work in the provider on their next visit. Accounts that failed import keep using the hook for as long as it is needed, and nothing is forced. Coexistence for dormant accounts is cheap because the hash stays put, so the company should not set a deadline that pressures anyone into a reset.\n\nSessions while both systems are live: the monolith remains the session authority. After the OIDC callback it creates its own server-side session exactly as it does today, so application code and session timeouts do not change. The provider keeps a separate session, so logging out of the monolith does not end the provider session, and a later login may succeed silently; the company should either accept this or call the provider's end-session endpoint. Disabling or deleting a user must propagate to the provider through the admin API during coexistence, or an account blocked in one system stays usable in the other. Password changes during coexistence must be routed to the system that is authoritative for that user, and the monolith must reject local password changes for migrated users so the stored hash does not drift.\n\nWeek 11 is the freeze and verification window. Confirm that every active user exists in the provider, sample logins succeed, and the rollback runbook has been rehearsed in staging with a measured time under one hour. Week 12 is the point of no return: the monolith stops verifying local passwords and stops accepting local password changes, and the hash column stops being authoritative. Before this point, reverting means flipping routing back to local login. After it, reverting means reverse-syncing password changes made in the provider, which is slow and error-prone. Reach it in a low-traffic window, with written sign-off, and only after a week at 100 percent with no unresolved incidents.\n\nWeek 13 and after: once the system has been stable for about 30 days, remove the local login code and the password change interface, archive the hash column in encrypted form under the company's retention policy and then drop it, revoke any legacy session rows, decommission the hook and the bulk job, remove the feature flags, update runbooks, and confirm audit events flow from the provider into the company's logging.\n\nCaveats and open questions: the whole plan depends on the provider accepting bcrypt hashes with a compatible cost factor. If it does not, the bulk path disappears, dormant accounts stay on the hook for much longer, and the timeline needs revisiting. Provider availability becomes a login dependency, so the company must decide before the point of no return whether it accepts that risk or keeps a break-glass local path. Account recovery, MFA enrolment and mapping usernames to stable provider identifiers all need design before week 5. Finally, the company should confirm whether any API clients, mobile apps or service integrations depend on monolith session cookies, since those need their own migration path. With three part-time engineers, the work should be sequenced so that the hook and bulk import are built before any user-facing change.",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1016,
+      "outputTokens": 4691,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 2932,
+      "costUsd": 0.0024471
+    },
+    "latencyMs": 25050,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "words": 960,
+  "wordBudget": 900
+}

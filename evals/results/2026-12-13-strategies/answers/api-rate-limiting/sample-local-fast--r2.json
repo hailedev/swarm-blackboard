@@ -1,0 +1,80 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:48:03.732Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "This problem requires a rate limiting system that guarantees sub-5ms latency, high availability during storage outages, and precise enforcement of global quotas for bursty clients across three regions. The recommended design uses an **Asynchronous Distributed Token Bucket** with a **Local Cache First** architecture. This algorithm is superior to Sliding Window Logs or Fixed Windows because it natively supports burstiness by allowing tokens to accumulate up to the plan limit (600 or 6,000) and then drain linearly over time. A client can exhaust their entire minute’s allowance in two seconds without penalty, satisfying the 'bursty' constraint, while the global cap prevents long-term overload.\n\nThe state is split into two layers to meet the latency and availability constraints. The primary state lives in an **in-memory local token bucket** on each API node, providing O(1) access time that adds negligible overhead (well under 5ms). This local counter serves as the immediate source of truth for decision-making. A secondary, asynchronous copy exists in a **centralized Redis Cluster** keyed by the global Customer ID. When a request is served locally, a 'debit' event is pushed to Redis in a background thread or fire-and-forget loop. The three regions share the quota by referencing this single global key in Redis, ensuring that all nodes contribute to the same total count over time.\n\nThis architecture introduces a specific inaccuracy: **over-serving during concurrent bursts**. Because local decisions are made asynchronously before the global state updates, if a client sends requests to multiple regions simultaneously, each region may see a full bucket. For example, a free user limited to 60 requests could trigger 60 requests in Region A and another 60 in Region B within milliseconds, totaling 120 requests before Redis reconciles the balance. The magnitude of this error is bounded by the synchronization lag; with efficient async replication, the window for such overlap is typically under 100ms. For a 60-request limit, this could result in ~50% overage during extreme concurrency, which is an acceptable trade-off for the required throughput.\n\nWhen the Redis state store becomes slow or unavailable, the system fails **open**. The API nodes continue to serve requests based solely on their local memory state. If a node detects connectivity failure, it does not block or delay; it simply relies on its own in-memory counter until connection is restored. During this outage window, the global rate limit effectively degrades to a per-node limit. This ensures the API remains up and responsive, preventing cascading failures. The client sees no error code related to the limiter; they receive standard 200 OK responses, even if they exceed their historical global quota. This behavior strictly meets the constraint that the API never goes down when the limiter is unavailable.\n\nTo mitigate the risks of failing open, the local state must be robust. If a node restarts and loses its memory, it should initialize with a conservative allowance (e.g., half the plan limit) rather than zero or full capacity, to avoid immediate over-limiting once it reconnects. Additionally, to handle slow but available Redis, the async debit operation must have a short timeout (e.g., 5ms). If the background sync fails, the request still proceeds locally, but the system logs the discrepancy for audit purposes. This ensures that storage latency does not block the critical HTTP path.\n\nClients learn their limits via standard HTTP headers: `X-RateLimit-Limit` (the plan cap), `X-RateLimit-Remaining` (based on local bucket state), and `Retry-After`. The `Remaining` count should be calculated locally from the in-memory bucket to ensure accuracy within the region. When a client exceeds their limit, they receive a **429 Too Many Requests** response. The `Retry-After` header should specify the time in seconds until the current minute window resets or tokens regenerate, allowing clients to implement precise backoff strategies.\n\nSince local enforcement can allow bursts that exceed the global quota during outages or sync delays, client-side logic is essential for strict adherence. Clients must implement **exponential backoff with jitter** when receiving 429s. They should also track their own request counts locally against the `X-RateLimit-Limit` value provided by the server. If a client detects they have sent 60 requests (for a free plan) and receives no 429, they should voluntarily slow down, recognizing that the global state may be lagging. This 'cooperative' throttling complements the server-side enforcement.\n\nA critical caveat is **clock skew** between regions. Since the token bucket decay relies on time, discrepancies in system clocks across the three regions can cause one node to think tokens have regenerated while another thinks they have not. To address this, all nodes must sync with a reliable NTP source, and the local token logic should use monotonic clock counters where possible, only syncing wall-clock time adjustments during the initial handshake or periodic reconciliation with Redis. Without tight clock synchronization, the 'linear drain' aspect of the bucket may drift, leading to minor inaccuracies in long-term rate enforcement.\n\nAnother limitation is the **memory overhead** for tracking individual user buckets if the number of active customers is extremely high. To handle this efficiently, use a hash map or ring buffer for local buckets and ensure keys expire automatically when inactive for >60 seconds. For the Redis layer, use atomic counters (`INCR`) rather than storing full logs to save memory and bandwidth, as the sliding window log approach (storing every timestamp) would be too heavy for sub-5ms latency and high throughput.\n\nIn summary, this design successfully balances speed and accuracy. The Asynchronous Distributed Token Bucket allows bursty clients to consume their quota rapidly without penalty. The Local-First architecture ensures sub-5ms latency and availability during storage outages by failing open to local state. While this introduces a risk of over-serving during concurrent multi-region bursts (bound by sync lag), it is the only viable trade-off for the given constraints. Clients are informed via standard headers and must implement client-side backoff to handle edge cases where global enforcement lags behind local decisions.\n\nFinal explicit failures: The system cannot guarantee *strict* real-time global consistency during high-concurrency bursts across regions; over-limiting of up to ~50-100% is possible in the worst-case async window. It also relies on accurate NTP clocks to maintain consistent bucket decay rates across regions. These are inherent limitations of distributed asynchronous systems and are accepted to meet the hard latency and availability constraints.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 2126,
+        "costUsd": 0,
+        "latencyMs": 0,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "void",
+        "words": 210,
+        "costUsd": 0,
+        "latencyMs": 3972,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 660,
+        "costUsd": 0,
+        "latencyMs": 12211,
+        "calls": 1
+      },
+      {
+        "index": 4,
+        "outcome": "answered",
+        "words": 1400,
+        "costUsd": 0,
+        "latencyMs": 25695,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 6241,
+        "outputTokens": 1370,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 27638,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1034,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0,
+    "elapsedMs": 69516,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1034,
+  "wordBudget": 900
+}

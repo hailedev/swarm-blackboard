@@ -1,0 +1,191 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:26:31.382Z",
+  "spentUsd": 0.004415420000000001,
+  "outcome": "answered",
+  "text": "Recommendation: run a six-week programme that first instruments the suite so every failure is attributed to a test, a cause and a commit, then quarantines and fixes the flaky tests in order of the damage they do, then cuts CI wall-clock time by parallelising and trimming the browser layer, and finally locks in a rule that no test may be merged in a flaky state. The two engineer-weeks (10 engineer-days) are itemised below and the itemised total is held to that budget. The goal is not to make every test perfect in six weeks but to restore trust in a red build, which is what the team has lost.\n\nWeek one is baseline measurement and nothing else. Record, for the last 30 to 60 days of CI history, the share of runs that fail, the share of failing runs where a re-run passes (the flake rate, currently about 8 percent of runs), the median and 90th-percentile pipeline duration, time spent per stage and per test level, and the number of full re-runs per merged change. Add a per-test result log to CI so future failures can be attributed to individual tests; without this the rest of the plan is guesswork. Target at week six: flake rate under 2 percent of all runs, median pipeline time under 25 minutes, 90th percentile under 35 minutes, and full-pipeline re-runs down by at least 80 percent. Also target that a red build is investigated within the same working day in at least 90 percent of cases, a trust measure rather than a technical one.\n\nDiagnosis comes before any fix. Take every test that failed and then passed on re-run in the last 60 days and tag it by suspected cause: timing or fixed sleeps and waits in the browser, shared state or test-order dependence (run the suite with randomised order and with each file in isolation), reliance on wall-clock time or random data, external network or third-party services, resource exhaustion on CI runners, and genuine race conditions in product code. Reproduce each candidate by running it fifty times, or in a loop on CI, which separates real flakes from one-off infrastructure blips. Rank tests by flake frequency multiplied by how often they block merges. Cost: 3.5 engineer-days in total for logging set-up (about 1 day) and diagnosis (about 2.5 days), with the diagnosis of the remaining tail capped at the 2.5-day figure. This shows whether the problem is concentrated in a few browser tests (typical) or spread across the unit layer, which would point to shared state.\n\nInterventions, in order, with engineer-day costs. First, quarantine the worst offenders: any test that flakes more than once in a week moves into a non-blocking quarantine job that still runs and reports, so it stops gating merges while it is fixed. Cost 0.5 day. Second, fix root causes in the top ten by impact: replace fixed sleeps with explicit waits on conditions, isolate shared fixtures, seed random data and freeze clocks. Cost 2.5 days. Third, infrastructure: pin browser and runner versions, add retries only at the browser-test level with a retry count of one and a report of every retry so retries cannot hide new flakes, and stub external services where tests touch the network. Cost 1 day. Fourth, speed-ups, each measured separately: shard the browser suite across parallel runners (about 1 day, usually the largest single gain); run unit tests first and fail fast, combined with caching of dependencies and build artefacts (about 1 day). Moving the slowest end-to-end scenarios that duplicate integration coverage to a nightly job is deferred to a follow-up unless the critical path is still above target after sharding. Fifth, the healthy-suite rule and its dashboard metric (0.5 day).\n\nCosting the plan: diagnosis and logging 3.5 days, quarantine 0.5, root-cause fixes 2.5, infrastructure 1, speed-ups 2 (sharding and fail-fast with caching), rule and dashboard 0.5. Total 10 engineer-days, which is exactly the two-engineer-week budget and leaves no slack. Any new item that does not fit is scoped as a separate proposal rather than absorbed silently.\n\nDeletions are allowed only where a replacement test already covers the behaviour or the behaviour has been removed; record the mapping in the pull request so the reviewer can check it. Deletion review is folded into the root-cause fixes at no extra cost.\n\nBringing CI time down is mostly a question of where the 45 minutes go. If the browser layer dominates, sharding it into four to six parallel jobs and removing duplicated coverage brings the critical path down substantially without changing any test's logic. If setup dominates, caching and a smaller base image help more. Measure the critical path, not total compute, because parallelism only helps if the longest shard is also shortened. Keep an explicit budget: the pipeline has a stated maximum, and any new test that pushes it over must displace or speed up an existing one.\n\nThe rule that keeps the suite healthy after week six has three parts. First, a flaky test is either fixed within a set window (five working days) or quarantined and tracked as an issue with an owner; no test may remain quarantined indefinitely. Second, any test that fails and then passes on re-run is automatically flagged and counted, and the flake rate is a standing metric on the team dashboard reviewed weekly, with a threshold of 2 percent of runs that triggers a fix-before-features response if breached. Third, new tests must be deterministic on first merge: they run repeatedly in CI before acceptance, and the author fixes any flake they introduce. Re-running the whole pipeline is treated as a defect to be reported, not a normal step.\n\nCaveats and open questions. The baseline may be skewed by a single bad period or infrastructure outage, so week one checks for that before setting targets. Two engineer-weeks is tight; if diagnosis reveals a structural problem such as a shared database that every integration test depends on, the fix may exceed the budget and should be scoped as a separate proposal. The retry policy is a trade-off: retries restore flow but can mask real regressions, which is why they are limited and reported. Finally, the 8 percent figure and the 45-minute duration need confirming against the CI logs, and whether the browser suite is the main cost is an assumption to test in week one rather than accept on faith.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1021,
+        "costUsd": 0.0010502999999999999,
+        "latencyMs": 11795,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2425,
+            "outputTokens": 1244,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0008777
+          },
+          "latencyMs": 6096,
+          "attempts": 1,
+          "costUsd": 0.0008777,
+          "findings": [
+            {
+              "where": "Interventions, in order: \"Each speed-up is roughly a day or two\" and \"Spend the two engineer-weeks roughly as one week on measurement and diagnosis, one week on fixes and speed-ups\"",
+              "problem": "The engineer-time budget does not add up to the stated two engineer-weeks. Diagnosis is 0.5 engineer-weeks, the root-cause fixes are about 0.5, quarantine is half a day, and four speed-ups at one to two days each is 4 to 8 days (0.8 to 1.6 weeks). Plus per-test logging, infrastructure pinning and stubbing, which are not costed. The total plausibly exceeds 2 engineer-weeks, and the answer never reconciles it.",
+              "severity": "major",
+              "fix": "Give an itemised engineer-day cost for every intervention (logging, diagnosis, quarantine, root-cause fixes, infrastructure, each speed-up, rule setup) and show the sum stays within 10 engineer-days; drop or defer lower-priority items to fit."
+            },
+            {
+              "where": "\"Target at week six: ... full-pipeline re-runs down by at least 80 percent\" and \"flake rate of failing runs under 2 percent of all runs\"",
+              "problem": "The flake-rate target is ambiguous: the baseline is defined as 'share of failing runs where a re-run passes', but the target is stated as a percentage of all runs. The same quantity is not measured on the same denominator, so the week-six target cannot be checked against the week-one baseline.",
+              "severity": "minor",
+              "fix": "Define one flake metric (e.g. flaky-failure runs as a share of all runs) and state the baseline and week-six target on that same denominator."
+            },
+            {
+              "where": "\"Second, fix root causes in the top ten by impact\" versus the 0.5 engineer-week fix allocation",
+              "problem": "Fixing the top ten flaky tests by root cause (replacing sleeps, isolating fixtures, seeding data, freezing clocks) in 0.5 engineer-weeks is optimistic without evidence, especially for browser tests and shared-state problems the answer itself says may be structural. No estimate of per-test fix effort is given, so the success of the fix stage is unsupported.",
+              "severity": "minor",
+              "fix": "Estimate per-test fix effort from the diagnosis output and state how many of the top tests are realistically fixable in the budget, with the rest explicitly quarantined."
+            },
+            {
+              "where": "\"add retries only at the browser-test level with a retry count of one and a report of every retry\"",
+              "problem": "Retries are presented as a fix that restores flow, but the plan's own caveat admits retries can mask real regressions. Combined with the target that re-runs drop 80 percent, a single automatic retry can produce a green build that the flake metric (defined as failing-then-passing on re-run) will count only if the retry is reported in the same way, so the metric may undercount flakes that retries hide.",
+              "severity": "minor",
+              "fix": "State explicitly how retried-and-passed tests are counted in the flake metric so retries do not reduce the measured flake rate artificially."
+            },
+            {
+              "where": "\"Bringing CI time down ... sharding it into four to six parallel jobs ... will bring the critical path down substantially\"",
+              "problem": "The claim that sharding yields the largest gain is asserted without a basis: it is stated as typical but the answer does not establish that the browser layer dominates the 45 minutes. It also ignores that sharding adds per-shard setup cost and extra runner spend, which can offset gains when setup is a large share of the time.",
+              "severity": "minor",
+              "fix": "Make the sharding claim conditional on week-one stage timing data showing the browser layer dominates, and account for per-shard setup overhead in the projected gain."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2850,
+            "outputTokens": 2050,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00132076
+          },
+          "latencyMs": 7440,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1062,
+          "costUsd": 0.00132076,
+          "text": "Recommendation: run a six-week programme that first instruments the suite so every failure is attributed to a test, a cause and a commit, then quarantines and fixes the flaky tests in order of the damage they do, then cuts CI wall-clock time by parallelising and trimming the browser layer, and finally locks in a rule that no test may be merged in a flaky state. The two engineer-weeks (10 engineer-days) are itemised below so the total is visible and checked against the budget. The goal is not to make every test perfect in six weeks but to restore trust in a red build, which is what the team has lost.\n\nWeek one is baseline measurement and nothing else. Record, for the last 30 to 60 days of CI history, the share of runs that fail, the share of failing runs where a re-run passes (the flake rate, currently about 8 percent of runs), the median and 90th-percentile pipeline duration, time spent per stage and per test level, and the number of full re-runs per merged change. Add a per-test result log to CI so future failures can be attributed to individual tests; without this the rest of the plan is guesswork. Target at week six: flake rate under 2 percent of all runs, median pipeline time under 25 minutes, 90th percentile under 35 minutes, and full-pipeline re-runs down by at least 80 percent. Also target that a red build is investigated within the same working day in at least 90 percent of cases, a trust measure rather than a technical one.\n\nDiagnosis comes before any fix. Take every test that failed and then passed on re-run in the last 60 days and tag it by suspected cause: timing or sleeps and waits on the browser, shared state or test-order dependence (run the suite with randomised order and with each file in isolation), reliance on wall-clock time or random data, external network or third-party services, resource exhaustion on CI runners, and genuine race conditions in product code. Reproduce each candidate by running it fifty times, or in a loop on CI, which separates real flakes from one-off infrastructure blips. Rank tests by flake frequency multiplied by how often they block merges. Cost: about 0.5 engineer-weeks (2.5 engineer-days), including the per-test logging set-up of about 1 day. This shows whether the problem is concentrated in a few browser tests (typical) or spread across the unit layer (which would point to shared state).\n\nInterventions, in order, with engineer-day costs. First, quarantine the worst offenders: any test that flakes more than once in a week moves into a non-blocking quarantine job that still runs and reports, so it stops gating merges while it is fixed. Cost 0.5 day. Second, fix root causes in the top ten by impact: replace fixed sleeps with explicit waits on conditions, isolate shared fixtures, seed random data and freeze clocks. Cost 2.5 days. Third, infrastructure: pin browser and runner versions, add retries only at the browser-test level with a retry count of one and a report of every retry so retries cannot hide new flakes, and stub external services where tests touch the network. Cost 1 day. Fourth, speed-ups, each measured separately: shard the browser suite across parallel runners (about 1 day, usually the largest single gain); run unit tests first and fail fast, combined with caching of dependencies and build artefacts (about 1 day); and move the slowest end-to-end scenarios that duplicate integration coverage to a nightly job (about 0.5 day, plus the deletion review below). Fifth, the healthy-suite rule and its dashboard metric (about 0.5 day). Summed: logging and diagnosis 3.5 days, quarantine 0.5, root-cause fixes 2.5, infrastructure 1, speed-ups 2.5, rule and dashboard 0.5, for a total of 10.5 days. To stay within 10 engineer-days, the nightly-move speed-up is deferred to a follow-up if the critical path is already under target after sharding, and the diagnosis of the remaining tail is capped at 3 days. Any item that does not fit is scoped as a separate proposal rather than absorbed silently.\n\nDeletions are allowed only where a replacement test already covers the behaviour or the behaviour has been removed; record the mapping in the pull request so the reviewer can check it. Deletion review is folded into the root-cause fixes at no extra cost.\n\nBringing CI time down is mostly a question of where the 45 minutes go. If the browser layer dominates, sharding it into four to six parallel jobs and removing duplicated coverage brings the critical path down substantially without changing any test's logic. If setup dominates, caching and a smaller base image help more. Measure the critical path, not total compute, because parallelism only helps if the longest shard is also shortened. Keep an explicit budget: the pipeline has a stated maximum, and any new test that pushes it over must displace or speed up an existing one.\n\nThe rule that keeps the suite healthy after week six has three parts. First, a flaky test is either fixed within a set window (five working days) or quarantined and tracked as an issue with an owner; no test may remain quarantined indefinitely. Second, any test that fails and then passes on re-run is automatically flagged and counted, and the flake rate is a standing metric on the team dashboard reviewed weekly, with a threshold of 2 percent of runs that triggers a fix-before-features response if breached. Third, new tests must be deterministic on first merge: they run repeatedly in CI before acceptance, and the author fixes any flake they introduce. Re-running the whole pipeline is treated as a defect to be reported, not a normal step.\n\nCaveats and open questions. The baseline may be skewed by a single bad period or infrastructure outage, so week one checks for that before setting targets. Two engineer-weeks is tight; if diagnosis reveals a structural problem such as a shared database that every integration test depends on, the fix may exceed the budget and should be scoped as a separate proposal. The retry policy is a trade-off: retries restore flow but can mask real regressions, which is why they are limited and reported. Finally, the 8 percent figure and the 45-minute duration need confirming against the CI logs, and whether the browser suite is the main cost is an assumption to test in week one rather than accept on faith.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2586,
+            "outputTokens": 1187,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0008653
+          },
+          "latencyMs": 6046,
+          "attempts": 1,
+          "costUsd": 0.0008653,
+          "findings": [
+            {
+              "where": "Summed: logging and diagnosis 3.5 days, quarantine 0.5, root-cause fixes 2.5, infrastructure 1, speed-ups 2.5, rule and dashboard 0.5, for a total of 10.5 days.",
+              "problem": "The itemised figures are 3.5+0.5+2.5+1+2.5+0.5 = 10.5 engineer-days, which exceeds the 10-day (two engineer-week) budget. The answer then says the total is 'checked against the budget' but the check fails on its own numbers.",
+              "severity": "blocking",
+              "fix": "Make the itemised costs sum to at most 10 engineer-days, e.g. by cutting or re-scoping items so the arithmetic closes, and state the resulting total explicitly."
+            },
+            {
+              "where": "Diagnosis ... Cost: about 0.5 engineer-weeks (2.5 engineer-days), including the per-test logging set-up of about 1 day. ... the diagnosis of the remaining tail is capped at 3 days.",
+              "problem": "Diagnosis is stated as 2.5 engineer-days in one place, but the summed budget uses 3.5 days for logging and diagnosis, and a 3-day cap is also introduced. The figures for this phase are inconsistent with each other.",
+              "severity": "major",
+              "fix": "Give one figure for logging plus diagnosis and use it consistently in the cost breakdown and the total."
+            },
+            {
+              "where": "Target at week six: flake rate under 2 percent of all runs ... Also target that a red build is investigated within the same working day in at least 90 percent of cases",
+              "problem": "The answer treats the 8 percent flake rate as the share of all runs, but the constraint defines it only as roughly 8 percent of runs failing on tests that pass on re-run; the 'share of failing runs where a re-run passes' is introduced as a separate measure without reconciling which denominator the 2 percent target uses.",
+              "severity": "minor",
+              "fix": "Define the flake-rate denominator once (all runs or failing runs) and use that single definition for the baseline, the week-six target and the dashboard threshold."
+            },
+            {
+              "where": "Second, fix root causes in the top ten by impact ... Cost 2.5 days.",
+              "problem": "Fixing ten root causes across timing, shared state, clocks, network and race conditions in 2.5 engineer-days is optimistic and is not justified; the answer gives no per-fix estimate to support it.",
+              "severity": "minor",
+              "fix": "Show the per-cause effort estimate that supports 2.5 days, or reduce the number of root causes targeted and state the expected residual flake rate."
+            },
+            {
+              "where": "Fourth, speed-ups ... shard the browser suite across parallel runners (about 1 day, usually the largest single gain)",
+              "problem": "The claim that sharding is usually the largest gain and that the browser layer typically dominates is asserted without basis; the answer itself concedes this is an assumption to test in week one, yet the cost plan and sequencing treat it as settled.",
+              "severity": "minor",
+              "fix": "Make the sharding estimate conditional on the week-one critical-path measurement, stating what result would change the ordering of the speed-ups."
+            },
+            {
+              "where": "Deletion review is folded into the root-cause fixes at no extra cost.",
+              "problem": "Deletion review is claimed to cost nothing, yet the nightly-move speed-up that depends on it is costed separately, and reviewing mappings for every duplicate test across 400 tests is not free.",
+              "severity": "minor",
+              "fix": "Give the deletion review its own estimated cost within the budget, or state the bounded scope it covers."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3139,
+            "outputTokens": 2054,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0013516600000000002
+          },
+          "latencyMs": 6811,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1060,
+          "costUsd": 0.0013516600000000002,
+          "text": "Recommendation: run a six-week programme that first instruments the suite so every failure is attributed to a test, a cause and a commit, then quarantines and fixes the flaky tests in order of the damage they do, then cuts CI wall-clock time by parallelising and trimming the browser layer, and finally locks in a rule that no test may be merged in a flaky state. The two engineer-weeks (10 engineer-days) are itemised below and the itemised total is held to that budget. The goal is not to make every test perfect in six weeks but to restore trust in a red build, which is what the team has lost.\n\nWeek one is baseline measurement and nothing else. Record, for the last 30 to 60 days of CI history, the share of runs that fail, the share of failing runs where a re-run passes (the flake rate, currently about 8 percent of runs), the median and 90th-percentile pipeline duration, time spent per stage and per test level, and the number of full re-runs per merged change. Add a per-test result log to CI so future failures can be attributed to individual tests; without this the rest of the plan is guesswork. Target at week six: flake rate under 2 percent of all runs, median pipeline time under 25 minutes, 90th percentile under 35 minutes, and full-pipeline re-runs down by at least 80 percent. Also target that a red build is investigated within the same working day in at least 90 percent of cases, a trust measure rather than a technical one.\n\nDiagnosis comes before any fix. Take every test that failed and then passed on re-run in the last 60 days and tag it by suspected cause: timing or fixed sleeps and waits in the browser, shared state or test-order dependence (run the suite with randomised order and with each file in isolation), reliance on wall-clock time or random data, external network or third-party services, resource exhaustion on CI runners, and genuine race conditions in product code. Reproduce each candidate by running it fifty times, or in a loop on CI, which separates real flakes from one-off infrastructure blips. Rank tests by flake frequency multiplied by how often they block merges. Cost: 3.5 engineer-days in total for logging set-up (about 1 day) and diagnosis (about 2.5 days), with the diagnosis of the remaining tail capped at the 2.5-day figure. This shows whether the problem is concentrated in a few browser tests (typical) or spread across the unit layer, which would point to shared state.\n\nInterventions, in order, with engineer-day costs. First, quarantine the worst offenders: any test that flakes more than once in a week moves into a non-blocking quarantine job that still runs and reports, so it stops gating merges while it is fixed. Cost 0.5 day. Second, fix root causes in the top ten by impact: replace fixed sleeps with explicit waits on conditions, isolate shared fixtures, seed random data and freeze clocks. Cost 2.5 days. Third, infrastructure: pin browser and runner versions, add retries only at the browser-test level with a retry count of one and a report of every retry so retries cannot hide new flakes, and stub external services where tests touch the network. Cost 1 day. Fourth, speed-ups, each measured separately: shard the browser suite across parallel runners (about 1 day, usually the largest single gain); run unit tests first and fail fast, combined with caching of dependencies and build artefacts (about 1 day). Moving the slowest end-to-end scenarios that duplicate integration coverage to a nightly job is deferred to a follow-up unless the critical path is still above target after sharding. Fifth, the healthy-suite rule and its dashboard metric (0.5 day).\n\nCosting the plan: diagnosis and logging 3.5 days, quarantine 0.5, root-cause fixes 2.5, infrastructure 1, speed-ups 2 (sharding and fail-fast with caching), rule and dashboard 0.5. Total 10 engineer-days, which is exactly the two-engineer-week budget and leaves no slack. Any new item that does not fit is scoped as a separate proposal rather than absorbed silently.\n\nDeletions are allowed only where a replacement test already covers the behaviour or the behaviour has been removed; record the mapping in the pull request so the reviewer can check it. Deletion review is folded into the root-cause fixes at no extra cost.\n\nBringing CI time down is mostly a question of where the 45 minutes go. If the browser layer dominates, sharding it into four to six parallel jobs and removing duplicated coverage brings the critical path down substantially without changing any test's logic. If setup dominates, caching and a smaller base image help more. Measure the critical path, not total compute, because parallelism only helps if the longest shard is also shortened. Keep an explicit budget: the pipeline has a stated maximum, and any new test that pushes it over must displace or speed up an existing one.\n\nThe rule that keeps the suite healthy after week six has three parts. First, a flaky test is either fixed within a set window (five working days) or quarantined and tracked as an issue with an owner; no test may remain quarantined indefinitely. Second, any test that fails and then passes on re-run is automatically flagged and counted, and the flake rate is a standing metric on the team dashboard reviewed weekly, with a threshold of 2 percent of runs that triggers a fix-before-features response if breached. Third, new tests must be deterministic on first merge: they run repeatedly in CI before acceptance, and the author fixes any flake they introduce. Re-running the whole pipeline is treated as a defect to be reported, not a normal step.\n\nCaveats and open questions. The baseline may be skewed by a single bad period or infrastructure outage, so week one checks for that before setting targets. Two engineer-weeks is tight; if diagnosis reveals a structural problem such as a shared database that every integration test depends on, the fix may exceed the budget and should be scoped as a separate proposal. The retry policy is a trade-off: retries restore flow but can mask real regressions, which is why they are limited and reported. Finally, the 8 percent figure and the 45-minute duration need confirming against the CI logs, and whether the browser suite is the main cost is an assumption to test in week one rather than accept on faith.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00546572,
+    "elapsedMs": 38188,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1060,
+  "wordBudget": 900
+}

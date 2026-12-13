@@ -1,0 +1,72 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:24:24.486Z",
+  "spentUsd": 0.00145835,
+  "outcome": "answered",
+  "text": "Recommendation: take a middle path. Keep the nine feature repositories and their deploy pipelines exactly where they are, and move only the three shared libraries and their direct consumers into a single workspace with explicit dependency graph tooling (Turborepo for the TypeScript packages, Go workspaces or Bazel for the Go code). Teams keep their own repositories and deploy schedules; what changes is that a shared-library change and its consumers are built and tested together in one pull request, before anything is published.\n\nWhy this option: the pain is late breakage caused by a sequential handoff. A library change today means bump, publish, update each consumer, then discover the break. The root cause is that producer and consumer are validated separately and only after a version bump. A full monorepo would remove that handoff but would require migrating 12 repositories, reconciling CI systems for TypeScript and Go, and rewriting deploy scripts; that is several sprints of stopped feature work, beyond the one-sprint limit. Staying purely multi-repo with only a pre-merge check would still require publishing and version bumping for every internal change, so the slow loop survives. The middle path removes the handoff for the code that actually causes the pain while leaving everything else alone.\n\nHow it fixes the shared-library problem specifically: with the three libraries and their consumers in one workspace, a consumer can depend on the library at the workspace level rather than on a published version. A change to Library X and the update to Consumer Y land in one pull request, and the build graph runs Consumer Y's tests against the changed library in the same CI run. Breaking API changes fail at commit time instead of after a release. Publishing still happens for the consumers outside the workspace, but it is now a generated artifact from a tested commit rather than the first integration test. Internal packages stay published on a normal schedule for the nine other repositories, so their version discipline is unchanged.\n\nMigration plan within one sprint: this is the part that must stay small. In the first week, one engineer per shared library sets up the workspace configuration and dependency graph, with the libraries and their direct consumers copied in as a snapshot and the original repositories left intact and still authoritative. Code moves are limited to those four or five services, which is a tractable amount of work. The stopped feature work is bounded to roughly three engineers for about four days, which fits within one sprint in total across the company. In the second week, the affected teams run the new workspace in parallel with their existing CI as a non-blocking check, then switch the workspace to the gating check once it has matched the old results for a few days. No team is forced to move its other services. If the snapshot approach causes divergence, the fallback is to stop after the libraries and keep the consumers as published dependencies, which still gives the pre-merge check for the libraries themselves.\n\nTeam-owned deploy schedules: deploy stays per service. Each service keeps its own pipeline and release trigger, and the workspace CI only decides whether a change is safe to merge; it does not decide when any team releases. A change to a library triggers tests for affected consumers, but only a consumer whose own code or pinned dependency changed is deployed, and that decision remains with its team. Teams can continue to release on their own cadence, which is the constraint that rules out a centralised deploy pipeline.\n\nCI cost, concretely: the monorepo tooling runs only the affected part of the graph, so a library change triggers its consumers' tests and nothing else. I expect this to lower total minutes for library-related work, because today a single library change is often followed by several rebuild and republish cycles in each consumer. The added cost is the workspace job itself, which will run on every library pull request and will be the main new line item. To keep it bounded, cache dependency installs and Go build outputs keyed on lockfile and module hashes, cap parallelism to the runner budget, and track minutes per week against the current baseline for the first two months. If the workspace job exceeds the baseline by more than the savings, the fallback is to run the full consumer matrix only on merge to main rather than on every pull request.\n\nRisks and costs of this recommendation, stated plainly: the workspace adds a second build system for the affected teams to learn, and developers will need to understand when a dependency is resolved from the workspace versus from a published version, which is a real source of confusion. Snapshot copies can drift from the original repositories during the transition, so one repository must be named authoritative for each service and the copies retired on a fixed date. The middle path does not remove cross-team scheduling conflicts or the need for disciplined semantic versioning for the nine repositories that stay published. It also means the CI cost is not guaranteed to fall: the workspace job adds minutes, and the net effect depends on how often library changes happen today. Finally, the one-sprint limit is tight; if the affected services turn out to be more numerous or more tangled than the initial dependency scan suggests, the scope must be cut back to the libraries alone rather than extended past the sprint.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1070,
+        "costUsd": 0,
+        "latencyMs": 23002,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 558,
+        "costUsd": 0,
+        "latencyMs": 10355,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1076,
+        "costUsd": 0,
+        "latencyMs": 19799,
+        "calls": 2
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 6521,
+        "outputTokens": 1593,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00145835
+      },
+      "latencyMs": 9664,
+      "attempts": 1,
+      "truncated": false,
+      "words": 902,
+      "costUsd": 0.00145835
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0.00145835,
+    "elapsedMs": 62820,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 902,
+  "wordBudget": 900
+}

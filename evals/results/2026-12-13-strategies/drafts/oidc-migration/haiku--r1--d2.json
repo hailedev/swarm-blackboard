@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku",
+  "run": 1,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:06:42.292Z",
+  "spentUsd": 0.000985,
+  "text": "Recommendation: migrate in strangler fashion, with the monolith remaining the system of record for credentials and sessions until late in the quarter. Put the identity provider (IdP) in front of login via OIDC first, let it verify passwords against the existing bcrypt hashes through a migration hook, and only then move the user store and retire the local login. Every stage keeps a working path back to the monolith's own login, so any single step can be rolled back within the hour by flipping a feature flag or a routing rule.\n\nStep 1 (weeks 1-2): Instrument and freeze the baseline. Add logging for login attempts, session creation and password-hash verification, and record the current login success rate and latency. Write the rollback runbook. At the end of this step nothing user-visible has changed and the monolith is unchanged apart from telemetry, so rollback is a revert of the telemetry deploy.\n\nStep 2 (weeks 2-4): Stand up the IdP tenant in shadow mode. Configure the OIDC client, redirect URIs and signing keys, and build the password-migration hook: on a login to the IdP that finds no local credential, the IdP posts the username and password to a monolith endpoint, which verifies the bcrypt hash with the same library and returns success or failure. The monolith never sends hashes out; it only answers a yes or no about a password the user just typed. True at the end: the IdP exists and can validate users, but no user is routed to it.\n\nStep 3 (weeks 4-6): Add OIDC as a second login path behind a flag, enabled for staff and then a 1 percent canary of users. The monolith keeps its own login form and session cookie. A user who signs in through the IdP receives a monolith session created by the OIDC callback, so downstream code sees one session type. Rollback: disable the flag; existing monolith sessions are unaffected. Ensure user identifiers are mapped consistently (store the IdP subject id against the local user row) so the two systems agree on who is who.\n\nStep 4 (weeks 6-9): Ramp the IdP path to all users and migrate credentials on login. Each successful password check through the hook creates the matching user in the IdP with the password as a lazily migrated credential, so the IdP's own hash replaces the bcrypt verification over time. Ramp in steps of 10, 25, 50, then 100 percent, watching failure rates against the baseline. Users who never log in remain in the monolith and are not reset: their credentials still live only in the local database and will be migrated the first time they authenticate.\n\nStep 5 (weeks 9-10): Bulk-migrate the dormant accounts. For the roughly 40,000 accounts, export only the identifiers and the bcrypt hashes needed to import into the IdP's credential import API, if the provider supports importing pre-hashed bcrypt; if it does not, keep the hook as the only path and accept a longer tail. Run the import in batches with a reconciliation check (count, sample login tests with known test accounts). A bad batch is reversed by deleting the imported IdP users in that batch, since the monolith still holds the originals.\n\nStep 6 (weeks 10-11): Session cutover and monolith login disabled but reversible. Switch the login form to redirect to the IdP while keeping the local login code deployed and behind a flag. Shorten monolith session lifetimes only after this point is stable. This is the last reversible state: the local password column is still authoritative and untouched.\n\nPoint of no return: the moment the monolith stops accepting local passwords and the IdP becomes the only source of credential truth for changes such as password resets, which write to the IdP and no longer to the local hash. Reach it deliberately: first stop writing local hashes (password changes and resets go to the IdP), keep the local table read-only for two weeks as the rollback copy, and verify that no code path still reads it. Only after that window, and after a backup of the table, is the point of no return crossed.\n\nSessions while both systems are live: the monolith owns its server-side session store and the IdP owns its own session. Treat the IdP session as the source for SSO-style logins and mirror it into a monolith session on each callback, so the monolith's session store remains the single thing application code checks. Expect two independent logouts: define logout to end both, and accept that a user logged in on one path may stay logged in on the other until their session expires. Do not attempt cross-system session sharing; it is the largest source of subtle bugs and is not needed for the cutover.\n\nCleanup after the point of no return: remove the local login form and verification endpoint, drop the password-hash column once the retention window ends, delete the migration hook and its endpoint, retire the bcrypt dependency for auth paths, tighten monolith session lifetimes, and remove feature flags. Keep the audit log and the IdP subject mapping; these are what support and incident response will need.\n\nCaveats and open questions: confirm that the IdP accepts pre-hashed bcrypt imports, since that determines whether dormant users depend on the hook for months; confirm the hook's latency and failure behaviour under load, because every unmigrated login depends on the monolith being up; agree the retention period for local hashes with legal; and decide how long the monolith login stays available for support fallback. The quarter is tight for three part-time engineers, so the bulk import and the dormant-account tail are the steps most likely to slip into the following quarter, and the plan is designed so that slipping them does not block the rest.",
+  "words": 954,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1015,
+      "outputTokens": 1767,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.000985
+    },
+    "latencyMs": 10262,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

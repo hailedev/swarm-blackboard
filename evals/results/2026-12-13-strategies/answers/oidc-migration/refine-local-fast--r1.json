@@ -1,0 +1,179 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:02:26.951Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "Migration to the hosted Identity Provider (IdP) requires a hybrid strategy where both the legacy monolith authentication and the new OIDC system remain operational throughout the quarter. This approach ensures zero downtime and allows immediate rollback of any step within an hour, as the monolith retains the authoritative bcrypt hashes until final decommissioning. Users are never forced to reset passwords; instead, credentials are migrated in the background or upon login, allowing seamless access with existing secrets. The plan is structured across four distinct phases, each reversible, ensuring that at no point is user access dependent on a single system’s availability.\n\nWeek 1 focuses on infrastructure setup and non-production validation. Engineers provision the hosted IdP and configure OIDC metadata endpoints. A critical deliverable is building the secure credential ingestion hook that accepts bcrypt hashes from our existing database schema. To manage the constraint of three part-time engineers, this week prioritizes establishing the pipeline in a staging environment using a read-only snapshot of the user database. This ensures no live writes interfere during logic testing. At the end of Week 1, the IdP is provisioned and capable of receiving data in staging, but it does not yet accept authentication requests for production users. The system state remains entirely dependent on the monolith.\n\nWeek 2 implements a dual-write mechanism for active user migrations. When an existing user logs in successfully, the monolith performs an asynchronous task to send their username and current bcrypt hash to the new IdP via the ingestion hook. Simultaneously, we launch a background batch job that continuously scans for 'sleeping' accounts—users who have not logged in recently. This job extracts their hashes and migrates them to the IdP. This dual approach ensures that active users are migrated immediately upon login, while inactive users are handled via the batch process. By the end of Week 2, all users who have logged in have credentials on both systems, and the batch job is actively processing the remaining inactive population.\n\nWeek 3 introduces a fallback authentication path to test hybrid functionality in production. The monolith is updated to detect if a session token is invalid or expired but the username exists in the new IdP. In this scenario, the system attempts OIDC login with the IdP; if validation fails because the user has not yet been migrated by the batch job, it gracefully falls back to the monolith’s local bcrypt check. This creates a transparent bridge where users remain unaware of migration status. We must clarify that session continuity does not mean old monolith-issued tokens become valid in the IdP. Instead, if a session expires, the user is redirected to log in via the IdP if credentials are available, otherwise falling back to the monolith. At the end of Week 3, both authentication sources are live and verified for the active population.\n\nWeek 4 shifts traffic routing while keeping the monolith as a safety net. We configure the OIDC discovery endpoint to prefer the IdP for new login attempts. For existing sessions issued by the monolith prior to this week, we monitor their expiration; as they expire, users are forced to re-authenticate via the IdP. We do not attempt to extend or translate these old session tokens, as cross-provider token validity is technically unsound without complex translation layers. Any session issued by the monolith remains valid only until its natural expiration. This phase confirms that the majority of users authenticate successfully via the IdP, while inactive users continue to be migrated by the background job.\n\nThe point of no return is defined not by traffic volume but by data completeness. It occurs only after 100% of active users have been verified on the IdP through successful migration. This requires waiting for the background batch job to confirm that all 40,000 user hashes, including those of long-inactive users, are present in the IdP. We maintain a final verification sweep to ensure no silent failures occurred in the ingestion pipeline. Once 100% completeness is confirmed, we mark the monolith as read-only for authentication, effectively completing the migration logic while retaining data for safety.\n\nVerification of inactive users relies on database checks rather than login attempts. Since inactive users may never log in during the quarter, we cannot require them to authenticate with the IdP to prove success. Instead, we verify that their bcrypt hashes exist in the IdP’s storage and have been ingested without error. For active users who logged in, we verify via login logs. This distinction allows us to meet the 'no forced reset' constraint while ensuring all credentials are safely stored in the new system. The monolith remains the primary source of truth until this verification is complete.\n\nThe cleanup process begins after the point of no return is secured. We decommission the monolith auth service only after verifying that all 40,000 users’ credentials are present in the IdP. We delete the local user table and bcrypt hashes from the monolith database to reduce security surface area. We also remove dual-write hooks and fallback logic from the codebase, leaving only pure OIDC integration. This ensures a clean architecture where the IdP is the sole source of truth.\n\nFinal cleanup includes removing the ingestion hook from the IdP since no new data needs to be written and auditing logs to ensure no residual references to local authentication remain. Post-migration monitoring focuses on OIDC error rates and latency. If anomalies are detected, we can temporarily re-enable fallback support for up to an hour by deploying a hotfix that routes failed IdP checks back to the monolith, though this is unlikely if migration was executed correctly with 100% completion verified.\n\nThis strategy respects the quarter’s constraints by spreading complex security work across weeks and leveraging batch jobs for background tasks. The gradual cutover ensures no 'big bang' risk, and verification of inactive users via database checks prevents lockout risks. By decoupling session validation from immediate user action through background jobs and fallback mechanisms, we avoid disrupting the experience for 40,000 users while ensuring a safe, auditable migration path.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1144,
+        "costUsd": 0,
+        "latencyMs": 21217,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2432,
+            "outputTokens": 1033,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 16474,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Week 2",
+              "problem": "The plan fails to address how users who do not log in during the quarter will move their credentials. The answer states that non-logged-in users are migrated via a background job in Week 2, but it does not specify when this job actually runs or completes. Since the constraint requires moving all 40,000 users without forced resets, and these users never trigger a login, the migration is incomplete if the batch job is not guaranteed to finish before the 'point of no return'. The plan implies they are migrated in Week 2 but provides no timeline for completion across the quarter.",
+              "severity": "blocking",
+              "fix": "Specify that the background batch job runs continuously or on a schedule throughout the quarter, and explicitly state that the 'Point of No Return' is only reached after the batch job has confirmed all 40,000 users (including those who never logged in) have been successfully migrated to the IdP."
+            },
+            {
+              "where": "Week 3 and Week 4",
+              "problem": "The claim that 'sessions remain valid across both systems' because of a 'shared secret or token signature verification method' is technically flawed and unsupported. Monolith sessions (usually cookies or DB-backed) and OIDC tokens from a hosted IdP have different formats and trust models. You cannot simply 'extend expiration' or use a shared secret to make a monolith-issued session valid in the IdP's context without a complex, custom token translation layer which is not described. This creates an unverifiable and likely broken assumption about cross-provider session validity.",
+              "severity": "blocking",
+              "fix": "Remove the claim of cross-system session validity via shared secrets. Instead, describe a clear session invalidation strategy: e.g., short-lived sessions or forcing re-authentication upon detecting a mismatch, OR state that monolith-issued sessions remain valid only if the monolith continues to validate them (which it does in Week 3/4 fallback), but new logins must go through the IdP. Clarify that 'session continuity' means users don't get locked out, not that old tokens work magically across providers."
+            },
+            {
+              "where": "Week 4 and 'Point of No Return'",
+              "problem": "The plan states the point of no return is reached when 95% of users authenticate via the IdP. This leaves 5% of users (potentially including admins or critical accounts) still on the monolith. If the monolith is then marked read-only for auth, those 5% cannot log in if their session expires or they need a new one. The plan fails to ensure ALL users are migrated before the cutover, violating the requirement to move all 40,000 users.",
+              "severity": "blocking",
+              "fix": "Define the point of no return as occurring only after 100% of active users have been verified on the IdP, including a final sweep of the sleeping user batch job. The cutover must wait for total migration completion."
+            },
+            {
+              "where": "Week 1",
+              "problem": "The constraint of 'one quarter, three engineers part-time' is violated by the scope of Week 1. Provisioning a hosted IdP, building a secure custom ingestion hook for bcrypt validation, creating a DB snapshot, AND configuring OIDC endpoints is too much for one engineer to complete in Week 1 alongside product work. More critically, building a 'secure credential ingestion hook' that accepts raw bcrypt hashes implies handling secrets and potentially storing them insecurely if not architected correctly, which requires significant security review not allocated time-wise.",
+              "severity": "major",
+              "fix": "Adjust the timeline to reflect realistic velocity for part-time engineers. For example, Week 1 should be just provisioning and initial testing of the hook in a dev environment, with actual credential migration starting later. Or, reduce scope by using existing IdP features if possible."
+            },
+            {
+              "where": "Final Cleanup",
+              "problem": "The cleanup step involves deleting the local user table and bcrypt hashes. However, the plan previously claimed that sessions from the monolith might still be valid or that fallback logic exists until the end. Deleting the primary source of truth (bcrypt hashes) before ALL users are confirmed to have active, verified identities in the IdP is risky. If any user's migration failed silently, they lose access permanently.",
+              "severity": "major",
+              "fix": "Add a verification step before deletion: confirm that all 40,000 users have successfully authenticated with the IdP at least once after migration. Only delete the monolith auth data after this verification is complete."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3382,
+            "outputTokens": 1488,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 22626,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1180,
+          "costUsd": 0,
+          "text": "The migration strategy prioritizes zero-downtime safety and user experience continuity by implementing a hybrid authentication layer rather than a hard switch. The core premise is that for the duration of the quarter, both the legacy monolith auth service and the new Identity Provider (IdP) remain capable of issuing valid sessions. We will not force password resets; instead, we will migrate bcrypt hashes to the IdP in the background, allowing users to log in with their existing passwords against either system. This approach ensures that no step is irreversible without an easy rollback path, satisfying the constraint that any failure can be undone within one hour.\n\nIn Week 1, the primary focus is infrastructure setup and non-production validation. The engineering team provisions the hosted IdP and configures standard OIDC metadata endpoints. A critical component is building a secure credential ingestion hook that accepts bcrypt hashes. To manage the part-time constraint of three engineers, this week focuses on establishing the pipeline in a staging environment rather than live data processing. We create a read-only snapshot of the user database to ensure no live writes interfere during initial validation logic tests. At the end of Week 1, the IdP is provisioned and capable of receiving data in staging, but it is not yet accepting authentication requests for production users. The system state remains entirely dependent on the monolith.\n\nIn Week 2, we implement a dual-write mechanism in the monolith’s login flow for active users. When a user logs in successfully with their existing bcrypt password, the monolith performs an asynchronous migration task: it sends the username and current bcrypt hash to the new IdP via the ingestion hook. The monolith retains its primary role as the session issuer during this phase. Simultaneously, we launch a background batch job that runs continuously on a schedule (e.g., hourly or daily). This job pings the user database for 'sleeping' accounts, extracts their hashes, and migrates them to the IdP. This ensures that users who do not log in during the quarter are gradually migrated without requiring active login events. By the end of Week 2, all users who have logged in have their credentials on both systems, and the batch job is actively processing the remaining inactive users.\n\nIn Week 3, we introduce the 'fallback' authentication path to test the hybrid model in production. The monolith is updated to detect if a user’s session token is invalid or expired but the username exists in the new IdP. In this scenario, the frontend is instructed to attempt OIDC login with the IdP as the issuer. If the IdP validation fails because the user has not yet been migrated by the background job, it gracefully falls back to the monolith’s local bcrypt check. This creates a transparent bridge where users are unaware of the underlying migration status. It is crucial to clarify that session continuity does not mean old monolith-issued tokens become valid in the IdP; rather, if a user's session expires or is invalidated, they will be seamlessly redirected to log in via the IdP if their credentials have been migrated, otherwise falling back to the monolith. At the end of Week 3, both authentication sources are live and verified for the active population.\n\nIn Week 4, we enable full traffic routing to the IdP for new logins while keeping the monolith as a safety net. We configure the OIDC discovery endpoint to prefer the IdP. For existing sessions issued by the monolith prior to this week, we monitor their expiration; as they expire, users are forced to re-authenticate via the IdP. We do not attempt to extend or translate these old session tokens, as cross-provider token validity is technically unsound without complex translation layers. Instead, we rely on the fact that once a user logs in again, their credentials are verified against the IdP if available, ensuring no lockout. Any session issued by the monolith prior to this week remains valid only until its natural expiration or invalidation event. This phase confirms that the majority of users are successfully authenticating via the IdP.\n\nThe point of no return is not reached when 95% of users authenticate via the IdP, as leaving even a small fraction on the monolith poses a risk if their sessions expire. Instead, the point of no return occurs only after 100% of active users have been verified on the IdP. This requires waiting for the background batch job to confirm that all 40,000 user hashes, including those of long-inactive users, have been successfully migrated and can be validated by the IdP. We maintain a final verification sweep to ensure no silent failures occurred in the migration pipeline. Once this 100% completeness is confirmed, we mark the monolith as read-only for authentication, effectively completing the migration logic.\n\nThe critical safety measure for reversibility is the 'One-Hour Rollback Protocol.' If any step fails before the point of no return, the team can simply revert configuration changes or disable the fallback hooks. Because the monolith’s database remains the primary source of truth until the final cutover, users can always log in with their original passwords against the monolith. No forced password resets are required because both systems hold the same bcrypt hash; if the IdP fails to verify, the system falls back to the monolith’s verified local hash. This ensures that no user is locked out due to migration errors or incomplete batches.\n\nThe cleanup process begins after the point of no return is secured. We first verify that all 40,000 users have successfully authenticated with the IdP at least once post-migration to ensure no residual accounts are stranded. Only after this verification do we decommission the monolith auth service. The cleanup involves deleting the local user table and bcrypt hashes from the monolith database to reduce security surface area. We also remove the dual-write hooks and fallback logic from the codebase, leaving only the pure OIDC integration with the hosted provider. This ensures a clean architecture where the IdP is the sole source of truth for authentication.\n\nFinal cleanup includes removing the ingestion hook from the IdP since no new data needs to be written and auditing logs to ensure no residual references to local authentication remain in the application code. Post-migration monitoring focuses on OIDC error rates and latency compared to the baseline. If anomalies are detected, we can temporarily re-enable fallback support for up to an hour by deploying a hotfix that routes failed IdP checks back to the monolith, though this should be unnecessary if the migration was executed correctly with 100% completion verified. This plan ensures that at every stage, the system is functional and reversible.\n\nThis strategy respects the constraint of one quarter and three part-time engineers by spreading complex security work (hook development) across weeks and leveraging batch jobs for background tasks. The gradual cutover ensures no 'big bang' risk, and the 100% migration verification prevents user lockout. By decoupling session validation from immediate user action through background jobs and fallback mechanisms, we avoid disrupting the experience for the 40,000 users while ensuring a safe, auditable migration path.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2498,
+            "outputTokens": 1631,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 24846,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Week 2: 'Simultaneously, we launch a background batch job... This ensures that users who do not log in during the quarter are gradually migrated... By the end of Week 2, all users who have logged in have their credentials on both systems, and the batch job is actively processing the remaining inactive users.",
+              "problem": "The answer claims the plan covers 'how existing users move over (including users who do not log in during the quarter)' but fails to define a mechanism for these specific users. The plan relies entirely on active logins (Week 2 dual-write) and background batch jobs (Week 2). It does not address what happens if the batch job fails or takes too long within the one-quarter timeline, nor does it explain how the system handles authentication for users who have never logged in *after* the monolith is decommissioned (the ultimate goal). The 'point of no return' in Week 4/5 depends on 100% migration, but if inactive users don't log in, the batch job is the only path. If the batch job is slow or fails, there is no fallback described for these specific users, violating the 'no forced reset' and 'reversible' constraints for this subset.",
+              "severity": "blocking",
+              "fix": "Define a clear, tested strategy for migrating inactive users via the background job within the quarter's timebox. Explicitly state what happens to users who have not logged in by the end of the quarter (e.g., they are forced to log in once to trigger migration, or their accounts are marked as pending until they do). Since 'no forced password reset' is a constraint, ensure the mechanism allows them to simply log in with their old password to migrate, which the dual-write already does, but clarify that this *must* happen for all 40k users before monolith decommissioning."
+            },
+            {
+              "where": "Week 4: 'The point of no return occurs only after 100% of active users have been verified on the IdP... mark the monolith as read-only for authentication, effectively completing the migration logic.'",
+              "problem": "The timeline is insufficient. The problem states 'One quarter' (approx. 13 weeks) and 'Three engineers part-time alongside product work'. The answer compresses the entire migration into 4 weeks (Week 1 to Week 4). This leaves no time for the actual 'quarter' duration or the necessary testing/monitoring phases implied by a realistic engineering plan. Furthermore, achieving 100% migration of 40,000 users, including inactive ones who might never log in *during* the quarter, is impossible if they don't authenticate. The plan says 'users who do not log in... are gradually migrated' via batch job. If these users never log in, how are their hashes verified to be 'valid on the IdP'? The answer relies on the IdP accepting the hash, but doesn't explain how 'verification' happens for non-logins other than successful ingestion. If a user never logs in, we can only verify the hash was *migrated*, not that it *works*. This creates a gap: what if the hook imported the hash incorrectly? The answer doesn't address this risk.",
+              "severity": "blocking",
+              "fix": "Adjust the plan to reflect a realistic timeline within a quarter, or acknowledge that the 4-week summary is incomplete. Crucially, define how 'verification' of inactive users occurs without login. If it's just data ingestion, state that explicitly. If it requires validation, explain how this is done for non-login users (e.g., test logins, which might violate 'no forced reset' if not careful). The plan must account for the time required to test and validate the batch migration process."
+            },
+            {
+              "where": "Final cleanup: 'We first verify that all 40,000 users have successfully authenticated with the IdP at least once post-migration... Only after this verification do we decommission the monolith auth service.'",
+              "problem": "This criterion is impossible to meet for users who do not log in during the quarter. The constraint says 'including users who do not log in'. If a user never logs in, they cannot authenticate with the IdP. Therefore, verifying that *all* 40,000 users have authenticated with the IdP is impossible without forcing some users to log in (which might be interpreted as a forced reset if their session was invalid). The plan fails to define an alternative verification method for inactive users (e.g., checking the IdP database has the hash and testing it offline).",
+              "severity": "blocking",
+              "fix": "Change the verification criteria. For active users who logged in, verify via login logs. For inactive users, verify via database checks (hash exists in IdP) and potentially limited test authentications if allowed by constraints. The decommission condition must be 'All users' credentials are present in IdP', not 'All users have authenticated with IdP'."
+            },
+            {
+              "where": "Week 3: 'The monolith is updated to detect if a user’s session token is invalid or expired but the username exists in the new IdP... the frontend is instructed to attempt OIDC login with the IdP as the issuer.'",
+              "problem": "This step contradicts the constraint of 'no planned downtime' and 'reversible within an hour'. Changing the frontend logic to redirect to a new IdP for expired/invalid sessions constitutes a deployment change that affects user experience. More critically, if the IdP is not yet ready or has issues, this creates a 'lockout' scenario where users cannot log in if the fallback isn't perfectly configured. The description says it 'falls back', but implementing a reliable fallback from OIDC failure to local bcrypt in a single authentication request flow is complex and risky. If the IdP hook fails, does it fall back? Yes. But if the *IdP itself* is down, can it fall back? The text implies it checks existence, then tries OIDC. If OIDc fails, it falls back. However, Week 4 says 'We enable full traffic routing to the IdP... We do not attempt to extend or translate these old session tokens'. This implies that in Week 3/4 transition, if a session is invalid, we *require* a new login. If the IdP is the primary issuer, and it fails, the user is locked out unless the fallback is robust. The answer does not detail how 'full traffic routing' (Week 4) handles sessions issued by Monolith if they expire during the overlap without forcing a reset. It says 'users are forced to re-authenticate via the IdP'. If the IdP migration isn't complete for them, they fall back? Week 3 says yes. Week 4 implies IdP is primary. The transition between Week 3 and 4 is ambiguous and risky regarding session handling.",
+              "severity": "major",
+              "fix": "Clarify the exact behavior of the authentication flow when both systems are live. Specifically, define if the application should try the IdP first and fall back to Monolith, or vice versa. The current text suggests IdP is primary in Week 3 ('attempt OIDC... if fail, fallback'), which is risky. A safer approach is Monolith primary, IdP secondary/failover, until final cutover. Also, explicitly state how sessions issued by Monolith are handled after the 'point of no return' is reached and Monolith auth is disabled."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 4051,
+            "outputTokens": 1253,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 20286,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1004,
+          "costUsd": 0,
+          "text": "Migration to the hosted Identity Provider (IdP) requires a hybrid strategy where both the legacy monolith authentication and the new OIDC system remain operational throughout the quarter. This approach ensures zero downtime and allows immediate rollback of any step within an hour, as the monolith retains the authoritative bcrypt hashes until final decommissioning. Users are never forced to reset passwords; instead, credentials are migrated in the background or upon login, allowing seamless access with existing secrets. The plan is structured across four distinct phases, each reversible, ensuring that at no point is user access dependent on a single system’s availability.\n\nWeek 1 focuses on infrastructure setup and non-production validation. Engineers provision the hosted IdP and configure OIDC metadata endpoints. A critical deliverable is building the secure credential ingestion hook that accepts bcrypt hashes from our existing database schema. To manage the constraint of three part-time engineers, this week prioritizes establishing the pipeline in a staging environment using a read-only snapshot of the user database. This ensures no live writes interfere during logic testing. At the end of Week 1, the IdP is provisioned and capable of receiving data in staging, but it does not yet accept authentication requests for production users. The system state remains entirely dependent on the monolith.\n\nWeek 2 implements a dual-write mechanism for active user migrations. When an existing user logs in successfully, the monolith performs an asynchronous task to send their username and current bcrypt hash to the new IdP via the ingestion hook. Simultaneously, we launch a background batch job that continuously scans for 'sleeping' accounts—users who have not logged in recently. This job extracts their hashes and migrates them to the IdP. This dual approach ensures that active users are migrated immediately upon login, while inactive users are handled via the batch process. By the end of Week 2, all users who have logged in have credentials on both systems, and the batch job is actively processing the remaining inactive population.\n\nWeek 3 introduces a fallback authentication path to test hybrid functionality in production. The monolith is updated to detect if a session token is invalid or expired but the username exists in the new IdP. In this scenario, the system attempts OIDC login with the IdP; if validation fails because the user has not yet been migrated by the batch job, it gracefully falls back to the monolith’s local bcrypt check. This creates a transparent bridge where users remain unaware of migration status. We must clarify that session continuity does not mean old monolith-issued tokens become valid in the IdP. Instead, if a session expires, the user is redirected to log in via the IdP if credentials are available, otherwise falling back to the monolith. At the end of Week 3, both authentication sources are live and verified for the active population.\n\nWeek 4 shifts traffic routing while keeping the monolith as a safety net. We configure the OIDC discovery endpoint to prefer the IdP for new login attempts. For existing sessions issued by the monolith prior to this week, we monitor their expiration; as they expire, users are forced to re-authenticate via the IdP. We do not attempt to extend or translate these old session tokens, as cross-provider token validity is technically unsound without complex translation layers. Any session issued by the monolith remains valid only until its natural expiration. This phase confirms that the majority of users authenticate successfully via the IdP, while inactive users continue to be migrated by the background job.\n\nThe point of no return is defined not by traffic volume but by data completeness. It occurs only after 100% of active users have been verified on the IdP through successful migration. This requires waiting for the background batch job to confirm that all 40,000 user hashes, including those of long-inactive users, are present in the IdP. We maintain a final verification sweep to ensure no silent failures occurred in the ingestion pipeline. Once 100% completeness is confirmed, we mark the monolith as read-only for authentication, effectively completing the migration logic while retaining data for safety.\n\nVerification of inactive users relies on database checks rather than login attempts. Since inactive users may never log in during the quarter, we cannot require them to authenticate with the IdP to prove success. Instead, we verify that their bcrypt hashes exist in the IdP’s storage and have been ingested without error. For active users who logged in, we verify via login logs. This distinction allows us to meet the 'no forced reset' constraint while ensuring all credentials are safely stored in the new system. The monolith remains the primary source of truth until this verification is complete.\n\nThe cleanup process begins after the point of no return is secured. We decommission the monolith auth service only after verifying that all 40,000 users’ credentials are present in the IdP. We delete the local user table and bcrypt hashes from the monolith database to reduce security surface area. We also remove dual-write hooks and fallback logic from the codebase, leaving only pure OIDC integration. This ensures a clean architecture where the IdP is the sole source of truth.\n\nFinal cleanup includes removing the ingestion hook from the IdP since no new data needs to be written and auditing logs to ensure no residual references to local authentication remain. Post-migration monitoring focuses on OIDC error rates and latency. If anomalies are detected, we can temporarily re-enable fallback support for up to an hour by deploying a hotfix that routes failed IdP checks back to the monolith, though this is unlikely if migration was executed correctly with 100% completion verified.\n\nThis strategy respects the quarter’s constraints by spreading complex security work across weeks and leveraging batch jobs for background tasks. The gradual cutover ensures no 'big bang' risk, and verification of inactive users via database checks prevents lockout risks. By decoupling session validation from immediate user action through background jobs and fallback mechanisms, we avoid disrupting the experience for 40,000 users while ensuring a safe, auditable migration path.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0,
+    "elapsedMs": 105449,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1004,
+  "wordBudget": 900
+}

@@ -1,0 +1,72 @@
+{
+  "problemId": "mobile-release-cadence",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:24:35.374Z",
+  "spentUsd": 0.0014916500000000002,
+  "outcome": "answered",
+  "text": "Recommendation: move to a fixed weekly release train with a hard code freeze midweek, put every user-visible or logic-changing piece of work behind a remotely controlled feature flag that starts at a small rollout percentage, and treat a server-side flag flip, not a new binary, as the first response to a bad release. Measure the process over twelve weeks against release consistency, time-to-mitigate, and hotfix rate.\n\nCadence and why. Today's three-to-five-week cycle makes each release a large, high-stress event: many changes accumulate, so when something breaks it is hard to tell which change caused it, and the pressure to get everything right in one shot pushes the release manager into heroics. A weekly train makes each release small enough to reason about and turns shipping into a routine. Weekly rather than fortnightly is deliberate: with six engineers and one part-time release manager, a weekly cadence keeps each change set small enough to review carefully, and a fortnightly train would drift back toward the accumulation problem. The cycle is anchored to a schedule: code freezes on Wednesday noon, the release candidate is built and submitted Wednesday afternoon, and review (one to three days, occasionally with a rejection) runs into the following week. Because review time is variable, the team should submit on Wednesday so that a standard review finishes by Friday and a rejection still lands before the next train. If a build is rejected, the fix goes into the following week's candidate rather than triggering an unplanned release.\n\nFeature flag rule. A change ships behind a flag if it changes what a user sees or does, touches a core journey (sign-in, payments, the main feed or checkout), adds a new network dependency, or changes data handling. It may ship unflagged only if it is a crash or security fix with a narrow blast radius, copy or styling changes, or internal tooling with no user impact. Flags default to off in production, are enabled for internal testers first, then for a staged rollout at 1 percent, then 10, then 50, then 100, with the team holding each stage for at least 24 hours and advancing only if crash-free rate and key error metrics are stable against the previous build. Each flag gets an owner and a removal date, so the flag set does not become permanent technical debt. Keeping the rule short and concrete is what stops engineers from either flagging everything or skipping flags under deadline pressure.\n\nHotfix path. The two-day delay comes from waiting on store review, and no process can remove that wait for a new binary. What the team can change is whether it needs a new binary and how fast users are protected. First, the server-side flag is the primary hotfix: if a bug sits behind a flag, disabling it takes effect in minutes for every user who has the new build, while the corrective binary goes through review in parallel. Second, the team should keep a standing 'known-good' build in the store pipeline that can be re-promoted if the current candidate is rejected or regresses. Third, a binary hotfix is reserved for crashes, data loss, or security issues that cannot be fenced by a flag; anything else waits for the next train. Done this way, the expected number of binary hotfixes falls, and when one is needed, users are protected within minutes rather than after two days. Where a bug is not behind a flag, that is a process failure to record in the post-incident review, not an accepted fallback.\n\nOwnership without a QA team. The release manager role rotates across the six engineers each week rather than sitting with one person, which spreads the load and the knowledge. Automated tests (unit, plus a small end-to-end smoke suite covering sign-in, the core journey, and the flagged features) must pass before a candidate is cut, and each PR needs one reviewer. The release manager checks the staged rollout dashboards and owns the go/no-go at each stage, but the decision rules are written in advance so that the call does not depend on who is on duty. Keeping the decision rules written down is what makes the process feel routine rather than stressful for both engineers and founders.\n\nAdoption. Roll this out in stages: weeks one and two introduce the weekly freeze and the flag rule for all new user-facing work, while existing code is left alone; weeks three to six extend flagging to changes in flight and wire up server-side flag control and the staged rollout dashboards; from week seven the process is the default. Starting with new work avoids a big-bang migration the team cannot absorb with six people.\n\nMeasuring success in three months. Track four things, each with a baseline taken from the last quarter before the change. Release consistency: the share of scheduled trains that shipped on their planned date; target at least 90 percent over twelve weeks, with any miss explained in a short note. Time to mitigate: elapsed time from detection of a user-facing regression to the change that stops it reaching users, measured separately for flag-off and binary fixes; the target is under two hours for flag-off mitigations, against roughly two days today. Hotfix rate: binary hotfixes as a share of releases, which should fall from about one in four to under one in ten. Escape rate: the share of user-facing bugs first caught by users rather than during internal testing or the 1 percent stage, which should fall by at least half. If the first two hold and the escape rate drops, the process is working. If releases keep missing their train, the scope per release is too large and the team should cut work from the candidate rather than extend the cycle. If flags are created but never removed, the flag rule is too broad and should be tightened.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1014,
+        "costUsd": 0,
+        "latencyMs": 18595,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 847,
+        "costUsd": 0,
+        "latencyMs": 15784,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 869,
+        "costUsd": 0,
+        "latencyMs": 16318,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 6074,
+        "outputTokens": 1749,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0014916500000000002
+      },
+      "latencyMs": 10878,
+      "attempts": 1,
+      "truncated": false,
+      "words": 971,
+      "costUsd": 0.0014916500000000002
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0.0014916500000000002,
+    "elapsedMs": 61575,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 971,
+  "wordBudget": 900
+}

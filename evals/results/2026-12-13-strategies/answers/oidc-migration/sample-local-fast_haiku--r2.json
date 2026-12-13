@@ -1,0 +1,72 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:25:05.947Z",
+  "spentUsd": 0.00165725,
+  "outcome": "answered",
+  "text": "Recommendation: run a dual-authority migration in which the monolith keeps verifying passwords with its existing bcrypt hashes while the hosted identity provider (IdP) is populated and gradually made authoritative, with each stage behind a feature flag. Credentials are migrated opportunistically at login, not by a bulk reset, and the point of no return is deferred to the last two weeks, after every reversible stage has been proven in production. This keeps the one-hour rollback promise real at every step.\n\nWeek 1-2: Groundwork, no user-visible change. Stand up the IdP tenant, register the monolith as an OIDC client, and build the import hook that accepts a username and bcrypt hash and stores it in the IdP without reformatting it. Confirm the IdP's bcrypt cost factor and any hash-format constraints against a handful of test accounts; if the IdP cannot verify the monolith's exact bcrypt variant, stop here, because nothing downstream works. End state: IdP configured and reachable, hook tested in staging, production unchanged. Rollback: disable the feature flags that nothing is yet using.\n\nWeek 3-4: Login-triggered credential mirroring. The login handler still authenticates against local bcrypt only. On each successful local login, the plaintext password is available for a moment, so an asynchronous job sends the username and the bcrypt hash to the IdP hook and records a 'mirrored' flag on the user row. The job is idempotent and keyed by user ID so two concurrent logins cannot double-write, and failures are retried on the next login without affecting the user's session. End state: roughly the recently active share of users exists in the IdP; users see nothing different. Rollback: switch the mirror job off; local login is untouched.\n\nWeek 5-7: Shadow verification and OIDC issuance. For mirrored users, the monolith performs a background check that the IdP accepts the same password, logging mismatches without acting on them. Divergences are investigated before anything relies on the IdP. Once shadow results are clean, the monolith begins issuing OIDC tokens for the mirrored users and the app accepts them alongside its own session cookie, still falling back to local auth. End state: IdP verification agreement is measured; sessions can carry either identity. Rollback: disable token issuance; cookies remain valid.\n\nWeek 8-10: Flip login authority for mirrored users. For users with the mirrored flag, the IdP becomes the first-line verifier; local bcrypt is consulted only if the IdP is unreachable or returns an error, and that fallback is logged. Users who have not logged in are still served by local auth until their own first login mirrors them, so nobody is locked out. Hold this stage for at least two weeks of clean metrics before advancing. End state: most active users authenticate against the IdP, with local bcrypt as a safety net. Rollback: flip the authority flag back to local-first, which takes effect within minutes.\n\nUsers who never log in during the quarter: they cannot be mirrored without their password, and forcing a reset is ruled out. Their bcrypt hashes stay in the monolith untouched, so they continue to log in locally until their first login, at which point the mirror job runs and they are moved over with no visible change. Any account still unmirrored at cutover is handled by a deliberate choice: either keep local auth for it through a longer tail, or require a reset only for accounts dormant beyond a defined period, announced well ahead. Both options are reversible until the final step, and the team should measure the dormant share in week 1 so this decision is made on data.\n\nSessions during coexistence: existing server-side sessions are never invalidated by the migration. A session established locally stays valid until its normal expiry. New sessions for mirrored users are established with an IdP-issued identity, and the monolith maps the OIDC subject to the local user ID so authorisation logic is unchanged. The monolith session remains the single source of access control, which means a failure in the IdP cannot strand a logged-in user; it can only prevent new logins, and those fall back to local auth. Logout must clear both the local session and the IdP session, and this is tested explicitly, since a half-logout is the most likely source of confusion during the overlap.\n\nPoint of no return: the step that cannot be undone within an hour is deleting or deprecating the local bcrypt column and the local-auth code path. That step is scheduled for the final two weeks of the quarter and only after three conditions hold: every active user is mirrored or has a documented exception, IdP availability and error rates have been within target for at least two weeks, and a full restore-from-backup drill has succeeded. Before that step, every change can be reversed in under an hour by flipping flags. The step itself is: remove local fallback, keep the bcrypt hashes in a restricted archive table for a retention period, then drop the live column in a later release.\n\nCleanup after the point of no return: remove the migration hook and mirror job, retire the local login endpoint, revoke any credentials the monolith used to call the IdP's import API, and delete the archived hashes when the retention period ends, subject to the company's data-retention policy. Keep the dormant-user path documented until the last exception is resolved. Finally, review the one-quarter timeline honestly: three part-time engineers can deliver weeks 1 to 10 with reasonable confidence, and the cutover and cleanup weeks should be treated as the contingency buffer rather than extra scope.\n\nOpen questions to settle early: whether the IdP's import accepts bcrypt as-is or needs a rehash on first use; the import rate limits for any bulk job; how the dormant-user share compares with the expectation; and whether the frontend and any API clients can accept OIDC tokens without a coordinated release. Answering these in week 1 determines whether the plan holds as written or needs the dormant-user exception path made the default.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1051,
+        "costUsd": 0,
+        "latencyMs": 18934,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1100,
+        "costUsd": 0,
+        "latencyMs": 19172,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1060,
+        "costUsd": 0,
+        "latencyMs": 19669,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 6980,
+        "outputTokens": 1899,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00165725
+      },
+      "latencyMs": 11302,
+      "attempts": 1,
+      "truncated": false,
+      "words": 989,
+      "costUsd": 0.00165725
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0.00165725,
+    "elapsedMs": 69077,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 989,
+  "wordBudget": 900
+}

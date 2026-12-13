@@ -1,0 +1,72 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:17:50.036Z",
+  "spentUsd": 0.00146695,
+  "outcome": "answered",
+  "text": "Recommendation: take a middle path. Keep the twelve repositories and their separate pipelines, but move the three shared libraries into one workspace repository with a single build and test pipeline, and change how changes to them are validated. Do not attempt a full monorepo of all twelve repositories, and do not stop at process fixes alone. The core pain is structural: a library change is only tested against its consumers after it is published and consumers bump versions by hand, so breakage surfaces late by design. The fix has to move validation to the library's own pull request.\n\nThe deciding reasons are these. First, the complaint is concentrated in the three shared libraries and their direct consumers, not in the other nine repositories. A full monorepo would spend most of the migration budget moving code that is not causing the problem, and would put more pressure on CI minutes, which finance already watches. Second, teams want to keep owning their deploy schedules. A monorepo tends to push toward a shared release train and a common gate, which cuts against that. A middle path lets each team keep deploying its own services on its own cadence while only the library build graph is shared. Third, a scoped workspace lets us run only the affected tests, so CI cost can be kept close to today's level rather than multiplied across all twelve repositories.\n\nHow this fixes the shared-library problem specifically. Each of the three libraries gets a consumer-contract job. On every library pull request, CI checks out the known downstream consumers and runs their existing test suites against the library's unreleased head. Consumers resolve the library from the workspace during that run, not from a published version, so a breaking change fails in the library's own pull request before any version is bumped. Affected-project selection, using a dependency graph (Nx or Turborepo for TypeScript, go list-based analysis for Go), determines which consumer suites to run, so a change to one library does not trigger every repository. Publishing becomes automated and is gated on that green build, with semantic versioning checked by the same pipeline. Consumers then adopt a new version by renewing their own pin on their own schedule, and that upgrade is already known to be safe because the consumer suites ran against that exact head. Propagation time falls from days of discovery to the length of one CI run plus publishing.\n\nMigration plan, capped at one sprint of stopped feature work in total. In week one, with no feature freeze, the platform owner creates the workspace repository and moves the three libraries in with history preserved using git subtree or filter-repo. Package names stay unchanged so no published consumer breaks. The affected-project graph is wired so that library changes trigger consumer tests, and the consumer-contract job is first run in non-blocking mode for a week to shake out false failures. In week two, the two or three highest-churn consumers move into the workspace or are pointed at the new pipeline, each team owns its own directory with a CODEOWNERS entry, and the contract job becomes blocking for library changes. The only stopped work is roughly two engineer-days of repository surgery and a short cutover freeze on the three libraries, well inside one sprint. Deploy ownership is unchanged: each service keeps its own pipeline, environment configuration and release trigger, and teams choose their own deploy windows. Only the library publish step is centralised, and only the decision to adopt a new library version remains a team decision.\n\nCI cost, concretely. A naive monorepo that runs everything on every commit would raise the bill sharply, and we avoid that with affected-only builds, test selection, dependency and build-output caching, and a per-team concurrency cap. Library changes are infrequent compared with application commits, so the added minutes come mainly from consumer-contract runs on library pull requests. We expect the moved components to cost about the same as today or somewhat less, since duplicated per-repo publishing jobs go away, but that is an estimate. Finance should see a forecast before rollout: minutes per library change multiplied by expected library changes per month, compared with the current bill, plus one month of measured spend after cutover. If the measured figure exceeds an agreed ceiling, the fallback is to run the full consumer suites nightly instead of on every library pull request, which trades a longer feedback loop for lower cost.\n\nRisks and costs of this recommendation, stated plainly. It does not eliminate multi-repo overhead: there are still twelve repositories, separate pipelines and some duplicated tooling, and changes that span a library and a consumer still need coordinated pull requests and a deliberate version order. The consumer-contract job is only as good as its list of downstream consumers, and an unlisted consumer still breaks late, so that list needs an owner and a periodic audit. A wrong affected-project configuration can silently skip a consumer's tests, which is worse than a slow build, so a nightly full run is needed as a backstop. Consumers with thin test suites give false comfort, so teams with weak coverage must invest in their tests. Version pinning lets consumers drift behind if nobody owns upgrades, so a light policy and a dashboard of pinned versions are needed. Engineers must learn the workspace conventions, and the first month will be slower. The two language toolchains may need separate CI configuration. The cost claim is an estimate, not a measurement, and if selection proves unreliable, minutes will rise and we will accept the higher bill rather than skip tests.\n\nOpen questions to resolve in the first two days of the sprint: which of the twelve repositories actually consume the three libraries, how many versions are pinned across them, what share of recent breaking-change incidents originated in the libraries, and how much test coverage the consuming services have today. If the propagation problem persists after these fixes, or if cross-repository atomic changes become frequent, the case for a fuller monorepo should be revisited, but that decision should wait for evidence from the new pipeline rather than be made now.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 826,
+        "costUsd": 0.000863,
+        "latencyMs": 9657,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 843,
+        "costUsd": 0.000892,
+        "latencyMs": 9888,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 739,
+        "costUsd": 0.000796,
+        "latencyMs": 8893,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5182,
+        "outputTokens": 1878,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00146695
+      },
+      "latencyMs": 8378,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1014,
+      "costUsd": 0.00146695
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.00401795,
+    "elapsedMs": 36816,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1014,
+  "wordBudget": 900
+}

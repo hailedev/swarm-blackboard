@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku",
+  "run": 2,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:12:48.652Z",
+  "spentUsd": 0.0008049,
+  "text": "Recommendation: enforce each customer's limit with a token bucket whose capacity equals the per-minute quota and whose refill rate is quota divided by sixty per second, with the bucket state held per customer in a regional in-memory store that is replicated asynchronously across the three regions, and with the limiter failing open when its store is slow or unreachable. This gives bursty clients what they need, keeps the added latency to one local lookup, and protects availability at the cost of some over-admission during store failures.\n\nWhy a token bucket: the company's clients are not steady. A scheduled job that sends its entire minute's allowance in two seconds is legitimate, and a fixed-window counter would admit that burst too, but it would also let a client send twice the quota across a window boundary (the last second of one minute plus the first second of the next). A sliding-window log is exact but stores every timestamp, which is costly at 6,000 requests per minute per customer. A leaky bucket smooths output to a constant rate and would queue or reject the scheduled job's burst, which is exactly the behaviour the team must avoid. A token bucket accumulates up to a full minute's allowance while idle and spends it at any speed, so the two-second burst succeeds and the long-run rate is still capped at the plan limit. Its state is two numbers per customer (tokens and last-refill time), which is cheap.\n\nWhere state lives and how regions share a quota: the honest answer is that three regions cannot share one exact counter without a cross-region round trip on every request, which would blow the five-millisecond budget (inter-region latency is commonly tens to over a hundred milliseconds). So each region keeps its own bucket for each customer, sized to a share of the plan limit, and buckets exchange usage asynchronously every few hundred milliseconds. A client whose requests land evenly in all three regions can therefore admit up to roughly the full plan limit in aggregate, but a client that concentrates traffic in one region is limited by that region's share, which may be a third of the quota, with unused capacity elsewhere unavailable until the next sync. Conversely, during a sync gap, a client hitting all three regions at once can exceed its limit by up to the number of regions times the amount that can be spent in one sync interval. The design therefore accepts an inaccuracy in the range of a few percent under steady load and a bounded overshoot of at most about 2x the plan limit in a worst-case simultaneous burst across regions; the team should measure this before stating an SLA on exact enforcement.\n\nFailure behaviour: every limiter operation has a hard timeout of about two to three milliseconds against the local store. If the store is slow or unavailable, the limiter does not block the request; it admits it, records a metric, and emits a warning log. Failing open means a customer may exceed its quota while the store is down, and the company accepts that cost explicitly, since the alternative, failing closed, would turn a storage outage into a full API outage for every customer. A circuit breaker avoids paying the timeout on every request once the store is clearly unhealthy. Clients see no difference during the outage, which is the point, though overage usage in that window should be reconciled for billing.\n\nHow clients learn limits and when to retry: every response carries headers stating the plan limit, the remaining tokens in the bucket, and the seconds until the bucket is full again, using the widely adopted RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset conventions. When a request is refused, the API returns HTTP 429 with a Retry-After header giving the number of seconds until at least one token is available, which for a token bucket is computed directly from the deficit and refill rate. Clients should back off with jitter and not retry at the exact boundary, since many clients retrying together would create a synchronised spike. Free accounts receive the same headers with a limit of 60.\n\nCaveats and open questions: the regional split of quota is a policy choice that trades fairness against burst tolerance and should be tuned with real traffic; the sync interval sets the size of the overshoot window; fail-open may be unacceptable to some compliance or abuse-prevention requirements, in which case a narrower fail-closed path for known abusive customers is worth considering; and the team should confirm whether billing is metered on admitted requests, since limiter outages create uncounted usage.",
+  "words": 762,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1054,
+      "outputTokens": 1399,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008049
+    },
+    "latencyMs": 8218,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

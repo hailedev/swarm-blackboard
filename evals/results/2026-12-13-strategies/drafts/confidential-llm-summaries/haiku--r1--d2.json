@@ -1,0 +1,31 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "alias": "haiku",
+  "run": 1,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:08:07.373Z",
+  "spentUsd": 0.0008752,
+  "text": "Recommendation: run a split architecture. Process contracts from clients who have consented in writing through a hosted API, and process contracts from non-consenting clients on a locally run open-weight model on a single machine that never sends text off the firm's premises. Use the same summary template and the same quality checks for both paths so outputs are comparable.\n\nReasoning: the consent constraint is the deciding factor. A hosted API is cheap and strong, but sending a non-consenting client's contract to a third-party provider breaches the agreement, so that traffic cannot go to an API no matter the price. A fully local setup would satisfy the constraint for everyone, but it would give up the quality and throughput of a frontier hosted model for clients who have already agreed to sharing. The split keeps the cheap, high-quality path where it is permitted and uses local processing only where it is required.\n\nNon-consenting clients: their contracts are never transmitted to any third party. They are ingested into an internal-only pipeline on a workstation or small server with a GPU (or a recent Apple Silicon machine with large unified memory), running a 14B to 32B parameter instruction-tuned model quantised to fit in memory. Access to that machine is restricted, logs stay local, and the model weights are downloaded once from a public source with no client text uploaded. Contracts are processed in chunks with the summary assembled from section-level outputs, since a 80-page document will not fit in a single context window of a small local model. The firm should confirm with its clients' contract terms whether internal processing counts as 'sharing'; the recommendation assumes internal use by the firm itself is permitted.\n\nCost model (assumptions visible). Volume: 300 contracts a month, average 40 pages, roughly 20,000 words or about 27,000 tokens each, so about 8 million input tokens and 300 x 800 = 240,000 output tokens per month if each summary is about 800 tokens. Hosted API for consenting clients, assuming 60% consent (180 contracts): at a mid-tier model priced around $3 per million input and $15 per million output tokens, that is 180 x 27,000 = 4.9M input tokens (about $15) and 180 x 800 = 144k output tokens (about $2.20), roughly $17 a month before any re-processing; allow a generous 3x margin for retries, chunking overhead and prompt iteration, giving about $50 a month. Local hardware for non-consenting clients (120 contracts): a workstation with a 24 GB GPU costs roughly $2,500 to $3,000; amortised over 36 months that is about $80 to $85 a month. Electricity at about 300 watts for roughly 40 hours of processing a month is around $5 to $10. Staff time is not a cash cost but is capped at one day a week, which the throughput supports if processing runs overnight. Total: about $50 + $85 + $10 = $145 a month, comfortably under $300 with about $150 of headroom for software, monitoring, or a second GPU.\n\nQuality checks before reliance. Before go-live, the staff member builds a gold set of 30 to 40 contracts drawn from both consenting and non-consenting clients, with summaries written or corrected by a lawyer. Each model output is scored on a rubric: factual accuracy of parties, dates, term, payment and termination terms; coverage of the fields in the firm's template; and rate of invented clauses. A summary is accepted only if every key-field check matches the source. Ongoing, a random 5% of live summaries are spot-checked against source, and any summary flagged by a simple automated check (a date or amount in the summary that does not appear in the source text) goes to human review. Each model version change triggers a re-run of the gold set. Summaries are labelled as machine-drafted and reviewed before client-facing use.\n\nWhat would change the recommendation and how the firm would notice. If consent rates rise to most clients, the local machine is underused and a pure API setup becomes cheaper and simpler; the firm would see this in its monthly consent register. If volume rises past roughly 1,000 contracts a month or average length grows, the single GPU becomes a bottleneck and API costs rise, which would show in the throughput log and the monthly API invoice. If hosted model prices fall substantially, the API share becomes more attractive; the firm would notice by tracking the per-contract cost each month against the budget. If local model quality lags on the gold set by more than an agreed margin, or a new open-weight model clearly outperforms the current one, the firm reruns the gold set and switches. If the firm's lawyers or clients read the agreements as forbidding internal machine processing, the local path itself must be reconsidered, and that would surface in the first contract review rather than in the metrics.",
+  "words": 800,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2690,
+    "usage": {
+      "inputTokens": 1052,
+      "outputTokens": 1540,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008752
+    },
+    "latencyMs": 9324,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

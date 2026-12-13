@@ -1,0 +1,72 @@
+{
+  "problemId": "onboarding-dropoff",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:42:30.775Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "**Recommendation**\n\nWe must shift from guessing to diagnosing. The 40% drop-off is likely caused by cognitive overload or perceived risk rather than broken code. Therefore, the strategy is to first identify the specific bottleneck through rapid diagnostics (Weeks 1–2), then test two targeted interventions: deferring the 'Connect Data Source' step and making 'Invite Teammates' optional (Weeks 3–4). We will ship only if one experiment demonstrates a statistically significant lift in completion; otherwise, we defer changes to preserve stability.\n\n**Drop-off Analysis: Ranked Causes & Evidence**\n\nThe most likely cause of drop-off is **Step 3 (Invite Teammates)** friction. In B2B SaaS, asking for social capital early creates awkwardness or requires coordination that delays immediate value. Users may abandon because they cannot immediately involve colleagues. The second most likely cause is **Step 4 (Connect Data Source)** technical anxiety. Small teams lack dedicated IT support; API connections feel risky or confusing. Third is **Step 2 (Name Workspace)** decision paralysis, where users feel pressured to make a permanent commitment before seeing value. Fourth is **Step 5 (First Dashboard)** overwhelm, where the task feels too large for a novice.\n\nTo confirm Step 3 friction: Check if drop-off spikes between Step 2 and 3. If users who do *not* invite teammates still complete setup at a high rate, invites are the blocker. To rule it out, look for high completion rates among non-inviting users.\n\nTo confirm Step 4 anxiety: Look for spikes between Step 3 and 4, supported by long time-on-page or error logs. If drop-off occurs here but users rarely encounter errors, it is likely psychological friction (fear of breaking something).\n\nTo confirm Step 2 paralysis: Check for high abandonment immediately after Step 1. If users spend disproportionate time on the name field before leaving, naming is the barrier.\n\nNone of these can be ruled out by funnel data alone. We need qualitative evidence to distinguish between 'can’t do it' (technical) and 'don’t want to/awkward' (social/psychological).\n\n**Two-Week Diagnostic Plan**\n\nWe lack session recordings, so we must generate qualitative signals quickly without heavy dev overhead.\n\nDays 1–3: **Deep Funnel Segmentation**. Extract per-step conversion rates. Segment drop-off users by source (organic vs. paid), device (mobile vs. desktop), and referral. If mobile drop-off is high at Step 4, it’s a UI/UX issue. If paid traffic drops off more, it might be expectation mismatch. Calculate the 'leakiest' step.\n\nDays 4–7: **Exit-Intent Survey & Support Audit**. Implement a lightweight, non-intrusive survey for users who abandon setup. Ask one question: 'What stopped you from finishing setup?' with options: 'Too complicated,' 'Don’t have access/details,' 'Not interested yet,' or 'Other.' Simultaneously, audit support tickets and sales notes for keywords like 'error,' 'permission,' 'invite,' or 'name.'\n\nDays 8–10: **Competitor & Heuristic Review**. The designer reviews the current flow against best practices. Are steps presented as mandatory when they feel optional? Is the 'Connect' step visually heavy? This identifies cognitive load issues.\n\nDays 11–14: **Hypothesis Formulation**. Synthesize data. If Step 3 is the leak, hypothesize that social friction is key. If Step 4 leaks, hypothesize technical anxiety. The survey answers will clarify if users feel 'stuck' (technical) or 'hesitant' (psychological). This informs which experiment to prioritize.\n\n**Experiment 1: Defer Data Source Connection**\n\nHypothesis: Deferring 'Connect Data Source' until after the first dashboard is viewed will increase setup completion by allowing immediate value realization without technical barriers.\n\nVariant: Reorder steps. After 'Invite Teammates,' show 'Build First Dashboard.' Use dummy/demo data for the initial view. Ask users to connect their real source *after* they see the dashboard's value, perhaps as a secondary prompt or in settings.\n\nPrimary Metric: Setup Completion Rate (Step 5 reached).\n\nSecondary Metric: Time-to-First-Value (TFV) – how quickly they reach the dashboard view.\n\nSample Size: With 1,200 sign-ups/month (~60/week), two weeks yield ~380 users. Split 50/50 gives ~190 per variant. For a baseline conversion of 60% (40% churn), detecting a 10% relative lift (to 66%) requires ~1,500 total users for statistical significance at 80% power. We are underpowered. However, if the effect is large (e.g., 20% lift), we may see it. Accept that this test may be inconclusive due to sample size, but use directional trends.\n\n**Experiment 2: Make Invite Teammates Optional/Deferred**\n\nHypothesis: Making 'Invite Teammates' optional or deferring it reduces early social friction, increasing completion rates.\n\nVariant: After 'Name Workspace,' allow users to skip inviting. Show a 'Skip & Continue' button. Defer the invite prompt to after they build their first dashboard (Step 5) or via email later. The funnel remains 5 steps, but Step 3 is no longer a mandatory gate before value.\n\nPrimary Metric: Setup Completion Rate.\n\nSecondary Metric: Invitation Acceptance Rate (if we track post-setup invites).\n\nSample Size: Same as Experiment 1 (~190 per variant). Underpowered for small effects, but likely to show clearer signals if social friction is high.\n\n**Decision Framework for Shipping**\n\nWe cannot afford to ship changes that do not move the needle. At the end of Week 4, evaluate based on the following hierarchy:\n\n1. **Statistical Significance (p < 0.05)**: If either experiment shows significance with a lift in completion, ship it immediately. This is the gold standard.\n\n2. **Strong Directional Trend + Qualitative Confirmation**: If results are inconclusive (p > 0.05) due to sample size, look at the direction of the lift. If the lift is substantial (e.g., >15% relative increase) and matches qualitative survey data (e.g., users reported 'technical anxiety' as the main blocker), ship the change. The qualitative signal validates the trend.\n\n3. **Inconclusive or Negative Results**: Do not ship. If neither test shows a clear win, preserve the status quo. Document learnings: e.g., 'Deferring data source did not help, suggesting technical friction is not the primary driver.'\n\n4. **Conflict Resolution**: If Experiment 1 improves completion but Experiment 2 harms it (or vice versa), prioritize the change that aligns with long-term retention. However, in a 4-week window, focus on completion first.\n\n5. **No Change Default**: If results are ambiguous or statistically insignificant with negligible lift, ship nothing. The cost of introducing new bugs or confusing users outweighs the potential gain from an unproven hypothesis. Plan for a larger sample size test in Month 2.\n\n**Critical Caveats**\n\n- **Sample Size Limitation**: With only ~380 users over two weeks per experiment, we are highly susceptible to noise. Do not overinterpret marginal differences. Favor strong trends supported by qualitative data.\n\n- **Deferred Steps Risk**: Deferring steps risks 'ghost' users who never return. Ensure deferral is paired with clear in-app prompts or email reminders post-setup to drive eventual completion.\n\n- **No Removal Allowed**: We are reordering/deferring, not removing. This preserves the product’s required data pipeline while reducing friction. Ensure the UI clearly indicates that steps are *not gone*, just postponed.\n\n- **Segmentation Bias**: Ensure traffic is evenly split. If one variant captures more high-quality leads, results will be skewed. Randomization must be strict.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 996,
+        "costUsd": 0,
+        "latencyMs": 18961,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1321,
+        "costUsd": 0,
+        "latencyMs": 25574,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1112,
+        "costUsd": 0,
+        "latencyMs": 20799,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 5576,
+        "outputTokens": 1738,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 31521,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1125,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0,
+    "elapsedMs": 96855,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1125,
+  "wordBudget": 900
+}

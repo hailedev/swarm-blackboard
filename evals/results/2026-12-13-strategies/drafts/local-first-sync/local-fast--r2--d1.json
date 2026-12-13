@@ -1,0 +1,31 @@
+{
+  "problemId": "local-first-sync",
+  "alias": "local-fast",
+  "run": 2,
+  "index": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:45:14.265Z",
+  "spentUsd": 0,
+  "text": "For on-device storage, you should use SQLite as the primary relational store for text content and metadata, paired with a file system directory for attachments. This combination offers durability, ACID compliance, and widespread support across both iOS and Android ecosystems via robust libraries like SQLite.swift or Room. The key reason to reject simple JSON files or Realm for this specific constraint set is scalability and transactional integrity under concurrent writes; while Realm is excellent for object storage, SQLite’s mature locking mechanisms and index support are better suited for the complex querying likely needed in a notes app. Furthermore, keeping attachments as raw files avoids the overhead of serializing binary data into a database blob, making file management straightforward and efficient for large 10 MB items. The schema should include a 'version' or 'generation' counter for each note, which is critical for later sync logic, along with timestamps for last modified time to establish causal ordering.\n\nFor synchronization without a server, implement CRDTs (Conflict-Free Replicated Data Types), specifically an Operational Transformation-inspired approach or a vector clock-based system like Yjs or Automerge. Since you cannot rely on a central server to arbitrate conflicts, the data structure itself must be designed so that concurrent edits commute. For text notes, a character-level CRDT like those used in Yjs is ideal because it handles insertions and deletions naturally without complex diffing algorithms that often fail at boundaries. This approach ensures that two devices editing the same document offline will eventually converge to the same state when they reconnect, satisfying the requirement that no text is lost. The alternative of using simple last-write-wins (LWW) is rejected because it silently drops changes, which violates the core user expectation of not losing text in a notes application.\n\nReconciling concurrent edits requires merging the CRDT states locally before any future sync occurs. When Device A and Device B both edit Note X offline, they generate operation logs or state vectors. Upon reconnection, these logs are exchanged. The reconciliation engine applies both sets of operations to a local working copy. For text, CRDTs automatically handle merges by preserving all inserted characters and resolving deletions based on unique IDs assigned at insertion time. Users will see their text preserved but potentially interleaved with markers if conflicts arise (e.g., two users inserting text at the same index). To mitigate this, you can use a 'last-write-wins' fallback for metadata fields (like title or tags) while keeping content merged. The user experience should show a diff view for conflicting sections, allowing them to manually resolve ambiguous merges if the automatic CRDT result is unintelligible, though well-implemented CRDTs rarely require manual intervention for text.\n\nDesigning the migration path from no server to hosted sync begins by treating the local database as the single source of truth. Implement a 'Sync Token' or 'Last Synced Timestamp' field in your SQLite schema, initialized to null or zero. When you introduce the backend, it will issue a unique Account ID to each user upon their first login. The existing app code simply reads this token and sends all operations performed after that timestamp to the new server. The server then reconstructs the state by replaying these operations on its own replica of the database. Because the local data has never left the device, the server starts with a clean slate for that user, replaying the history to build its authoritative copy. This allows you to add the backend as an optional overlay; if a user never logs in, they continue using the offline-only mode seamlessly. The migration is invisible because the app logic remains split between 'local only' and 'sync enabled', with no data restructuring required.\n\nA critical risk is the complexity of implementing a correct CRDT under time constraints for two developers. Vector clocks or character-level CRDTs are non-trivial to debug. To find this out early, build a proof-of-concept in week one that simulates two devices editing the same note offline and then syncing. Measure the time to converge and check for data loss in edge cases like simultaneous deletions. Another risk is attachment synchronization latency or failure on slow mobile networks. Mitigate this by decoupling text sync from attachment sync. Text should sync via a lightweight protocol (like WebSockets or HTTP POST) while attachments can be queued. Test early with simulated poor network conditions to ensure the app remains usable.\n\nThe final risk is the complexity of the 'no server' to 'server' transition causing state divergence if not handled idempotently. If two devices sync with each other before syncing with the new server, their local versions might differ significantly from the initial server replica. To mitigate this, ensure that when a user first logs in, the server pulls the most recent version from any connected device or prompts the user to choose a base version if conflicts are detected during the initial handshake. This is rare but possible. Early detection involves writing integration tests that simulate a 'multi-device offline then online' scenario against your mock server backend before the backend is even built. These tests will verify that the replay mechanism correctly reconstructs state regardless of the order in which devices connect.",
+  "words": 855,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 535,
+      "outputTokens": 1048,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 15316,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

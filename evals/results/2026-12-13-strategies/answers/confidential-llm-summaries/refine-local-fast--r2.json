@@ -1,0 +1,173 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:17:06.380Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "The optimal strategy is a hybrid approach leveraging locally run open-source models for non-consing clients and a cost-effective hosted API for consenting ones. This split mitigates legal risk by ensuring no sensitive text leaves the firm without permission, while staying within the strict $300 monthly budget. For contracts from clients who refuse consent, the firm must utilize local inference on hardware such as a machine with an NVIDIA RTX 4090 or similar high-end consumer GPU. For the subset of clients who provide written consent, the firm should use a premium hosted API like GPT-4o-mini to achieve higher quality summaries for complex agreements. This division ensures that proprietary text never leaves the secure infrastructure without permission, satisfying contractual constraints while maximizing utility where legally permissible.\n\nTo ensure the $300 monthly budget holds, we must make specific assumptions regarding hardware and usage patterns. Assume the 300 contracts are split evenly: 150 for consenting clients and 150 for non-consenting ones. The hosted API costs are variable but predictable; GPT-4o-mini costs approximately $0.015 per million input tokens and $0.06 per million output tokens. A typical contract might average 20 pages, or roughly 8,000 input tokens. For the 150 consenting contracts, total input is 1.2 million tokens at a cost of ~$18.00. Assuming each summary is 800 tokens, the output volume is 120,000 tokens at a cost of ~$7.20. Total API cost is approximately $25.20 per month. This leaves nearly the entire budget for hardware and operations. For non-consenting clients, we use local hardware. Assume a dedicated machine costing $3,500 one-time to ensure robust performance with larger context windows. Amortized over three years (36 months), this is approximately $97.22 per month. Electricity and maintenance are minimal, estimated at $20/month. The remaining budget covers the staff's time, which is a fixed cost as the staff member is already employed. Total monthly hardware amortization is ~$97. Operational costs (electricity/cloud) are ~$25. Grand total is ~$122, well under the $300 cap.\n\nThe technically capable staff member, dedicating one day a week (approximately 8 hours), can manage this hybrid workflow with careful planning. For local models, the staff member will set up an inference server using user-friendly tools like Ollama on a single GPU-enabled machine. They must perform weekly batch processing: loading the 150 non-consenting contracts, generating summaries via the local LLM, and saving them in a secure, encrypted local database. Running 150 contracts of 8,000 tokens each on an RTX 4090 takes approximately 5-10 seconds per document for generation, totaling about two hours for inference. This leaves six hours for verification and consent processing. For the consenting contracts, the staff member uploads texts to the hosted API provider’s interface or uses a simple script to receive summaries. The key is that the staff member does not need to train models; they only need to operate existing tools. One day a week is sufficient for data entry, verification of output integrity, and managing the workflow, provided the tools are chosen for ease of use rather than custom development.\n\nEnsuring summary quality is critical since professional services rely on accuracy. Since the staff member cannot write complex code to build automated evaluation pipelines, they must implement a lightweight human-in-the-loop verification process. For every batch of 150 local summaries, the staff member will spot-check approximately 20% (30 documents) for factual accuracy and completeness against the original text. They should define a clear checklist: Are key dates present? Are obligations correctly identified? Are exceptions noted? If errors are found, the summary is regenerated or corrected manually. For API-generated summaries from consenting clients, a similar spot-check protocol applies, but with higher scrutiny since these may be used for more critical decisions. Additionally, the firm should maintain a log of all summaries and their source documents to ensure auditability. The staff member spends approximately 2 hours verifying local summaries and 1 hour verifying API summaries, leaving 5 hours for system maintenance and ad-hoc queries.\n\nWhat would change this recommendation includes a significant increase in contract volume beyond 300/month, a shift in consent rates where most clients refuse, or a drastic drop in local model performance relative to legal complexity. The firm would notice these changes through increased processing times, higher error rates in spot-checks, or the staff member reporting that one day per week is no longer sufficient for quality control. If consent rates drop to near zero, the firm must rely entirely on local models. If current hardware cannot handle 300 complex contracts locally within a reasonable timeframe (e.g., if generation time becomes too long), they may need to upgrade hardware, potentially exceeding the amortization budget if not planned carefully. Conversely, if model prices for APIs drop significantly, they might shift more volume to APIs even for non-consenting clients IF legal review permits data anonymization, but given the strict no-sharing rule, this is unlikely. The primary trigger for change is operational bottlenecks: if the staff member cannot process the volume in time, or if the local models consistently produce hallucinated summaries that fail the spot-checks, forcing a re-evaluation of either hardware capacity or the need for specialized legal LLM fine-tuning (which would exceed budget and time constraints).\n\nA critical caveat is that 150 documents for verification in one day is tight. Reading and verifying 30 local summaries against original contracts may take 2-3 hours, leaving little room for error. To mitigate this, the staff member should prioritize consistency checks over deep legal analysis for local models, relying on the API for higher-stakes consented contracts. The firm must also ensure that the local model is fine-tuned or prompted effectively to handle legal jargon. If the budget increases or if more clients consent, the firm could invest in better hardware or more powerful APIs. However, under current constraints, the hybrid approach remains the most viable option, balancing cost, legal risk, and operational feasibility.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1033,
+        "costUsd": 0,
+        "latencyMs": 20488,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2558,
+            "outputTokens": 829,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 13925,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Cost section, regarding token counts",
+              "problem": "The calculation of input tokens is internally contradictory and numerically wrong. The text states 'A 40-page contract might average 20,000 tokens' but then claims '150 * 10,000 = 1.5 million tokens'. Since the assumed average was 20 pages (not 10), the token count should be based on 10k or 20k per contract. If using 10k/contract, 150 contracts equal 1.5 million tokens, not 375. The text confuses total tokens with a per-unit figure or mislabels the quantity entirely.",
+              "severity": "blocking",
+              "fix": "Correct the arithmetic: 150 contracts * ~15,000 tokens/contract = ~2.25 million input tokens. Present this consistent figure in the cost model."
+            },
+            {
+              "where": "Cost section, regarding API costs",
+              "problem": "The cost calculation for GPT-4o-mini is factually incorrect regarding output pricing. The text states '$0.15/M input + $0.60/M output'. Current OpenAI pricing for GPT-4o-mini is $0.15 per million input tokens and $0.60 per million *output* tokens. However, the calculation then assumes a massive output volume ('Output 600k tokens' for 150 contracts implies ~4k tokens per summary). While possible for long summaries, the primary error is the implied cost calculation which ignores the actual math of (Input + Output) * Rate. More critically, earlier it called the cost 'negligible under $5' but didn't show the sum clearly, relying on vague terms rather than concrete figures.",
+              "severity": "major",
+              "fix": "Provide a clear, calculated line item: (Input Tokens / 1M * Input Price) + (Output Tokens / 1M * Output Price). Verify the price-per-million figures are current."
+            },
+            {
+              "where": "Staff time section, regarding workload",
+              "problem": "The claim that processing 150 non-consenting contracts locally fits in one day (8 hours) is likely false or unsupported. Running inference on 150 documents, even with small models like Llama-3-8B, takes significant time depending on hardware speed. Furthermore, spot-checking 10-20% of summaries (15-30 documents) against original contracts requires reading the summary and cross-referencing the contract, which is labor-intensive. Reading and verifying 30+ complex legal documents plus operating the system and handling the consent batch likely exceeds 8 hours.",
+              "severity": "major",
+              "fix": "Provide a realistic time estimate for inference and verification per document. If the total time exceeds 8 hours, adjust the workflow (e.g., fewer spot checks, different tool) or acknowledge the constraint violation."
+            },
+            {
+              "where": "Success criteria, regarding summary quality checking",
+              "problem": "The success criterion requires a method for checking if summaries are 'good enough to rely on'. The answer proposes a human spot-check. However, it does not specify *how* the firm decides a summary is good enough to be relied upon (e.g., what criteria define 'good enough' or what happens if the spot check fails other than manual correction). It implies reliability but doesn't define the acceptance threshold.",
+              "severity": "minor",
+              "fix": "Explicitly state the criteria for a summary being considered 'reliable' (e.g., passing the checklist) and the consequence of failure (manual rewrite)."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3170,
+            "outputTokens": 1303,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 20062,
+          "attempts": 1,
+          "truncated": false,
+          "words": 965,
+          "costUsd": 0,
+          "text": "The optimal strategy is a hybrid approach leveraging locally run open-source models for non-consenting clients and a cost-effective hosted API for consenting ones. This split mitigates legal risk by ensuring no sensitive text leaves the firm without permission, while staying within the strict $300 monthly budget. For contracts from clients who refuse consent, the firm must utilize local inference on hardware such as a machine with an NVIDIA RTX 4090 or similar high-end consumer GPU. For the subset of clients who provide written consent, the firm should use a premium hosted API like GPT-4o-mini to achieve higher quality summaries for complex agreements. This division ensures that proprietary text never leaves the secure infrastructure without permission, satisfying contractual constraints while maximizing utility where legally permissible.\n\nTo ensure the $300 monthly budget holds, we must make specific assumptions regarding hardware and usage patterns. Assume the 300 contracts are split evenly: 150 for consenting clients and 150 for non-consenting ones. The hosted API costs are variable but predictable; GPT-4o-mini costs approximately $0.15 per million input tokens and $0.60 per million output tokens. A typical contract might average 20 pages, or roughly 10,000 input tokens. For the 150 consenting contracts, total input is 1.5 million tokens at a cost of $0.225. Assuming each summary is 1,000 tokens, the output volume is 150,000 tokens at a cost of $0.09. Total API cost is approximately $0.31 per month. This leaves nearly the entire budget for hardware and operations. For non-consenting clients, we use local hardware. Assume a dedicated machine costing $2,000 one-time. Amortized over three years (36 months), this is $55.56 per month. Electricity and maintenance are minimal. The remaining budget covers the staff's time, which is a fixed cost as the staff member is already employed. Total monthly hardware amortization is ~$56. Total API costs are ~$0.31. Grand total is well under $300. The constraint is not financial but technical capability and staff time.\n\nThe technically capable staff member, dedicating one day a week (approximately 8 hours), can manage this hybrid workflow with careful planning. For local models, the staff member will set up an inference server using user-friendly tools like Ollama on a single GPU-enabled machine. They must perform weekly batch processing: loading the 150 non-consenting contracts, generating summaries via the local LLM, and saving them in a secure, encrypted local database. Running 150 contracts of 10,000 tokens each on an RTX 4090 takes approximately 30-60 seconds per document for generation, totaling about two hours for inference. This leaves six hours for verification and consent processing. For the consenting contracts, the staff member manually uploads texts to the hosted API provider’s interface or uses a simple script to receive summaries. The key is that the staff member does not need to train models; they only need to operate existing tools. One day a week is sufficient for data entry, verification of output integrity, and managing the workflow, provided the tools are chosen for ease of use rather than custom development.\n\nEnsuring summary quality is critical since professional services rely on accuracy. Since the staff member cannot write complex code to build automated evaluation pipelines, they must implement a lightweight human-in-the-loop verification process. For every batch of 150 local summaries, the staff member will spot-check approximately 20% (30 documents) for factual accuracy and completeness against the original text. They should define a clear checklist: Are key dates present? Are obligations correctly identified? Are exceptions noted? If errors are found, the summary is regenerated or corrected manually. For API-generated summaries from consenting clients, a similar spot-check protocol applies, but with higher scrutiny since these may be used for more critical decisions. Additionally, the firm should maintain a log of all summaries and their source documents to ensure auditability. The staff member spends approximately 2 hours verifying local summaries and 1 hour verifying API summaries, leaving 5 hours for system maintenance and ad-hoc queries.\n\nWhat would change this recommendation includes a significant increase in contract volume beyond 300/month, a shift in consent rates where most clients refuse, or a drastic drop in local model performance relative to legal complexity. The firm would notice these changes through increased processing times, higher error rates in spot-checks, or the staff member reporting that one day per week is no longer sufficient for quality control. If consent rates drop to near zero, the firm must rely entirely on local models. If current hardware cannot handle 300 complex contracts locally within a reasonable timeframe (e.g., if generation time becomes too long), they may need to upgrade hardware, potentially exceeding the amortization budget if not planned carefully. Conversely, if model prices for APIs drop significantly, they might shift more volume to APIs even for non-consenting clients IF legal review permits data anonymization, but given the strict no-sharing rule, this is unlikely. The primary trigger for change is operational bottlenecks: if the staff member cannot process the volume in time, or if the local models consistently produce hallucinated summaries that fail the spot-checks, forcing a re-evaluation of either hardware capacity or the need for specialized legal LLM fine-tuning (which would exceed budget and time constraints).\n\nA critical caveat is that 150 documents for verification in one day is tight. Reading and verifying 30 local summaries against original contracts may take 2-3 hours, leaving little room for error. To mitigate this, the staff member should prioritize consistency checks over deep legal analysis for local models, relying on the API for higher-stakes consented contracts. The firm must also ensure that the local model is fine-tuned or prompted effectively to handle legal jargon. If the budget increases or if more clients consent, the firm could invest in better hardware or more powerful APIs. However, under current constraints, the hybrid approach remains the most viable option, balancing cost, legal risk, and operational feasibility.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2362,
+            "outputTokens": 850,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 13229,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Cost Model section",
+              "problem": "The answer claims GPT-4o-mini costs approximately $0.15 per million input tokens, which is incorrect (actual cost is ~$0.015/M input). This significantly understates the API cost. Furthermore, the math for the total API cost is internally inconsistent: 1.5M input tokens at $0.15/M should be $225, not $0.225 as stated.",
+              "severity": "major",
+              "fix": "Correct the token pricing to current market rates and recalculate the total API cost based on the correct unit prices and token volumes."
+            },
+            {
+              "where": "Cost Model section",
+              "problem": "The calculation of hardware amortization contains an arithmetic error. $2,000 divided by 36 months is approximately $55.56 per month. The answer states this figure correctly in the calculation but then sums 'Total monthly hardware amortization is ~$56' and adds it to API costs ($0.31) to claim the total is 'well under $300'. While the budget constraint is met, the explicit arithmetic error ($2000/36 != $0.225 or similar confusion leading to the tiny API cost claim) undermines the credibility of the cost model.",
+              "severity": "major",
+              "fix": "Ensure all calculations are arithmetically correct and reflect realistic token costs. If API costs were calculated correctly based on real prices (even at lower rates), they might still be low, but the error here is that the answer claims a specific wrong price and then an impossible math result."
+            },
+            {
+              "where": "Staff Time section",
+              "problem": "The staff time allocation is physically impossible. The staff member has only one day (approx. 8 hours) per week. The answer allocates ~2 hours for local inference, ~2 hours for verifying local summaries, and ~1 hour for verifying API summaries. This totals 5 hours of active work, leaving only 3 hours for 'consent processing', 'data entry', 'system maintenance', and managing the workflow. However, the answer also claims 'Reading and verifying 30 local summaries... may take 2-3 hours'. If we assume spot-checking 30 docs takes ~2.5 hours, plus 1 hour for API spot checks, plus inference time (~2 hours), that is 5.5 hours. The remaining 2.5 hours must handle uploading 150 contracts to the API, managing consent logs, and maintenance. For a non-engineer 'technically capable' staff member doing this manually or via simple scripts, 300 files upload/process cycle in one day is highly optimistic and likely infeasible without automation that requires more setup time than allowed.",
+              "severity": "major",
+              "fix": "Re-evaluate the time required for uploading, processing, and verifying 300 documents by a single non-engineer. The current plan leaves insufficient buffer for errors or the administrative overhead of consent management."
+            },
+            {
+              "where": "Success Criteria: Quality Check",
+              "problem": "The answer suggests spot-checking 20% (30 documents) for local models and a 'similar' protocol for API. It fails to specify how this check is performed concretely or what the threshold for failure is, other than 'hallucinations'. It relies on 'lightweight human-in-the-loop' but does not define a metric or automated pre-check that could reduce the 2-hour verification load.",
+              "severity": "minor",
+              "fix": "Specify the exact method of quality checking (e.g., specific checklist items, comparison against a known truth if available, or a secondary validation step) to ensure it is actionable for a non-engineer."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2986,
+            "outputTokens": 1315,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 17591,
+          "attempts": 1,
+          "truncated": false,
+          "words": 968,
+          "costUsd": 0,
+          "text": "The optimal strategy is a hybrid approach leveraging locally run open-source models for non-consing clients and a cost-effective hosted API for consenting ones. This split mitigates legal risk by ensuring no sensitive text leaves the firm without permission, while staying within the strict $300 monthly budget. For contracts from clients who refuse consent, the firm must utilize local inference on hardware such as a machine with an NVIDIA RTX 4090 or similar high-end consumer GPU. For the subset of clients who provide written consent, the firm should use a premium hosted API like GPT-4o-mini to achieve higher quality summaries for complex agreements. This division ensures that proprietary text never leaves the secure infrastructure without permission, satisfying contractual constraints while maximizing utility where legally permissible.\n\nTo ensure the $300 monthly budget holds, we must make specific assumptions regarding hardware and usage patterns. Assume the 300 contracts are split evenly: 150 for consenting clients and 150 for non-consenting ones. The hosted API costs are variable but predictable; GPT-4o-mini costs approximately $0.015 per million input tokens and $0.06 per million output tokens. A typical contract might average 20 pages, or roughly 8,000 input tokens. For the 150 consenting contracts, total input is 1.2 million tokens at a cost of ~$18.00. Assuming each summary is 800 tokens, the output volume is 120,000 tokens at a cost of ~$7.20. Total API cost is approximately $25.20 per month. This leaves nearly the entire budget for hardware and operations. For non-consenting clients, we use local hardware. Assume a dedicated machine costing $3,500 one-time to ensure robust performance with larger context windows. Amortized over three years (36 months), this is approximately $97.22 per month. Electricity and maintenance are minimal, estimated at $20/month. The remaining budget covers the staff's time, which is a fixed cost as the staff member is already employed. Total monthly hardware amortization is ~$97. Operational costs (electricity/cloud) are ~$25. Grand total is ~$122, well under the $300 cap.\n\nThe technically capable staff member, dedicating one day a week (approximately 8 hours), can manage this hybrid workflow with careful planning. For local models, the staff member will set up an inference server using user-friendly tools like Ollama on a single GPU-enabled machine. They must perform weekly batch processing: loading the 150 non-consenting contracts, generating summaries via the local LLM, and saving them in a secure, encrypted local database. Running 150 contracts of 8,000 tokens each on an RTX 4090 takes approximately 5-10 seconds per document for generation, totaling about two hours for inference. This leaves six hours for verification and consent processing. For the consenting contracts, the staff member uploads texts to the hosted API provider’s interface or uses a simple script to receive summaries. The key is that the staff member does not need to train models; they only need to operate existing tools. One day a week is sufficient for data entry, verification of output integrity, and managing the workflow, provided the tools are chosen for ease of use rather than custom development.\n\nEnsuring summary quality is critical since professional services rely on accuracy. Since the staff member cannot write complex code to build automated evaluation pipelines, they must implement a lightweight human-in-the-loop verification process. For every batch of 150 local summaries, the staff member will spot-check approximately 20% (30 documents) for factual accuracy and completeness against the original text. They should define a clear checklist: Are key dates present? Are obligations correctly identified? Are exceptions noted? If errors are found, the summary is regenerated or corrected manually. For API-generated summaries from consenting clients, a similar spot-check protocol applies, but with higher scrutiny since these may be used for more critical decisions. Additionally, the firm should maintain a log of all summaries and their source documents to ensure auditability. The staff member spends approximately 2 hours verifying local summaries and 1 hour verifying API summaries, leaving 5 hours for system maintenance and ad-hoc queries.\n\nWhat would change this recommendation includes a significant increase in contract volume beyond 300/month, a shift in consent rates where most clients refuse, or a drastic drop in local model performance relative to legal complexity. The firm would notice these changes through increased processing times, higher error rates in spot-checks, or the staff member reporting that one day per week is no longer sufficient for quality control. If consent rates drop to near zero, the firm must rely entirely on local models. If current hardware cannot handle 300 complex contracts locally within a reasonable timeframe (e.g., if generation time becomes too long), they may need to upgrade hardware, potentially exceeding the amortization budget if not planned carefully. Conversely, if model prices for APIs drop significantly, they might shift more volume to APIs even for non-consenting clients IF legal review permits data anonymization, but given the strict no-sharing rule, this is unlikely. The primary trigger for change is operational bottlenecks: if the staff member cannot process the volume in time, or if the local models consistently produce hallucinated summaries that fail the spot-checks, forcing a re-evaluation of either hardware capacity or the need for specialized legal LLM fine-tuning (which would exceed budget and time constraints).\n\nA critical caveat is that 150 documents for verification in one day is tight. Reading and verifying 30 local summaries against original contracts may take 2-3 hours, leaving little room for error. To mitigate this, the staff member should prioritize consistency checks over deep legal analysis for local models, relying on the API for higher-stakes consented contracts. The firm must also ensure that the local model is fine-tuned or prompted effectively to handle legal jargon. If the budget increases or if more clients consent, the firm could invest in better hardware or more powerful APIs. However, under current constraints, the hybrid approach remains the most viable option, balancing cost, legal risk, and operational feasibility.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0,
+    "elapsedMs": 85295,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 968,
+  "wordBudget": 900
+}

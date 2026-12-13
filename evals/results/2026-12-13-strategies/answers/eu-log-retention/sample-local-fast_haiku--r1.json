@@ -1,0 +1,72 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:23:53.314Z",
+  "spentUsd": 0.0016880500000000002,
+  "outcome": "answered",
+  "text": "Recommendation: adopt a four-class retention schedule in which application logs are kept for 90 days, infrastructure logs for 6 months, audit logs for 12 months, and database backups for 90 days, with customer data removed from every live store within the 30-day contractual window and residual copies in logs and backups either expiring on schedule or rendered unreadable through a documented mechanism. The schedule is deliberately short for the data that is most sensitive and longest for the data the security lead needs, and every period is tied to a stated reason.\n\nApplication logs (90 days): these contain user identifiers and sometimes free text typed by users, which is the most privacy-intensive content the company holds. Ninety days covers the realistic window for debugging, support follow-up and incident post-mortems, and keeping free text longer creates an archive of user input that no operational purpose requires. Shorter is defensible, but ninety days is the point at which most support and incident questions have been raised.\n\nInfrastructure logs (6 months): these hold IP addresses, which under GDPR can be personal data when they can be linked to an individual or device. Six months is long enough to investigate attacks that are discovered late and to analyse fraud patterns across billing cycles, while being shorter than a year because IP addresses carry less identifying weight than free text and the incremental forensic value of the seventh to twelfth months is small for a company of this size. Log entries should be stored without free text, so this class stays narrower than the application class.\n\nAudit logs (12 months): the security lead's minimum of one year is adopted as stated. Audit logs record who accessed what and when, which is the evidence needed to answer customer security questionnaires and internal investigations. Where audit entries contain user identifiers, they are pseudonymised after 90 days (see below), which lets the one-year requirement be met without keeping raw identities for the full year. The year is a retention choice made by the company, not a legal requirement under GDPR, and the policy should say so.\n\nDatabase backups (90 days): the current practice is kept because it supports operational recovery from ransomware and corruption, and anything older adds attack surface and cost without a clear need. Backups are the hardest class to reconcile with deletion promises, so they receive the most careful treatment below.\n\nHonouring the 30-day deletion promise: when a contract terminates, the company removes the customer's records from all live stores, including primary databases, object storage, search indices, caches and any analytics tables, within 30 days, and the team should aim for days, not weeks. Live systems are the part of the promise a customer can meaningfully rely on. Logs and backups cannot be rewritten in place without damaging their integrity, so the policy handles them separately. For application and infrastructure logs, the tenant identifier and user identifiers are replaced with a keyed hash at ingestion where feasible, and the key for the terminated tenant is destroyed on termination, so the residual entries can no longer be linked to the customer's people even though the logs still exist until they expire. For backups, the honest position is that a backup taken before termination still contains the customer's data until it rotates out at 90 days. The company should disclose this to customers in the contract, state that encrypted backups are recoverable only under the company's own controls, and where a customer requires strict erasure, rely on crypto-shredding of a per-tenant encryption key so the backup copies become unreadable within the 30-day window. This is a technical erasure measure and must be described as such, not as deletion of the bytes.\n\nAutomatic enforcement: because there are six engineers and no compliance function, the schedule must run without people. Log platforms should use built-in lifecycle policies (index rollover and deletion at 90 days for application logs, 6 months for infrastructure logs, 12 months for audit logs). Backup rotation is configured in the backup tool or infrastructure-as-code, not a hand-run script, and tenant termination triggers a workflow ticket that removes live data and destroys the tenant key. The retention configuration lives in version control, changes go through code review, and the configuration is checked in CI so that a change that lengthens a retention period is visible.\n\nProving the schedule ran: the platforms' own administrative logs record lifecycle actions, backup job results and key destruction events. These records are themselves retained for 12 months and exported to a write-once location so that they cannot be edited after the fact. Each month one engineer reviews a short checklist: the lifecycle policies are active, the oldest log index and oldest backup fall within the stated windows, and every termination in the month has a matching completion record with a date inside 30 days. The checklist and its signed results are kept as the evidence of operation. The team should be clear that these records show the controls ran as configured; they do not by themselves prove that no data survived anywhere else.\n\nGDPR concepts relied on: storage limitation (Article 5(1)(e)), which requires personal data be kept no longer than necessary for the purpose, is the basis for the fixed periods, and each period must be justified against a purpose, as above. Data minimisation (Article 5(1)(c)) supports keeping free text out of infrastructure logs and limiting application logs to what debugging needs. Integrity and confidentiality (Article 5(1)(f)) is the basis for encrypting backups and restricting log access. Accountability (Article 5(2)) is what the monthly checklist and retained records serve to demonstrate. Pseudonymisation (Article 4(5)) is used as a risk-reducing measure, not as a route to anonymisation: keyed hashes remain personal data while the key exists, so the claim should be limited to reduced risk. Erasure (Article 17) applies to customers' data subjects and to the company as controller or processor depending on the role in each contract; the policy should not assert that backups are fully erased when they are only made unreadable.\n\nWhat the policy does not claim: it does not claim GDPR compliance as a legal determination, nor that any single period is legally mandated. It does not override legal holds, law-enforcement requests or litigation preservation duties in either the EU or the US, which will sometimes require data to be kept beyond these periods; such holds need a documented exception process with a named owner. It does not resolve the tension between the contract's 30 days and backup retention completely, and the contract wording should be reviewed so it does not promise more than the crypto-shredding approach delivers.\n\nOpen questions: whether the keyed-hash approach to logs preserves enough analytical value for security investigations has not been tested and should be validated in a pilot. Free text may contain sensitive categories of data, which may justify a stricter rule than 90 days for that content specifically. The company should also confirm with counsel whether US customers' data needs separate handling, and whether it acts as controller or processor for each customer, since that determines who must answer data subject requests.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 705,
+        "costUsd": 0,
+        "latencyMs": 13051,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 745,
+        "costUsd": 0,
+        "latencyMs": 13884,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1036,
+        "costUsd": 0,
+        "latencyMs": 19305,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5823,
+        "outputTokens": 2192,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0016880500000000002
+      },
+      "latencyMs": 12520,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1180,
+      "costUsd": 0.0016880500000000002
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0.0016880500000000002,
+    "elapsedMs": 58760,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1180,
+  "wordBudget": 900
+}

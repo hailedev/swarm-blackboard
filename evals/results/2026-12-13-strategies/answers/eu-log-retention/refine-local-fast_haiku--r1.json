@@ -1,0 +1,221 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:32:49.896Z",
+  "spentUsd": 0.0021986,
+  "outcome": "answered",
+  "text": "The retention policy establishes distinct lifecycle rules for four data classes to balance GDPR compliance with contractual obligations and resource constraints. Application logs containing user identifiers and free text are retained for 30 days. This period aligns strictly with the contractual deletion promise, ensuring that personally identifiable information (PII) in active processing logs is purged before it risks becoming entangled with longer-lived backup snapshots or archive systems. Infrastructure logs consisting primarily of IP addresses are retained for six months. This duration supports a defined purpose of security incident detection and forensics, covering typical investigation windows while respecting the storage limitation principle by capping retention where broader forensic needs are not demonstrated.\n\nAudit logs are retained for one year to satisfy the security lead's minimum requirement for incident investigation and potential liability defense. This period is justified under Article 6(1)(f) as a legitimate interest, subject to a documented balancing test that weighs the need for security evidence against user privacy, rather than relying on Article 6(1)(c) which requires a specific EU legal obligation that does not exist here. Database backups are kept for 90 days. This duration allows for standard disaster recovery operations and aligns with current operational practices, providing a buffer to detect and revert from ransomware or accidental deletion while acknowledging the storage limitation principle.\n\nThe 30-day deletion promise is honored through immediate logical erasure coupled with cryptographic key destruction. When a customer contract terminates, the engineering team executes a hard delete on primary database records and associated user profiles within 24 hours. To address residual data in backups that exceed this window, the system employs per-tenant encryption keys. Each backup snapshot or incremental chunk is encrypted with a key specific to the tenant whose data it contains. Upon termination, the specific key for the terminated customer's historical data is destroyed. This renders the ciphertext in the immutable 90-day backup store cryptographically unrecoverable, effectively treating the data as deleted for compliance purposes. Application and infrastructure logs covering the terminated customer are tagged and scheduled for deletion after 30 days, ensuring identifiers do not persist beyond the contractual deadline.\n\nAutomated mechanisms enforce this schedule to prevent human error in a six-person engineering team without a dedicated compliance function. For application and infrastructure logs, the log management platform utilizes index lifecycle management (ILM) policies that automatically roll over and delete indices after 30 days for application data and after six months for infrastructure data. Database backups are managed via an automated scheduler configured to rotate daily snapshots, ensuring no more than 90 days of history exists in the primary storage layer. The per-tenant key destruction is triggered by a backend service that receives termination events from the billing system, which then invokes the key management service (KMS) to destroy the specific tenant keys within 30 days of the event. This automation removes manual intervention for data deletion and ensures consistent enforcement across distributed systems.\n\nTo prove these mechanisms ran, the team maintains an audit trail of the automated processes themselves. The KMS provides immutable logs of key creation, usage, and destruction events, which are retained for one year alongside the audit logs to demonstrate that keys were destroyed timely. The log management platform exports rotation reports confirming index deletion schedules were met. The backup scheduler retains a manifest of daily snapshot lifecycles, indicating when snapshots expired. These evidence logs are stored in a separate, read-only system account to prevent tampering. Monthly, an engineer runs a verification script that checks the primary database for residual customer data, verifies that log indices have rotated according to policy, confirms that backup manifests show correct expiry dates, and reviews KMS destruction logs for terminated accounts to ensure no recoverable keys remain.\n\nThe policy rests on core GDPR principles: storage limitation, integrity and confidentiality, and accountability. Storage limitation is satisfied by deleting PII from active systems promptly and capping retention periods for residual data based on defined purposes. Integrity and confidentiality are maintained through encryption of backups with per-tenant keys and log aggregation platforms with role-based access controls, ensuring that retained IP addresses and user IDs are not exposed to unauthorized parties. Accountability is demonstrated by the documented retention schedule, automated enforcement mechanisms, and regular verification scripts. The policy explicitly acknowledges that crypto-shredding renders data unrecoverable but notes that full GDPR erasure compliance depends on the key scope; by scoping keys per tenant, we minimize risk, but we qualify that this is a technical measure of erasure rather than physical deletion from all media. We do not claim that legitimate interests justify indefinite processing; instead, we limit retention to specific security and business needs.\n\nThis design addresses the complexity of shared infrastructure by ensuring that key destruction does not impact other customers' data, a critical constraint for a multi-tenant environment. The use of per-tenant keys in backups is feasible if the backup engine supports column-level or block-level encryption with external key management, which is standard for modern cloud databases. If granular encryption is not supported by the existing stack, the team must upgrade their backup strategy to support this granularity before implementing the 30-day promise via crypto-shredding. The retention of evidence logs for one year ensures that proof of compliance survives any potential audit window, while keeping these records separate from the PII they describe. This separation prevents accidental re-identification or access to live PII during forensic reviews of past deletions.\n\nThe distinction between active data and archived data is crucial for operational clarity. Application and infrastructure logs are treated as active processing aids for security monitoring, justifying their shorter but non-trivial retention periods. Backups are treated as disaster recovery assets, justifying the 90-day window but necessitating the crypto-shredding approach for early termination requests. The policy does not promise physical deletion from all backup media within 30 days, which is often technically impossible for immutable storage; instead, it promises functional erasure via key destruction. This distinction is documented in internal policies to ensure transparency and manage expectations with customers who may request proof of deletion. The engineering team must maintain a data map that tracks the location of PII across primary databases, log aggregates, and backup stores to ensure the automated deletion triggers reach all relevant systems.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 705,
+        "costUsd": 0,
+        "latencyMs": 13051,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2015,
+            "outputTokens": 1889,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011592
+          },
+          "latencyMs": 10223,
+          "attempts": 1,
+          "costUsd": 0.0011592,
+          "findings": [
+            {
+              "where": "\"the contractual obligation refers to 'accessible' or 'active' customer data\"",
+              "problem": "This reinterprets the 30-day contract promise without basis. A customer contract saying data is deleted within 30 days is not satisfied by a unilateral reading that only active data counts; the company must either delete within 30 days or disclose the backup exception in the contract. The policy also says backups are kept 90 days, so the promise is breached on its face for backup copies.",
+              "severity": "blocking",
+              "fix": "Either shorten the backup and log lifecycle for terminated-customer data to fit within 30 days (e.g. crypto-shredding of that customer's key material within 30 days), or amend contract terms to disclose the backup window; state explicitly which of these is done and the resulting residual period."
+            },
+            {
+              "where": "\"encrypted with keys managed separately\" and \"rendering the data unrecoverable ... even if cryptographic recovery from backups remains theoretically possible\"",
+              "problem": "The policy claims backups are effectively erased via encryption, but encryption with a key that is retained still leaves the data; crypto-shredding only works if a per-customer or per-backup key is actually destroyed on termination. The policy never says that keys are per-customer or destroyed, and the 'key managed separately' statement does not establish erasure.",
+              "severity": "blocking",
+              "fix": "Specify that backup encryption keys are scoped so that destroying a customer's key renders that customer's backup data unrecoverable, describe the key destruction step and when it occurs, and verify it in the proof mechanism."
+            },
+            {
+              "where": "\"the engineering team executes a hard delete... within 24 hours\" and \"application logs and infrastructure logs... scheduled for deletion after 90 days\"",
+              "problem": "Logs for a terminated customer are kept 90 days, and infrastructure logs 18 months, after termination; this contradicts the 30-day deletion promise and is not reconciled. Tagging logs for deletion does not remove the identifiers from the logs before the scheduled date.",
+              "severity": "blocking",
+              "fix": "Define an earlier deletion or pseudonymisation path for terminated-customer identifiers in logs that completes within 30 days, or document an explicit, contractually disclosed exception with its legal basis."
+            },
+            {
+              "where": "\"Infrastructure logs consisting primarily of IP addresses are retained for 18 months... satisfies common legal hold requirements in the US\"",
+              "problem": "Retaining IP addresses for 18 months is justified by vague 'legal hold' and 'EU standards' claims with no basis. Legal holds are event-triggered, not a fixed retention period, and no specific EU standard is named. The period is asserted rather than reasoned from a stated purpose and necessity test under storage limitation.",
+              "severity": "major",
+              "fix": "State a concrete purpose for infrastructure logs (e.g. security incident detection with a named window), justify the period against that purpose, and describe legal holds as a separate suspension mechanism triggered by specific events rather than a fixed duration."
+            },
+            {
+              "where": "\"Application logs containing user identifiers and free text are retained for 90 days. This period aligns with the maximum backup retention window\"",
+              "problem": "Aligning log retention to backup length is not a justification under storage limitation; the reason given is operational convenience, not necessity. Also the policy never addresses that free text typed by users may contain sensitive data, which argues for shorter retention or redaction at ingestion.",
+              "severity": "major",
+              "fix": "Give an independent purpose-based reason for the application-log period, and specify redaction or exclusion of free-text fields at ingestion or a shorter period for them."
+            },
+            {
+              "where": "\"Monthly, an engineer runs a script to verify that no customer data exists in active tables... These automated audit trails serve as evidence of compliance.\"",
+              "problem": "The verification does not cover the claims it is cited for: it checks active tables and index rotation but not that backups have aged out, that backup keys were destroyed, or that log deletions for terminated customers happened. Logs of scheduler runs prove execution, not that the outcome deleted the right data.",
+              "severity": "major",
+              "fix": "Add verification that checks the outcome per data class: a test restore or key-destruction confirmation for backups, a sample query confirming terminated-customer identifiers are gone from logs by the deadline, with results recorded and reviewed."
+            },
+            {
+              "where": "\"Database backups are managed via an automated scheduler... A separate immutable backup storage solution enforces the one-year audit log retention\"",
+              "problem": "Immutable storage with a one-year lock conflicts with the stated 30-day deletion for terminated customers if audit logs contain their personal data, and the policy does not address this. The policy also claims the one-year period covers 'the standard statute of limitations' without naming any jurisdiction or period, an unsupported claim.",
+              "severity": "major",
+              "fix": "Specify what personal data audit logs contain and how it is minimised or pseudonymised so the locked store does not hold identifiable data beyond the purpose; remove or substantiate the statute-of-limitations claim with specific jurisdictions and periods."
+            },
+            {
+              "where": "\"satisfies the general principles of data minimization and storage limitation under GDPR Article 5(1)(e)\"",
+              "problem": "The policy also states the company is a processor or controller without establishing which role applies to customer data. Under GDPR, a B2B SaaS handling customer end-user data is typically a processor, and deletion and retention obligations then flow from the controller's instructions and the DPA, which the policy never mentions.",
+              "severity": "minor",
+              "fix": "State the company's role for each data set, reference the data processing agreement as the source of the deletion obligation, and remove any implication that the company alone decides retention for customer end-user data."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2967,
+            "outputTokens": 705,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 11923,
+          "attempts": 1,
+          "truncated": false,
+          "words": 571,
+          "costUsd": 0,
+          "text": "The retention policy establishes distinct lifecycle rules for four data classes to balance GDPR compliance with contractual obligations. Application logs containing user identifiers and free text are retained for 30 days. This period aligns with the contractual deletion promise, ensuring that PII in logs is purged before it risks becoming entangled with longer-lived backup snapshots. Infrastructure logs consisting primarily of IP addresses are retained for six months. This duration supports a defined purpose of security incident detection and forensics, covering typical investigation windows while respecting storage limitation principles by capping retention where broader forensic needs are not demonstrated. Audit logs are retained for one year to satisfy the security lead's minimum requirement and provide evidence for annual financial audits under GDPR Article 6(1)(c). Database backups are kept for 90 days as currently practiced, with an immutable retention period to prevent accidental deletion during active security incidents.\n\nThe 30-day deletion promise is honored through immediate logical erasure coupled with crypto-shredding of backup keys. When a customer contract terminates, the engineering team executes a hard delete on primary database records and associated user profiles within 24 hours. To address residual data in backups that exceed this window, backup encryption keys are scoped per customer or per backup batch; upon termination, the specific key for the customer's historical data is destroyed within 30 days, rendering that data cryptographically unrecoverable. Application and infrastructure logs covering the terminated customer are tagged and scheduled for deletion after 30 days, ensuring identifiers do not persist beyond the contractual deadline. The policy explicitly claims that this schedule satisfies storage limitation under GDPR Article 5(1)(e) for active systems and uses crypto-shredding to mitigate residual risks in backups, provided key management is strictly audited.\n\nAutomated mechanisms enforce this schedule to prevent human error in a small team environment. For application and infrastructure logs, log management platforms utilize index lifecycle management policies that automatically roll over indices after 30 days for application logs and delete them after six months for infrastructure logs. Database backups are managed via an automated scheduler configured to overwrite older daily snapshots, ensuring no more than 90 days of history exists, with a separate immutable storage layer enforcing the one-year audit log retention by preventing deletion until the date passes. To prove these mechanisms ran, the team maintains system-level logs of scheduler executions and index lifecycle actions. Monthly, an engineer runs a script to verify that no customer data exists in active tables, checks that log indices are rotating correctly, confirms that backup counts remain stable at 90 days, and verifies that specific termination keys have been destroyed or that log deletions for terminated customers were successful.\n\nThe policy rests on three core GDPR concepts: storage limitation, integrity and confidentiality, and accountability. Storage limitation is satisfied by deleting PII from active systems promptly and capping retention periods for residual data based on defined purposes. Integrity and confidentiality are maintained through encryption of backups with per-customer keys and log aggregation platforms with role-based access controls, ensuring that retained IP addresses and user IDs are not exposed to unauthorized parties. Accountability is demonstrated by the documented retention schedule, automated enforcement mechanisms, and regular verification scripts. The policy does not rely on 'legitimate interests' for indefinite processing of IP addresses; instead, it justifies the six-month infrastructure log retention for specific security purposes and treats longer backup retention as a necessity for disaster recovery, with crypto-shredding fulfilling erasure requests where technically feasible.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 1762,
+            "outputTokens": 1700,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010394
+          },
+          "latencyMs": 8936,
+          "attempts": 1,
+          "costUsd": 0.0010394,
+          "findings": [
+            {
+              "where": "\"backup encryption keys are scoped per customer or per backup batch; upon termination, the specific key for the customer's historical data is destroyed within 30 days\"",
+              "problem": "Per-customer keys are only workable if backups are encrypted per customer; the answer does not say how a shared daily snapshot containing many customers is key-scoped, and per-batch keys would destroy other customers' data. The design is not shown to be feasible for a six-person team.",
+              "severity": "blocking",
+              "fix": "Specify the key granularity concretely (per-tenant encryption within backups or per-tenant backup stores), show how a shared snapshot is handled, and state what is destroyed when a tenant terminates."
+            },
+            {
+              "where": "\"Database backups are kept for 90 days as currently practiced, with an immutable retention period to prevent accidental deletion during active security incidents.\"",
+              "problem": "Backups are kept 90 days, which is longer than the 30-day contractual deletion promise, yet the answer never reconciles this for backup data beyond the crypto-shredding claim; the immutable retention of backups also directly conflicts with the proposed per-customer key destruction plan and with overwrite-based expiry described later.",
+              "severity": "major",
+              "fix": "State the backup retention period and mechanism consistently, explain how immutability and the 30-day promise coexist (e.g. keys destroyed so immutable ciphertext is unrecoverable), and drop the unexplained immutability rationale for backups."
+            },
+            {
+              "where": "\"The policy explicitly claims that this schedule satisfies storage limitation under GDPR Article 5(1)(e) for active systems and uses crypto-shredding to mitigate residual risks in backups\"",
+              "problem": "Crypto-shredding is asserted to make backup data erased, but the answer does not acknowledge that under GDPR, destroying a key that is shared by a batch of data or that is retained elsewhere may not amount to erasure; the claim is stated without the caveats needed.",
+              "severity": "major",
+              "fix": "Qualify the claim: crypto-shredding is a technical measure that renders data unrecoverable, and whether it meets erasure obligations depends on key scope and on whether keys are truly destroyed everywhere; state this limitation explicitly."
+            },
+            {
+              "where": "\"audit logs for one year... under GDPR Article 6(1)(c)\"",
+              "problem": "Article 6(1)(c) requires a legal obligation under EU or member state law. Annual financial audit evidence is not shown to be a legal obligation for this company, and the security lead's preference does not supply a lawful basis; the answer asserts a basis it has not established.",
+              "severity": "major",
+              "fix": "Identify the actual legal obligation (if any) or use Article 6(1)(f) legitimate interests with a documented balancing test, and state that the one-year period is a security-driven choice, not a statutory requirement."
+            },
+            {
+              "where": "\"Monthly, an engineer runs a script to verify that no customer data exists in active tables... verifies that specific termination keys have been destroyed\"",
+              "problem": "The proof mechanism verifies state but does not prove that scheduled jobs ran on time or that deletions reached replicas, caches, and third-party log platforms; 'system-level logs of scheduler executions' are themselves retained data that the policy does not schedule.",
+              "severity": "major",
+              "fix": "Describe how run completion is recorded and retained, cover replicas and third-party processors in the verification, and set a retention period for the evidence logs themselves."
+            },
+            {
+              "where": "\"Infrastructure logs consisting primarily of IP addresses are retained for six months... covering typical investigation windows\"",
+              "problem": "The six-month period is justified by 'typical investigation windows' without any cited basis, and the answer then says the policy does not rely on legitimate interests for IP addresses, yet a retention justification for security purposes is itself a legitimate-interest style argument; the claim is internally unsupported.",
+              "severity": "minor",
+              "fix": "State the lawful basis for IP address processing (legitimate interests with a balancing test) and justify the six-month figure with a stated incident-detection need."
+            },
+            {
+              "where": "\"The policy rests on three core GDPR concepts: storage limitation, integrity and confidentiality, and accountability.\"",
+              "problem": "The answer omits the processor and data subject rights context (sub-processor log vendors, and Article 17 erasure requests that arrive independently of termination), so the concept list is incomplete for a B2B SaaS handling EU customer data.",
+              "severity": "minor",
+              "fix": "Add that the company acts as processor under Article 28, that retention must follow customer instructions, and that Article 17 requests are handled through the same mechanisms."
+            },
+            {
+              "where": "\"log management platforms utilize index lifecycle management policies that automatically roll over indices after 30 days\"",
+              "problem": "Index lifecycle management is an Elasticsearch-specific feature; the answer assumes a platform without naming it, and rollover does not itself delete data, so the 30-day deletion relies on an unstated delete phase.",
+              "severity": "minor",
+              "fix": "Name the platform and state the delete phase explicitly, or describe the equivalent expiry setting for the chosen log service."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2466,
+            "outputTokens": 1258,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 19144,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1031,
+          "costUsd": 0,
+          "text": "The retention policy establishes distinct lifecycle rules for four data classes to balance GDPR compliance with contractual obligations and resource constraints. Application logs containing user identifiers and free text are retained for 30 days. This period aligns strictly with the contractual deletion promise, ensuring that personally identifiable information (PII) in active processing logs is purged before it risks becoming entangled with longer-lived backup snapshots or archive systems. Infrastructure logs consisting primarily of IP addresses are retained for six months. This duration supports a defined purpose of security incident detection and forensics, covering typical investigation windows while respecting the storage limitation principle by capping retention where broader forensic needs are not demonstrated.\n\nAudit logs are retained for one year to satisfy the security lead's minimum requirement for incident investigation and potential liability defense. This period is justified under Article 6(1)(f) as a legitimate interest, subject to a documented balancing test that weighs the need for security evidence against user privacy, rather than relying on Article 6(1)(c) which requires a specific EU legal obligation that does not exist here. Database backups are kept for 90 days. This duration allows for standard disaster recovery operations and aligns with current operational practices, providing a buffer to detect and revert from ransomware or accidental deletion while acknowledging the storage limitation principle.\n\nThe 30-day deletion promise is honored through immediate logical erasure coupled with cryptographic key destruction. When a customer contract terminates, the engineering team executes a hard delete on primary database records and associated user profiles within 24 hours. To address residual data in backups that exceed this window, the system employs per-tenant encryption keys. Each backup snapshot or incremental chunk is encrypted with a key specific to the tenant whose data it contains. Upon termination, the specific key for the terminated customer's historical data is destroyed. This renders the ciphertext in the immutable 90-day backup store cryptographically unrecoverable, effectively treating the data as deleted for compliance purposes. Application and infrastructure logs covering the terminated customer are tagged and scheduled for deletion after 30 days, ensuring identifiers do not persist beyond the contractual deadline.\n\nAutomated mechanisms enforce this schedule to prevent human error in a six-person engineering team without a dedicated compliance function. For application and infrastructure logs, the log management platform utilizes index lifecycle management (ILM) policies that automatically roll over and delete indices after 30 days for application data and after six months for infrastructure data. Database backups are managed via an automated scheduler configured to rotate daily snapshots, ensuring no more than 90 days of history exists in the primary storage layer. The per-tenant key destruction is triggered by a backend service that receives termination events from the billing system, which then invokes the key management service (KMS) to destroy the specific tenant keys within 30 days of the event. This automation removes manual intervention for data deletion and ensures consistent enforcement across distributed systems.\n\nTo prove these mechanisms ran, the team maintains an audit trail of the automated processes themselves. The KMS provides immutable logs of key creation, usage, and destruction events, which are retained for one year alongside the audit logs to demonstrate that keys were destroyed timely. The log management platform exports rotation reports confirming index deletion schedules were met. The backup scheduler retains a manifest of daily snapshot lifecycles, indicating when snapshots expired. These evidence logs are stored in a separate, read-only system account to prevent tampering. Monthly, an engineer runs a verification script that checks the primary database for residual customer data, verifies that log indices have rotated according to policy, confirms that backup manifests show correct expiry dates, and reviews KMS destruction logs for terminated accounts to ensure no recoverable keys remain.\n\nThe policy rests on core GDPR principles: storage limitation, integrity and confidentiality, and accountability. Storage limitation is satisfied by deleting PII from active systems promptly and capping retention periods for residual data based on defined purposes. Integrity and confidentiality are maintained through encryption of backups with per-tenant keys and log aggregation platforms with role-based access controls, ensuring that retained IP addresses and user IDs are not exposed to unauthorized parties. Accountability is demonstrated by the documented retention schedule, automated enforcement mechanisms, and regular verification scripts. The policy explicitly acknowledges that crypto-shredding renders data unrecoverable but notes that full GDPR erasure compliance depends on the key scope; by scoping keys per tenant, we minimize risk, but we qualify that this is a technical measure of erasure rather than physical deletion from all media. We do not claim that legitimate interests justify indefinite processing; instead, we limit retention to specific security and business needs.\n\nThis design addresses the complexity of shared infrastructure by ensuring that key destruction does not impact other customers' data, a critical constraint for a multi-tenant environment. The use of per-tenant keys in backups is feasible if the backup engine supports column-level or block-level encryption with external key management, which is standard for modern cloud databases. If granular encryption is not supported by the existing stack, the team must upgrade their backup strategy to support this granularity before implementing the 30-day promise via crypto-shredding. The retention of evidence logs for one year ensures that proof of compliance survives any potential audit window, while keeping these records separate from the PII they describe. This separation prevents accidental re-identification or access to live PII during forensic reviews of past deletions.\n\nThe distinction between active data and archived data is crucial for operational clarity. Application and infrastructure logs are treated as active processing aids for security monitoring, justifying their shorter but non-trivial retention periods. Backups are treated as disaster recovery assets, justifying the 90-day window but necessitating the crypto-shredding approach for early termination requests. The policy does not promise physical deletion from all backup media within 30 days, which is often technically impossible for immutable storage; instead, it promises functional erasure via key destruction. This distinction is documented in internal policies to ensure transparency and manage expectations with customers who may request proof of deletion. The engineering team must maintain a data map that tracks the location of PII across primary databases, log aggregates, and backup stores to ensure the automated deletion triggers reach all relevant systems.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.0021986,
+    "elapsedMs": 63277,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1031,
+  "wordBudget": 900
+}

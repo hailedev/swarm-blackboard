@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku",
+  "run": 2,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:13:26.431Z",
+  "spentUsd": 0.000961,
+  "text": "Recommendation: migrate in a strangler pattern using the identity provider's lazy credential-migration hook, keep the monolith's login path and session store alive until the last cutover step, and treat the point of no return as the moment the monolith stops accepting passwords and the provider becomes the only issuer of sessions for the web app. Everything before that point can be rolled back within the hour by flipping a feature flag. Plan for roughly ten weeks of build and dark-launch work, two weeks of staged rollout, and a short tail for cleanup.\n\nWeek 1-2: stand up the provider tenant, configure an OIDC application with redirect URIs and a test environment, and build a thin OIDC client inside the monolith behind a feature flag that is off by default. At the end of this phase nothing user-facing has changed; the only truth is that the provider is reachable and the monolith can complete a test login against a staging user. Rollback is trivial because the flag is off.\n\nWeek 3-4: implement the credential import hook. The provider calls an endpoint on the monolith with the username and the candidate password at login time; the monolith verifies it against the existing bcrypt hash using the same library and cost factor, and returns success or failure. Because the provider never sees the plaintext password stored anywhere, and the hook only answers yes or no, no hashes need to be exported in bulk. Add rate limiting and audit logging to this endpoint, since it is now an authentication oracle. At the end of this phase the hook works in staging and a canary of internal users can migrate.\n\nWeek 5: add a per-user routing layer. A user-level flag in the monolith decides whether the login form posts to the legacy handler or redirects into the OIDC flow. Start with employees, then 1 percent of users, then 10 percent, then all. Rollback for any user is flipping their flag back, which takes effect on their next login attempt; no data has been destroyed.\n\nHow existing users move without a forced reset: when a migrated-flag user logs in through OIDC, the provider calls the hook, the monolith verifies the bcrypt hash, the provider stores the password in its own format and the user is marked migrated in the provider. Subsequent logins never touch the monolith hash. The monolith hash is kept, not deleted, so the legacy path still works for a user who is rolled back. Users who do not log in during the quarter are unaffected: their monolith credentials remain valid and the legacy login continues to work. Before the point of no return, a dormant user simply keeps logging in the old way. After it, dormant users are handled by a forced-reset-free mechanism: at their next visit the provider sends a passwordless magic link or the monolith redirects them through an account recovery flow that sets a new password in the provider. This is the only place a reset-like action happens, and it is triggered by the user returning, not by the company forcing it; the company should decide whether that is acceptable for the roughly small dormant tail before committing.\n\nSessions while both systems are live: the monolith keeps its server-side session table as the authority for legacy logins. For OIDC logins, the monolith creates its own local session tied to the provider's ID token subject, so existing session-dependent code paths keep working unchanged. The two session stores coexist; a user holds at most one active login per origin, enforced by the monolith. Logout must be propagated: logging out of the monolith calls the provider's end-session endpoint, and provider-side logout revokes the local session via back-channel logout or a short validation poll. Session lifetimes are set to the shorter of the two systems during overlap to avoid a user appearing logged in after the other side has expired them. Cookies must be scoped so the two session mechanisms do not clobber each other.\n\nPoint of no return: it is reached when the monolith's login handler is removed from the web path and the provider becomes the sole issuer of new sessions, after the migrated percentage has reached 100 percent and the dormant-user recovery path is proven. Reaching it safely requires: a full backup of the monolith user table including hashes, a verified rollback drill in staging, a freeze on schema changes, and a go/no-go review with a defined rollback trigger such as login error rate above a threshold. Only after a clean week at 100 percent do we proceed. Afterwards, cleanup includes deleting the bcrypt hash column from the monolith database once no migrated-flag user needs the legacy path, removing the verification endpoint, retiring the session table for web logins, removing feature flags and dead login code, and rotating any secrets used by the hook. Cleanup is deliberately last and staged so that even this irreversible-looking phase can be paused.\n\nCaveats and open questions: the hook endpoint becomes critical infrastructure, so its availability directly limits logins and needs its own SLO and fallback; password policy differences between the two systems must be reconciled before migration so that a migrated password is not rejected by the provider; API clients or mobile apps that use the legacy session cookie need a separate migration track and may force the point of no return later than the web app; and the company should confirm that the provider's data residency and the bcrypt-to-provider storage format meet its compliance obligations. Three part-time engineers for ten weeks is tight; if product pressure grows, the dark-launch and rollout phases are the parts to extend, not the rollback guarantees.",
+  "words": 937,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1015,
+      "outputTokens": 1719,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.000961
+    },
+    "latencyMs": 10598,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

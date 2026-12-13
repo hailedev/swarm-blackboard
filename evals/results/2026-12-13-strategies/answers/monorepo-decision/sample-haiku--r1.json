@@ -1,0 +1,72 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:11:09.197Z",
+  "spentUsd": 0.0016994500000000001,
+  "outcome": "answered",
+  "text": "Recommendation: take a middle path. Keep the twelve repositories and their team ownership, but move the three shared libraries and the TypeScript and Go code that directly depends on them into one workspace-style monorepo with a single build graph. Consumers resolve the libraries from source through workspace links (TypeScript project references or workspaces, and a Go go.work file) rather than from published versions, so a change to a library is built and tested against its consumers in the same pull request. Do not move all twelve repositories into one tree. The pain sits at one seam, the shared-library boundary, and a full monorepo would impose a shared CI pipeline, a shared review queue and a shared release cadence that conflict with teams owning their own deploys, while costing well over one sprint of stopped work.\n\nThe deciding reasons are these. First, the complaint is specific: shared-library changes take days to reach consumers and break them late, after a version bump. That is a feedback-loop and dependency-coupling problem, so the fix should target the coupling rather than the repository count. Second, the one-sprint limit and the deploy-ownership requirement rule out a big-bang migration, since rewriting history, tooling, branch protections and release pipelines across twelve repositories and five teams is far larger than a sprint. Third, finance watches CI minutes, and a monorepo that rebuilds and retests everything on every commit is the most expensive shape available. The middle path is only acceptable if affected-only execution is part of the design from the start.\n\nHow this fixes the shared-library problem specifically: today a consumer pins a published version, so a library change is invisible to consumers until someone bumps the pin, and breakage surfaces weeks later in a different team's pipeline. In the workspace, a pull request that touches a shared library runs the test suites of every consumer that transitively depends on it in the same CI run. A breaking change fails in the author's pull request, before anything is published. This removes the propagation step entirely for in-tree consumers, because there is no separate moment at which consumers first learn of a change. Publication still happens, but it becomes a mechanical output of a tested commit, triggered by the owning library team once the cross-consumer tests pass. Consumers keep their version pins for release purposes, and any deliberately frozen dependency is recorded so it is visible rather than accidental.\n\nMigration plan within one sprint of stopped feature work in total. Week one, with no feature work stopped: the platform owner inventories the dependency graph between the three libraries and their consumers, counts how many of the twelve repositories actually depend on them, and stands up the workspace tooling on a scratch branch: go.work and TypeScript project references, plus an affected-graph test runner. Days two to four: each library is moved into the workspace with history preserved using a subtree or filtered-history import, and each direct consumer is repointed from its published package to the workspace package. Its existing test suite, unchanged, is the acceptance check. Teams do this in parallel and only the consumers of a library are touched when that library moves, so feature branches are rebased rather than frozen. Repointing a consumer is a dependency-line change plus fixes for whatever it surfaces, roughly one to two engineer-days per affected team, staggered so that at most one team is blocked at a time. That keeps total stopped feature work to a few engineer-days per team, inside the sprint budget, though it is not zero and must be tracked against that budget. The other nine repositories are not migrated in this sprint.\n\nDeploy ownership is unchanged. Each of the twelve repositories keeps its own deployment pipeline, environments, release tags and schedule; the workspace changes where shared-library source lives and how dependencies are resolved and tested, not who ships what or when. Shared-library publication becomes an explicit release that the owning library team triggers, so no consumer's deploy is set off by another team's merge. A consumer team that depends on a library it does not own still chooses when to adopt a new version, and that bump is now a reviewed, pre-tested change rather than a surprise. Consumers outside the company that use the published packages still see versions, so release discipline for those must stay strict.\n\nCI cost must be handled concretely or finance will reasonably reject the change. Affected-only execution is the core control: a change to a library triggers only the suites of consumers that transitively depend on it, computed from the workspace graph, and a change confined to one consumer never triggers the others. Build outputs are cached between runs, keyed on source hashes, so unchanged targets are not rerun. Expect the cost of a shared-library change to rise, because it now runs several consumer suites at once where previously nothing ran until a bump. The offset is that broken changes fail early, and the reruns, emergency fix-forward releases and wasted rebuilds that happen today should fall. The honest expectation is a net increase in minutes on the affected repositories, plausibly in the range of 10 to 20 percent, but that figure is an estimate, not a measurement. The platform owner should record CI minutes per merged change on the affected repositories for two weeks before migrating, set a budget alarm, and review the number a month after rollout against that baseline.\n\nRisks and costs of this recommendation, stated plainly. First, it is a partial fix: nine repositories keep the publish-and-bump pattern, so teams will work with two workflows, and the boundary between workspace and external repositories must be documented. Second, the Go and TypeScript toolchains share no native workspace model, so the platform owner carries real maintenance cost for two sets of tooling, and the affected-graph runner for mixed languages is the least proven piece and may need custom configuration. Third, the workspace will pull real breakage forward: consumers pinned to older library APIs will fail when forced onto the workspace source, and feature teams must fix that, which can look like a regression even though it is the intended effect. Fourth, dependency conflicts between a Go module and a TypeScript package are not solved by the workspace and need per-language policy. Fifth, the affected-only graph must be built and maintained or it will quietly run everything and erase the cost control. Sixth, the workspace becomes a shared responsibility, and the three library maintainers become more central to other teams' pipelines. Finally, if the company later wants a full monorepo for other reasons, this is a stepping stone rather than an end state, and that decision should be revisited on evidence.\n\nBefore committing, three questions need answers: how many of the twelve repositories depend on the three libraries, since that sets the true size of the one-sprint estimate; whether the Go and TypeScript versions teams run support the workspace approach; and whether finance will accept a measured CI increase in exchange for fewer late failures. A two-week pilot on one library and its two heaviest consumers would answer all three and reveal the real CI delta before the wider rollout begins.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 954,
+        "costUsd": 0.0010075,
+        "latencyMs": 10712,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 888,
+        "costUsd": 0.000917,
+        "latencyMs": 10189,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 921,
+        "costUsd": 0.000959,
+        "latencyMs": 10469,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5847,
+        "outputTokens": 2210,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0016994500000000001
+      },
+      "latencyMs": 9640,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1186,
+      "costUsd": 0.0016994500000000001
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.00458295,
+    "elapsedMs": 41010,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1186,
+  "wordBudget": 900
+}

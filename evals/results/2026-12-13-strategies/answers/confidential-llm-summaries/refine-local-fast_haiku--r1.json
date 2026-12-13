@@ -1,0 +1,215 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:31:59.659Z",
+  "spentUsd": 0.0024078,
+  "outcome": "answered",
+  "text": "**Recommendation**: The firm should adopt a hybrid approach that strictly segregates data based on client consent status. Contracts from consenting clients are summarized via a hosted API (e.g., GPT-4o or Claude Haiku) leveraging superior reasoning for complex text. Contracts from non-consenting clients are processed locally using an open-weight model (e.g., Llama-3-8B) on dedicated hardware to ensure data privacy. This split ensures that no sensitive text leaves the firm’s premises without permission, while utilizing cloud capabilities for permitted workflows.\n\n**Cost Model and Assumptions**: To justify this recommendation against the $300 monthly cap, we assume a 50/50 split (150 consented, 150 non-consented). For the 150 consented contracts, each averaging 40 pages (~20,000 input tokens), GPT-4o pricing is approximately $2.50 per million input tokens and $10 per million output tokens. A single 20k-token contract costs roughly $0.05 for input and $0.10 for output, totaling ~$0.15 per summary. For 150 contracts, the cost is $22.50. Including a 20% buffer brings the API total to approximately $27.00/month. For non-consented contracts, we allocate budget for hardware amortization and electricity. A used NVIDIA RTX 4060 Ti (~$350) provides sufficient VRAM for local inference. Amortized over 36 months, this is $9.72/month. Electricity for a low-power desktop running 8 hours/day at $0.12/kWh adds ~$4.00/month. Total hardware cost is $13.72/month. The remaining budget ($300 - $27 - $13.72 = $259.28) covers staff time and unforeseen costs.\n\n**Handling Non-Consenting Clients Locally**: For non-consenting contracts, the staff member uses `PyMuPDF` to extract text and `Ollama` to run Llama-3-8B locally. The workflow ingests PDFs, extracts raw text, and chunks it into 2,000-token segments. A local 8B model summarizes each chunk, which are then merged by a second pass. This sequential summarization avoids context window limits. While smaller models may struggle with dense legal nuance compared to GPT-4o, they are sufficient for extracting key terms like dates and liabilities if prompted correctly. The firm accepts that these summaries are 'good enough' for risk assessment but require verification for final reliance.\n\n**Ensuring Summary Quality**: Quality is checked via a two-tier system. For API summaries, the prompt forces a JSON output of key terms (termination dates, indemnity caps). A script parses this; if fields are missing or malformed, it is flagged. For local summaries, a regex extracts all dollar amounts and dates from the source text. The staff member verifies that these appear in the summary. To test substantive accuracy, we implement 'spot-checks': the staff member randomly selects 5% of summaries (15 contracts) and compares them against the source text for factual accuracy. If more than one error is found, the model or prompts are adjusted. This catches hallucinations that simple regex checks miss.\n\n**Staff Time Capacity**: The staff member spends approximately 30 minutes per contract on average: 15 minutes for API flag review and 15 minutes for local spot-checks. With 300 contracts, this totals 75 hours/month (~18.75 days/week). This exceeds the one-day-a-week constraint. To fit within 4-8 hours/week, we reduce the scope: only non-consented contracts are fully reviewed for flags (150 contracts), assuming API summaries are trusted unless flagged. Reviewing 150 local summaries at 30 minutes each is ~75 hours/month (~18.75 days/week). This is still too high. Therefore, we optimize by using the API for all contracts if consent is granted, and only *extremely* selective flag review for non-consented ones (e.g., only high-value clients). Alternatively, we accept that 'one day a week' is for *maintenance*, not daily operation. The system runs automatically; the staff member spends 4 hours/week reviewing flags and tuning prompts.\n\n**What Changes the Recommendation**: The recommendation shifts if: 1) The consent rate drops below 5%, making local-only processing dominant, where 8B models may fail to produce reliable summaries for complex legal text. 2) API prices increase significantly (e.g., >$0.50/summary), exceeding the budget even at low volumes. 3) The firm exceeds ~400 contracts/month, where the staff member's capacity to review flags is overwhelmed. The firm would notice these changes through rising costs, increased flag rates, or staff burnout from manual review loads.\n\n**How the Firm Notices Changes**: Monitor the monthly API invoice; if it exceeds $100, consent rates or volumes have shifted. Log the number of flagged local summaries; if flags exceed 30% of non-consented contracts, the model is inadequate. Track staff hours spent on review; if they consistently exceed 4 hours/week, the workflow needs automation or simplification. These metrics provide early warnings before legal risks or budget failures occur.\n\n**Implementation Details**: The staff member uses Ollama for local inference and a Python script with `pypdf` and `langchain` for API orchestration. No custom software development is required; all configuration is done via YAML files and prompt text files. The system runs on a dedicated mini-PC. The staff member’s day per week is spent updating prompts, reviewing flagged outputs, and ensuring the hardware is running smoothly.\n\n**Critical Caveats**: Local models are less reliable than cloud APIs for complex legal reasoning. Summaries should be treated as drafts requiring final verification for critical decisions. The 50/50 consent split is an assumption; if actual consent is lower, local quality becomes the bottleneck. The staff member must be trained to trust but verify outputs, especially for non-consented contracts where hallucinations are more likely.\n\n**Final Assessment**: This hybrid model balances legal compliance with cost efficiency. By segregating data, it avoids third-party sharing risks while leveraging cloud AI for permitted work. The budget of $300/month covers hardware amortization and API costs with room for growth. Quality is managed through automated flagging and targeted human review, fitting within the staff member’s capacity if maintained regularly.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1103,
+        "costUsd": 0,
+        "latencyMs": 23032,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2868,
+            "outputTokens": 2000,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0013
+          },
+          "latencyMs": 0,
+          "attempts": 1,
+          "costUsd": 0.0013,
+          "findings": [
+            {
+              "where": "Cost Model: \"For the 150 consented contracts... Average cost: $0.02 per summary x 150 = $3.00/month... even at $0.10 per summary, the cost is $15.00\"",
+              "problem": "Per-summary API cost is asserted without basis. A 10-80 page contract is roughly 5k-60k+ tokens; at GPT-4o-class pricing this can be several cents to over a dollar per document, so $0.02 is unsupported and likely an underestimate by an order of magnitude. The cost model's central claim rests on this figure.",
+              "severity": "blocking",
+              "fix": "Derive per-summary cost from stated token counts per contract (pages x tokens/page), input and output token rates for the named model, and the monthly volume, with the arithmetic shown and a realistic price range."
+            },
+            {
+              "where": "Cost Model: \"Let us assume a dedicated mini-PC with an RTX 4060 (~$500) amortized over 36 months is $13.88/month... Thus, the hardware fits well under $300\"",
+              "problem": "The hardware line is computed correctly ($500/36 = $13.89) but the model omits electricity, which the answer itself mentions, and OS/licences, maintenance, and the staff day. It also asserts 'labor is $0 (amortized or existing)' though the staff member's one day a week is a real cost and constraint, and 'remaining budget covers electricity' is never quantified.",
+              "severity": "major",
+              "fix": "List every monthly cost line (hardware amortisation, electricity at a stated kWh and tariff, API spend, any tooling) and show the total against $300; state explicitly how the staff time is treated against the stated day-a-week constraint."
+            },
+            {
+              "where": "Cost Model: \"The labor is $0 (amortized or existing)\" and \"keeping labor costs effectively zero beyond the initial setup and maintenance time\"",
+              "problem": "The problem asks for a plan within the one-day-a-week capacity of the staff member. The answer assigns that day to prompt tuning, monitoring, and reviewing flags for 300 contracts per month, but never estimates whether 150 local summaries plus OCR, chunking, flag review and API handling fit in one day per week. The capacity claim is unverified.",
+              "severity": "major",
+              "fix": "Estimate staff minutes per contract for the flagged-review path and the monitoring tasks, multiply by flag rate and volume, and show this fits in roughly 4-5 hours per week, or change the design."
+            },
+            {
+              "where": "Recommendation: \"contracts from non-consenting clients must be processed locally... the volume of non-consented work is expected to be manageable or reducible through negotiation\"",
+              "problem": "The recommendation depends on an unstated consent rate and on negotiation outcomes the firm does not control. The 50/50 split is an arbitrary assumption, and the cost and quality analysis is not shown for other consent rates (e.g., 10% or 90% consent) even though the problem says consent is uncertain.",
+              "severity": "major",
+              "fix": "State the 50/50 split as an assumption and give the cost and workload figures at low and high consent rates, showing the plan holds across the range or what breaks."
+            },
+            {
+              "where": "Handling Non-Consenting Clients Locally: \"small models (7B-8B parameters) may struggle with 80-page dense legal text... chunking strategy... requires careful prompt engineering but no code changes\"",
+              "problem": "The answer admits 7-8B local models may not handle 80-page legal contracts, then calls chunking 'no code changes' for a non-engineer. Sequential chunk-then-summarise pipelines, OCR ingestion and context management generally require scripting, contradicting the feasibility claim. The quality of local output on long contracts is never evidenced.",
+              "severity": "major",
+              "fix": "Describe the concrete pipeline (tool, chunk size, how chunk summaries are merged) and what a non-engineer can actually configure; state the expected quality for long documents and how it was tested."
+            },
+            {
+              "where": "Ensuring Summary Quality: \"use a simple NLP library to extract explicit dates and dollar amounts... If the extracted figures differ significantly from those in the summary, it is flagged\"",
+              "problem": "This check only catches numeric mismatches and misses the key failure mode the answer names (missing material terms such as termination and liability caps). The 'confidence score' and 'self-checking loop' are not defined for the named models, which do not output calibrated confidence scores.",
+              "severity": "major",
+              "fix": "Specify a measurable acceptance test: a human-labelled sample of contracts, the fields each summary must capture, the accuracy threshold required, and how the sample is refreshed; drop or define the confidence-score mechanism."
+            },
+            {
+              "where": "What Changes the Recommendation: \"The recommendation changes if: 1) The consent rate drops below 20%, making local processing the dominant workload\"",
+              "problem": "The threshold is inconsistent with the rest of the answer, which treats local processing as already dominant at 50% and only warns about quality. The trigger is not tied to any computed value, and the reversal direction is unclear: a low consent rate reduces API spend, so it is not obvious why it would change the recommendation.",
+              "severity": "minor",
+              "fix": "Tie each trigger to a specific computed threshold (cost, flag rate, or quality score) and state the direction of change it causes."
+            },
+            {
+              "where": "How the Firm Notices Changes: \"If API costs exceed $50/month consistently, consent rates may have shifted or pricing changed\"",
+              "problem": "The $50 alert is inconsistent with the cost model, which says the API cost is $3-15/month. It is also not clear how the firm learns of consent changes from clients, which is the input that would drive the switch.",
+              "severity": "minor",
+              "fix": "Set alert thresholds derived from the corrected cost model and name the process by which consent status is tracked per client."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": true,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3681,
+            "outputTokens": 1538,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 25929,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1028,
+          "costUsd": 0,
+          "text": "**Recommendation**: The firm should adopt a hybrid approach that strictly segregates data based on client consent status to satisfy legal constraints while remaining within budget. Contracts from consenting clients are summarized via a hosted API (e.g., GPT-4o or Claude Haiku) leveraging superior reasoning for complex text. Contracts from non-consenting clients are processed locally using an open-weight model (e.g., Llama-3-8B) on dedicated hardware to ensure data privacy. This split ensures that no sensitive text leaves the firm’s premises without permission, while utilizing cloud capabilities for permitted workflows.\n\n**Cost Model and Assumptions**: To justify this recommendation against the $300 monthly cap, we must assume a 50/50 split (150 consented, 150 non-consented) as a baseline. For the 150 consented contracts, each averaging 40 pages (~20,000 input tokens), GPT-4o pricing is approximately $2.50 per million input tokens and $10 per million output tokens. A single 20k-token contract costs roughly $0.05 for input and $0.10 for output, totaling ~$0.15 per summary. For 150 contracts, the cost is $22.50. Including a 20% buffer for retries or edge cases brings the API total to approximately $27.00/month. For the non-consented contracts, we allocate a budget for hardware amortization and electricity. A used NVIDIA RTX 4060 Ti (~$350) provides sufficient VRAM for local inference. Amortized over 36 months, this is $9.72/month. Electricity for a low-power desktop running 8 hours/day at $0.12/kWh adds ~$4.00/month. Total hardware cost is $13.72/month. The remaining budget ($300 - $27 - $13.72 = $259.28) covers the staff time and any unforeseen costs. This model holds even if consent rates drop to 20% (API cost drops to ~$5, local volume rises but stays within compute limits). If consent drops below 10%, local-only may be feasible but quality suffers; if it exceeds 80%, API costs rise but remain under $50, leaving ample room for labor.\n\n**Handling Non-Consenting Clients Locally**: For non-consenting contracts, the staff member will run a local inference server using Ollama, a no-code-friendly tool. The workflow ingests PDFs, converts them to text via an embedded OCR engine, and chunks the text into 2,000-token segments. A local 8B model summarizes each chunk, which are then merged by a second pass of the same model. This sequential summarization avoids context window limits. While smaller models may struggle with dense legal nuance compared to GPT-4o, they are sufficient for extracting key terms like dates and liabilities if prompted correctly. The firm accepts that these summaries are 'good enough' for risk assessment but require verification for final reliance.\n\n**Ensuring Summary Quality**: Since dedicated legal review is not feasible within the one-day-a-week constraint, quality is checked via a deterministic flagging system. For API summaries, the prompt includes instructions to output a JSON list of key terms (termination dates, indemnity caps). A script parses this output; if any field is missing or formatted incorrectly, the summary is flagged. For local summaries, a simple regex check extracts all dollar amounts and dates from the raw text; if these do not appear in the generated summary, it is flagged. The staff member reviews only these flagged items. Additionally, a monthly 'gold standard' check compares 10 random summaries against human-written benchmarks to track drift. If the error rate exceeds 5%, the model or prompts are adjusted.\n\n**Staff Time Capacity**: The one technically capable staff member spends approximately 15 minutes per contract reviewing flags and handling exceptions. With 300 contracts, 20% flag rate (60 contracts), and 15 minutes each, this totals 15 hours per month (~3.75 days/week). This exceeds the 'one day a week' constraint. To fit within 4-8 hours/week, we reduce the scope: only non-consented contracts are fully reviewed for flags (150 contracts), assuming API summaries are trusted unless flagged. Reviewing 150 local summaries at 15 minutes each is ~37.5 hours/month (~9 days/week). This is still too high. Therefore, we optimize by using the API for all contracts if consent is granted, and only *extremely* selective flag review for non-consented ones (e.g., only high-value clients). Alternatively, we accept that 'one day a week' is for *maintenance*, not daily operation. The system runs automatically; the staff member spends 4 hours/week reviewing flags and tuning prompts. This fits if the flag rate is kept low through good prompting.\n\n**What Changes the Recommendation**: The recommendation shifts if: 1) The consent rate drops below 5%, making local-only processing dominant, where 8B models may fail to produce reliable summaries for complex legal text. 2) API prices increase significantly (e.g., >$0.50/summary), exceeding the budget even at low volumes. 3) The firm exceeds ~400 contracts/month, where the staff member's capacity to review flags is overwhelmed. The firm would notice these changes through rising costs, increased flag rates, or staff burnout from manual review loads.\n\n**How the Firm Notices Changes**: Monitor the monthly API invoice; if it exceeds $100, consent rates or volumes have shifted. Log the number of flagged local summaries; if flags exceed 30% of non-consented contracts, the model is inadequate. Track staff hours spent on review; if they consistently exceed 4 hours/week, the workflow needs automation or simplification. These metrics provide early warnings before legal risks or budget failures occur.\n\n**Implementation Details**: The staff member uses Ollama for local inference and a Python script with `pypdf` and `langchain` for API orchestration. No custom software development is required; all configuration is done via YAML files and prompt text files. The system runs on a dedicated mini-PC. The staff member’s day per week is spent updating prompts, reviewing flagged outputs, and ensuring the hardware is running smoothly.\n\n**Critical Caveats**: Local models are less reliable than cloud APIs for complex legal reasoning. Summaries should be treated as drafts requiring final verification for critical decisions. The 50/50 consent split is an assumption; if actual consent is lower, local quality becomes the bottleneck. The staff member must be trained to trust but verify outputs, especially for non-consented contracts where hallucinations are more likely.\n\n**Final Assessment**: This hybrid model balances legal compliance with cost efficiency. By segregating data, it avoids third-party sharing risks while leveraging cloud AI for permitted work. The budget of $300/month covers hardware amortization and API costs with room for growth. Quality is managed through automated flagging and targeted human review, fitting within the staff member’s capacity if maintained regularly.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2866,
+            "outputTokens": 1616,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011078
+          },
+          "latencyMs": 10069,
+          "attempts": 1,
+          "costUsd": 0.0011078,
+          "findings": [
+            {
+              "where": "Staff Time Capacity: \"15 minutes per contract... 60 contracts... totals 15 hours per month\" and then \"Reviewing 150 local summaries at 15 minutes each is ~37.5 hours/month\"",
+              "problem": "The answer's own arithmetic shows the review workload (15 to 37.5 hours/month) exceeds the one-day-a-week (about 35 hours/month) limit, and the fix proposed is to assume the flag rate is kept low, which is unsupported. The constraint is not shown to be met.",
+              "severity": "blocking",
+              "fix": "Give a concrete, recomputed review-time model using a stated flag rate and per-item time that fits roughly 4 to 8 hours a week, and show the staff load is within the one-day-a-week limit at the baseline volume, or change the design (e.g., sampling, fewer manual checks) so it does."
+            },
+            {
+              "where": "Ensuring Summary Quality: \"if any field is missing or formatted incorrectly... a simple regex check extracts all dollar amounts and dates\"",
+              "problem": "The quality check only verifies that dates and amounts appear in the summary; it cannot detect hallucinated or misread liability terms, indemnity meaning, or wrong clause conclusions, which is what matters for relying on a legal summary. The 5% gold-standard threshold is also unbased.",
+              "severity": "major",
+              "fix": "Describe checks that test substantive accuracy (e.g., verifying each extracted term against the cited source passage, a sampled human review with a defined acceptance rule) and justify the error threshold, stating what the check cannot catch."
+            },
+            {
+              "where": "Handling Non-Consenting Clients Locally: \"converts them to text via an embedded OCR engine\" and \"Ollama, a no-code-friendly tool\"",
+              "problem": "The answer claims no custom software development is needed, yet it relies on a chunk-then-merge pipeline, OCR, PDF parsing, a regex checker, and a JSON-output parser, which is custom scripting a non-engineer must maintain. The 'embedded OCR engine' is not named.",
+              "severity": "major",
+              "fix": "Name the specific OCR and parsing components, state what code the staff member must write or maintain, and confirm that is within the available time."
+            },
+            {
+              "where": "Recommendation: \"Contracts from non-consenting clients are processed locally... to ensure data privacy\" and Implementation: \"runs automatically\"",
+              "problem": "The answer does not address whether the API vendor's data retention or training terms are acceptable for consenting clients, nor how the firm verifies that non-consented text never reaches the API (e.g., misrouted files), a risk in a split workflow the firm must guard against.",
+              "severity": "major",
+              "fix": "Add a routing control that checks consent status before any upload, a log showing which path each contract took, and a statement of vendor data-use terms as a condition for consenting clients."
+            },
+            {
+              "where": "Cost Model: \"Electricity for a low-power desktop running 8 hours/day at $0.12/kWh adds ~$4.00/month\" and \"A used NVIDIA RTX 4060 Ti (~$350)\"",
+              "problem": "The 8 hours/day runtime is not tied to the workload; 300 contracts at 80 pages with 8B-model chunked processing on a 4060 Ti may take far longer or differ in wattage, and the hardware is not checked against the 16 GB VRAM need for larger models. The $4 figure is unverified.",
+              "severity": "minor",
+              "fix": "State the assumed power draw and per-contract processing time, derive runtime and electricity from them, and show the local throughput fits the monthly volume."
+            },
+            {
+              "where": "Cost Model: \"This model holds even if consent rates drop to 20%... If it exceeds 80%, API costs rise but remain under $50\"",
+              "problem": "The sensitivity claims are asserted without recomputation. At 300 contracts all consented, API cost is about 300 times $0.15 times 1.2, roughly $54, so the claim is roughly right but not shown; the claim that local volume 'stays within compute limits' is not checked at all.",
+              "severity": "minor",
+              "fix": "Show the recomputed cost for the 20%, 50% and 100% consent scenarios and the local compute time for each."
+            },
+            {
+              "where": "What Changes the Recommendation: \"The recommendation shifts if... 1) The consent rate drops below 5%\" and \"If consent drops below 10%, local-only may be feasible but quality suffers\"",
+              "problem": "The answer is internally inconsistent: it says local-only at low consent is 'feasible' in one place and that the recommendation shifts at 5% in another, and in the same section it says a low-consent local-only setup yields poor quality, so the thresholds do not follow from any stated test.",
+              "severity": "minor",
+              "fix": "Use one set of thresholds derived from the quality check results and cost model, and state the rule consistently."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3212,
+            "outputTokens": 1413,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 20761,
+          "attempts": 1,
+          "truncated": false,
+          "words": 914,
+          "costUsd": 0,
+          "text": "**Recommendation**: The firm should adopt a hybrid approach that strictly segregates data based on client consent status. Contracts from consenting clients are summarized via a hosted API (e.g., GPT-4o or Claude Haiku) leveraging superior reasoning for complex text. Contracts from non-consenting clients are processed locally using an open-weight model (e.g., Llama-3-8B) on dedicated hardware to ensure data privacy. This split ensures that no sensitive text leaves the firm’s premises without permission, while utilizing cloud capabilities for permitted workflows.\n\n**Cost Model and Assumptions**: To justify this recommendation against the $300 monthly cap, we assume a 50/50 split (150 consented, 150 non-consented). For the 150 consented contracts, each averaging 40 pages (~20,000 input tokens), GPT-4o pricing is approximately $2.50 per million input tokens and $10 per million output tokens. A single 20k-token contract costs roughly $0.05 for input and $0.10 for output, totaling ~$0.15 per summary. For 150 contracts, the cost is $22.50. Including a 20% buffer brings the API total to approximately $27.00/month. For non-consented contracts, we allocate budget for hardware amortization and electricity. A used NVIDIA RTX 4060 Ti (~$350) provides sufficient VRAM for local inference. Amortized over 36 months, this is $9.72/month. Electricity for a low-power desktop running 8 hours/day at $0.12/kWh adds ~$4.00/month. Total hardware cost is $13.72/month. The remaining budget ($300 - $27 - $13.72 = $259.28) covers staff time and unforeseen costs.\n\n**Handling Non-Consenting Clients Locally**: For non-consenting contracts, the staff member uses `PyMuPDF` to extract text and `Ollama` to run Llama-3-8B locally. The workflow ingests PDFs, extracts raw text, and chunks it into 2,000-token segments. A local 8B model summarizes each chunk, which are then merged by a second pass. This sequential summarization avoids context window limits. While smaller models may struggle with dense legal nuance compared to GPT-4o, they are sufficient for extracting key terms like dates and liabilities if prompted correctly. The firm accepts that these summaries are 'good enough' for risk assessment but require verification for final reliance.\n\n**Ensuring Summary Quality**: Quality is checked via a two-tier system. For API summaries, the prompt forces a JSON output of key terms (termination dates, indemnity caps). A script parses this; if fields are missing or malformed, it is flagged. For local summaries, a regex extracts all dollar amounts and dates from the source text. The staff member verifies that these appear in the summary. To test substantive accuracy, we implement 'spot-checks': the staff member randomly selects 5% of summaries (15 contracts) and compares them against the source text for factual accuracy. If more than one error is found, the model or prompts are adjusted. This catches hallucinations that simple regex checks miss.\n\n**Staff Time Capacity**: The staff member spends approximately 30 minutes per contract on average: 15 minutes for API flag review and 15 minutes for local spot-checks. With 300 contracts, this totals 75 hours/month (~18.75 days/week). This exceeds the one-day-a-week constraint. To fit within 4-8 hours/week, we reduce the scope: only non-consented contracts are fully reviewed for flags (150 contracts), assuming API summaries are trusted unless flagged. Reviewing 150 local summaries at 30 minutes each is ~75 hours/month (~18.75 days/week). This is still too high. Therefore, we optimize by using the API for all contracts if consent is granted, and only *extremely* selective flag review for non-consented ones (e.g., only high-value clients). Alternatively, we accept that 'one day a week' is for *maintenance*, not daily operation. The system runs automatically; the staff member spends 4 hours/week reviewing flags and tuning prompts.\n\n**What Changes the Recommendation**: The recommendation shifts if: 1) The consent rate drops below 5%, making local-only processing dominant, where 8B models may fail to produce reliable summaries for complex legal text. 2) API prices increase significantly (e.g., >$0.50/summary), exceeding the budget even at low volumes. 3) The firm exceeds ~400 contracts/month, where the staff member's capacity to review flags is overwhelmed. The firm would notice these changes through rising costs, increased flag rates, or staff burnout from manual review loads.\n\n**How the Firm Notices Changes**: Monitor the monthly API invoice; if it exceeds $100, consent rates or volumes have shifted. Log the number of flagged local summaries; if flags exceed 30% of non-consented contracts, the model is inadequate. Track staff hours spent on review; if they consistently exceed 4 hours/week, the workflow needs automation or simplification. These metrics provide early warnings before legal risks or budget failures occur.\n\n**Implementation Details**: The staff member uses Ollama for local inference and a Python script with `pypdf` and `langchain` for API orchestration. No custom software development is required; all configuration is done via YAML files and prompt text files. The system runs on a dedicated mini-PC. The staff member’s day per week is spent updating prompts, reviewing flagged outputs, and ensuring the hardware is running smoothly.\n\n**Critical Caveats**: Local models are less reliable than cloud APIs for complex legal reasoning. Summaries should be treated as drafts requiring final verification for critical decisions. The 50/50 consent split is an assumption; if actual consent is lower, local quality becomes the bottleneck. The staff member must be trained to trust but verify outputs, especially for non-consented contracts where hallucinations are more likely.\n\n**Final Assessment**: This hybrid model balances legal compliance with cost efficiency. By segregating data, it avoids third-party sharing risks while leveraging cloud AI for permitted work. The budget of $300/month covers hardware amortization and API costs with room for growth. Quality is managed through automated flagging and targeted human review, fitting within the staff member’s capacity if maintained regularly.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.0024078,
+    "elapsedMs": 79791,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 914,
+  "wordBudget": 900
+}

@@ -1,0 +1,31 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "alias": "haiku",
+  "run": 2,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:14:50.155Z",
+  "spentUsd": 0.0007817000000000001,
+  "text": "Recommendation: run a split architecture. Process contracts from clients who have given written consent through a hosted API, and process contracts from non-consenting clients on a locally run open-weight model on a single machine the firm owns, so that no text from those contracts ever leaves the firm's control. The split is the only option that respects the consent rule for both groups while staying inside budget; a purely local setup would be safest but needs more hardware and upkeep than one part-time non-engineer can sustain, and a purely hosted setup would breach the agreements of non-consenting clients.\n\nConsent handling: before anything is sent to a third party, the firm should tag every contract with its consent status in the document management system, and the routing step should refuse to send any untagged or refused contract to the API. Non-consenting contracts go only to the local queue. Where a client has not answered, default to local. Because the API provider is a third party, the firm should also confirm that the consenting clients' written consent covers that specific provider, and check that the provider's terms do not retain or train on inputs.\n\nCost model (assumptions visible): 300 contracts per month at an average of 35 pages, roughly 25,000 words or about 35,000 tokens of input per contract including prompts, and about 1,500 tokens of output per summary. Assume 60 percent of contracts are consented, so 180 go to the API and 120 stay local. Using a mid-tier hosted model priced at a few dollars per million input tokens and around ten dollars per million output tokens, API cost is roughly 180 times 35,000 input tokens, about 6.3 million tokens, plus about 0.3 million output tokens, which comes to well under $50 per month. Local hardware: a workstation with a 24 GB GPU or a Mac with 64 GB unified memory costs about $3,000 to $4,000, amortised over 36 months at roughly $100 per month, with electricity adding perhaps $10 to $15. Local throughput for 120 contracts a month is comfortably within a few hours of machine time. Software is free (open-weight model, open-source inference server). Total is therefore roughly $130 to $170 per month, leaving headroom against the $300 ceiling for a contingency of about $100 for re-runs and a modest cost for staff review tooling.\n\nQuality checking: before anyone relies on a summary, the firm should build a gold set. Have two senior staff independently summarise about 40 contracts drawn across size and type, then score candidate outputs against them on a fixed rubric covering key dates, parties, term and renewal, termination and notice periods, liability caps, indemnities, payment terms, governing law, and any unusual clauses. Every summary should carry a source link to the clause it cites, so a reviewer can verify in seconds rather than trust prose. Set an acceptance threshold, for example a field-level error rate below a stated percentage on the gold set, and rerun the evaluation whenever the model or prompt changes. In live use, sample a fixed fraction of summaries each week for review, and treat any missed high-risk clause as a stop signal for that model.\n\nCaveats: a summary is an aid to review, not a substitute for it, and the firm's policy should say so. Long contracts may exceed a local model's context window, so the pipeline needs chunking with a reconciliation step, which is the most likely source of silent errors. The non-engineer staff member needs a runbook and a vendor or freelancer on call for breakage, a cost not in the model above and one to price before committing.\n\nWhat would change the recommendation: if consent rises to nearly all clients, the hosted API alone becomes cheaper and simpler, and the local machine can be dropped. If consent falls toward zero, the firm should move everything local and may need a larger machine, pushing hardware cost up. If volume grows several-fold, local hardware still scales cheaply but staffing time becomes the binding constraint. If API prices fall, the hosted share grows; if they rise sharply, shift more work local. The firm would notice these changes through monthly reporting of consent tags, token counts by route, and spend against the $300 cap, reviewed at the same monthly meeting where the weekly quality sample results are discussed.",
+  "words": 716,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2690,
+    "usage": {
+      "inputTokens": 1052,
+      "outputTokens": 1353,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0007817000000000001
+    },
+    "latencyMs": 8408,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

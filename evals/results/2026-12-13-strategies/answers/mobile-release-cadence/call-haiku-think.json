@@ -1,0 +1,33 @@
+{
+  "problemId": "mobile-release-cadence",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:00:47.854Z",
+  "spentUsd": 0.0021561999999999996,
+  "outcome": "answered",
+  "text": "Recommendation: move to a fixed two-week release train with staged rollouts on both stores, shift most risk control onto feature flags and server-side kill switches, and judge the change at three months by hotfix rate and crash rate against baselines you record now.\n\nCadence: ship every two weeks on a fixed schedule. Cut the release branch on Monday of week one, submit to both stores by Tuesday, and release on the first available day after approval in week two. The reasoning for two weeks rather than weekly is that review takes one to three days and sometimes rejects, and a six-person team with one release manager cannot absorb a rejection every week without it becoming stressful. The reasoning against staying at three to five weeks is that larger batches mean more changes per release, harder root-cause work and more chances for a bad build; the current cadence is what produces the one-in-four hotfix rate. A two-week train gives about ten working days per cycle, so a three-day review with one rejection still lands in the same cycle. Because the date is fixed in advance, nobody decides when to ship, only what is in the train, and anything not ready waits for the next slot. That predictability is what makes releases feel routine.\n\nStaged rollout: on Android, release to 5 percent, then 20, 50 and 100 percent over roughly a week, checking crash rate at each step before advancing. On iOS, use phased release, which Apple rolls out automatically over seven days, and pause it if crash rate rises. Pausing stops new updates but does not roll back users who already installed the build, which is why flags matter more than rollout percentages for risky changes.\n\nHotfix path: a hotfix is justified only for crashes, data loss, a broken core flow such as sign-in or checkout, or a security issue. Everything else waits for the next train. Two mechanisms make hotfixes both rarer and faster. First, risky features are controlled by a remote flag, so a bad feature can be turned off in minutes with no build at all; many incidents that currently need a hotfix will be resolved this way. Second, when a build is genuinely needed, cut it from the current release branch, submit the same day, and request expedited review from Apple for critical fixes, which is granted at Apple's discretion rather than guaranteed. Google Play review is often quicker. The target is that a critical fix reaches users within one day, down from two, and that the number of hotfix builds falls because flags absorb the first response.\n\nFeature flag rule: put a change behind a flag when it is user-visible and unfinished across more than one release, touches a core flow such as sign-in, payments or onboarding, depends on a backend change that could fail, or is an experiment that needs a measured split. Do not flag copy fixes, crash fixes, bug fixes, dependency updates or internal refactors that are covered by tests, because every flag adds cleanup cost. Each flag needs an owner and a removal date, and it should be deleted within thirty days of reaching 100 percent. Flags default to off in the shipped build so that a release never exposes unfinished work.\n\nMeasuring success at three months: the primary metric is the share of releases followed by a hotfix within seven days. The baseline is about 25 percent; the target is 10 percent or lower. Secondary metrics are the median time from merge to 100 percent of users, which should be under 14 days for normal changes; the share of releases shipped on the scheduled date, target at least 90 percent; the crash-free user rate in the first 48 hours after each release, compared with the previous three releases; the number of user-reported bugs per release; and a short anonymous team survey rating how stressful releases feel from 1 to 5, taken now and at month three. Record these baselines before the first new train, because the comparison is only meaningful against them.\n\nCaveats: the process depends on crash reporting already being in place. If it is not, install one in week one, because without it the crash-rate metric is blind and staged rollouts cannot be judged. A single release manager is a single point of failure, so rotate the role among the six engineers so that no one owns it permanently. Review rejections will still happen; the two-week window absorbs them, not any special skill of the team. A fixed train can pressure people to ship half-finished work, which flags exist to prevent, so watch the count of open flags as a warning sign.\n\nOpen questions: how many users are active each day. Small cohorts make percentage rollouts noisy and may require longer holds at each stage before the team can trust a signal. Also whether the backend can support remote flags without a platform team, which may mean starting with a simple config service rather than a full experimentation tool. Finally, whether the founders accept a two-week minimum for any feature, with exceptions reserved for critical fixes.",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 987,
+      "outputTokens": 4115,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 2603,
+      "costUsd": 0.0021561999999999996
+    },
+    "latencyMs": 21100,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "words": 847,
+  "wordBudget": 900
+}

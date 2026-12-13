@@ -1,0 +1,80 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:23:40.784Z",
+  "spentUsd": 0.00157245,
+  "outcome": "answered",
+  "text": "Recommendation: run a split architecture. Contracts from clients who have consented in writing may go to a hosted API for the strongest summaries, while every contract from a client who has not consented, or whose consent status is unknown, is processed only on a locally run open-weight model on the firm's own hardware, with no network egress of contract text. Consent status should be a hard gate in the pipeline: the default for any contract is local, and an API call is made only when a consent flag for that client is set in the firm's records. This keeps the firm inside its contractual obligations under all consent outcomes, which matters more than the marginal quality gain of a hosted model.\n\nCost model and assumptions. Volume: 300 contracts per month at an assumed average of 40 pages, roughly 25,000 input tokens each, so about 7.5 million input tokens and about 0.5 million output tokens monthly before retries. Consent split: assume 30% consented (90 contracts) and 70% not (210 contracts); this is a planning figure to be replaced with the firm's actual rate. API pricing: assume a current mid-to-high-tier model at about $3 per million input tokens and $15 per million output tokens, which gives roughly $0.08 per consented contract, or about $7 per month for 90 contracts. Even if prices doubled and the consent rate rose to 60%, API spend would stay under $30 per month. Hardware: a workstation with a 16 GB GPU (an RTX 4070 Ti Super class card, or a used RTX 3090 with 24 GB) and a supporting PC, budgeted at about $1,800 in total. Amortised over 36 months that is $50 per month. Electricity: assume about 250 W under load for roughly 40 hours a month of inference, around $5 per month. Backup, storage and miscellaneous: $20 per month. Staff time is treated as existing salary and excluded from the $300 cap, but it is accounted for below. Total: roughly $50 hardware, $5 power, $20 miscellaneous, $10 to $30 API, so about $85 to $105 per month, comfortably under $300. The unused headroom is the buffer for price changes and for hardware that proves too small.\n\nHandling non-consenting contracts. These go through a local pipeline: OCR for scanned PDFs (open-source tooling such as Tesseract or a local document parser), text chunking by section, a local model such as Llama 3 8B Instruct or Mistral 7B run through Ollama or LM Studio, and a final consolidation pass that merges section summaries into a single structured summary. Local models will be weaker on dense 60 to 80 page agreements, so the chunked, section-by-section approach is essential rather than a single long prompt. The staff member configures this with existing tools and does not need to write a product; a small amount of scripting to move files between folders is sufficient. The machine should have no general outbound access during processing so that the no-egress claim can be stated and verified.\n\nChecking quality before anyone relies on a summary. Do not treat any summary as usable until it has passed three checks. First, a mechanical check: for each summary, extract dates, monetary amounts, notice periods, party names and term lengths from the source text with simple pattern matching and confirm each appears in the summary; mismatches are flagged. Second, a sampling review: the staff member checks a fixed random sample, initially 20 percent of local summaries and 10 percent of API summaries, against the source for the key terms that matter to the firm (termination, liability caps, indemnities, renewal, governing law). Third, a calibration set: keep a set of about 30 contracts that a lawyer has summarised by hand, and rerun the pipeline on it whenever the model or prompt changes; a summary is acceptable only if it matches the hand version on the key terms at a rate the firm sets in advance, for example 95 percent. Sampling rates can fall after three months of consistent results, but never to zero, and any summary a lawyer will rely on in advice should still be read against the source.\n\nStaff time. The staff member's one day a week covers running the pipeline, reviewing flags and samples, updating prompts when errors recur, and keeping the calibration set current. Roughly half the day is review rather than maintenance, which is why the sampling rate is the main lever on workload. If review exceeds about two days a week, the firm has outgrown the design and should reconsider the approach.\n\nWhat would change the recommendation, and how the firm would notice. Volume: if throughput rises above what the local hardware can process within a working day, add a second GPU or move the local tier to a larger machine before changing the architecture. Consent rates: if consent rises above roughly 60 percent, the API share grows but the design still holds; if it falls to near zero, the API path can be retired and the firm saves its API spend. Model prices: a large fall in hosted prices makes the API tier cheaper still but does not change the consent gate; a major rise is absorbed within the headroom up to roughly $200 per month of API spend, beyond which the firm should cut the consenting volume that goes to the API or lower the sampling-based review. Local quality: if the calibration set falls below the agreed threshold on two consecutive reruns, or the flag rate exceeds 15 percent of summaries for two months running, the local model or chunking strategy needs replacing and the firm should consider a larger local model or an outside legal review of the affected categories. The firm will notice these shifts from its monthly log of API spend, flag rates, calibration scores and time spent on review; these should be reviewed by a partner each month.\n\nCaveats. Consent status must be kept current in the firm's records, and a client withdrawing consent must be reflected immediately in the routing rule, with any previously API-processed contracts from that client treated under the firm's obligations. The hardware is a sunk cost and must be kept secure and access-controlled. The cost figures are planning assumptions, and the firm should replace them with its own page counts, consent rate and current prices before committing.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1103,
+        "costUsd": 0,
+        "latencyMs": 23032,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "void",
+        "words": 154,
+        "costUsd": 0,
+        "latencyMs": 3172,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 488,
+        "costUsd": 0,
+        "latencyMs": 10252,
+        "calls": 1
+      },
+      {
+        "index": 4,
+        "outcome": "answered",
+        "words": 822,
+        "costUsd": 0,
+        "latencyMs": 17511,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5942,
+        "outputTokens": 1937,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00157245
+      },
+      "latencyMs": 11326,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1045,
+      "costUsd": 0.00157245
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0.00157245,
+    "elapsedMs": 65293,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1045,
+  "wordBudget": 900
+}

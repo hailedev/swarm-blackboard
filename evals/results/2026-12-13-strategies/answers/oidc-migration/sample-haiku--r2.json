@@ -1,0 +1,72 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:13:46.083Z",
+  "spentUsd": 0.0016696500000000002,
+  "outcome": "answered",
+  "text": "Recommendation: migrate as a strangler-style phased rollout rather than a cutover. The hosted OIDC provider sits in front of the monolith's login and verifies credentials lazily through a migration hook that checks the existing bcrypt hash on each user's first successful login, after which the provider stores its own hash. The monolith keeps its login code and server-side session store alive until the final cleanup phase. Every step before the point of no return is a configuration change or a per-user flag that can be reverted within an hour. Bulk export or bulk rehashing of passwords is rejected: it moves secret material for no benefit, and the hook achieves the same result without ever leaving the monolith's trust boundary. Forced resets are rejected outright by the constraints.\n\nWeeks 1-2: instrument and inventory. Count active accounts, confirm every hash is bcrypt and record each cost factor in use, and emit metrics for login attempts, successes, failures and session creation, broken down by hour. Nothing user-facing changes. The true state afterwards is that the team knows the traffic shape and the hash population. Weeks 2-4: stand up the provider in a staging tenant, register the monolith as an OIDC client, and build the migration hook: an endpoint that accepts a username and candidate password, verifies against the bcrypt hash using the same library and cost factor, and returns success or failure. Test with synthetic accounts and confirm the provider's hook timeout, retry behaviour and whether it caches the result. Production still uses only the monolith login at the end of this step.\n\nWeeks 4-5: add OIDC as an optional login path behind a per-user flag, enabled first for staff and a small beta cohort. The monolith's login form remains the default. Reverting is setting the flag back, which takes effect on the next login attempt; a migrated user keeps their provider account but is simply routed back to the legacy form. Weeks 5-8: enable the hook for everyone in increasing cohorts, 1 percent, 10 percent, 50 percent, then all, advancing only when hook latency, verification failures, duplicate-account errors and login success parity are within agreed thresholds. A cohort is rolled back by disabling its flag. Because each user migrates on their first login through the new path, no hashes are exported in bulk and no password is ever reset.\n\nUsers who do not log in during the quarter are the hard case, and the plan must handle them explicitly rather than hope. Their bcrypt hashes stay in the monolith's table and their legacy login keeps working, so nothing breaks for them. Before the point of no return, a background job creates provider accounts for dormant users with their identifiers and marks them as pending migration, but leaves the monolith as the password verifier until their next login, when the hook runs as usual. If the provider can import bcrypt hashes at the existing cost factor, the job can instead import the hash so the provider verifies directly; that must be confirmed in weeks 2-4 before anyone relies on it. The consequence is that the monolith's hash table and hook endpoint cannot be retired while any dormant account remains unmigrated. The plan should accept that a small tail may persist and keep the hook running indefinitely rather than on a schedule, or else define a written policy for those accounts.\n\nSessions while both systems are live: the monolith keeps its own server-side sessions for legacy logins. Users who authenticate through OIDC receive a provider session and a monolith session that the monolith issues after validating the ID token, so existing middleware, timeouts and revocation continue to work unchanged. Logout must be propagated in both directions: logging out of the monolith calls the provider's end-session endpoint, and provider-side revocation reaches the monolith through back-channel logout or, for a first release, a check against the provider's token introspection on each request, or a short token lifetime with refresh. Until that propagation is proven, the monolith's session is authoritative and the provider session is advisory. Session timeouts and refresh behaviour are configured identically in both systems so that lifetimes do not drift, and cookies are scoped so the two mechanisms cannot overwrite each other. A user briefly holding both sessions during overlap is acceptable.\n\nPoint of no return: it is the moment the monolith stops accepting its own password checks for any account and the provider becomes the sole issuer of new sessions for the web application. It is not reached in one step. First, password login is disabled for cohorts that have fully migrated while a fallback remains for everyone else. Then the system soaks for at least two weeks with zero hook failures, no growth in support tickets and no fallback invocations. Before the final switch, verify that every active account exists in the provider, take a backup of the user and hash tables, and confirm that the backup restores in a staging environment. Only then remove the monolith's password form for all users, under a go/no-go review with a defined rollback trigger such as a login error rate threshold. Reverting after this point means restoring from the backup and re-enabling the legacy path, which is why it is deliberately late.\n\nCleanup after the point of no return is staged and reversible where possible. First remove the monolith's login and password-change code paths, the feature flags and cohort logic. Then delete the server-side session store once nothing depends on it, keeping the provider's logout and introspection wired into the API layer. The bcrypt hash column and the hash backup are retained as a read-only archive under restricted access for a defined retention period before deletion, because that archive is the only means of recovering credentials if the provider fails catastrophically. Only after the retention period is the column dropped. Monitor failed-login and lockout rates for two weeks after cleanup, and keep the migration hook running until the dormant tail is either gone or accepted as permanent.\n\nCaveats and open questions to settle in weeks 2-4, before any production user is touched: whether the provider supports the existing bcrypt cost factor and imported hashes; whether it stores its own hash after a successful hook call, since if it does not every login depends on the monolith and the timeline changes; the provider's hook timeout, rate limits during bulk pre-creation, and its availability SLO, because the hook becomes critical infrastructure that can limit logins; password policy differences that could reject a migrated password; and how password changes made in one system propagate to the other during overlap. Identifier mapping, account merge conflicts, MFA enrolment, and mobile or API clients holding long-lived legacy tokens need separate tracks and may push the point of no return later than the web application's. Three part-time engineers can likely deliver the build and rollout in the quarter; if product pressure grows, extend the rollout and dormant-user phases rather than weakening the rollback guarantees.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 980,
+        "costUsd": 0.001014,
+        "latencyMs": 10309,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 937,
+        "costUsd": 0.000961,
+        "latencyMs": 10598,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 866,
+        "costUsd": 0.000875,
+        "latencyMs": 9506,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 5764,
+        "outputTokens": 2167,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0016696500000000002
+      },
+      "latencyMs": 10129,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1152,
+      "costUsd": 0.0016696500000000002
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.00451965,
+    "elapsedMs": 40542,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1152,
+  "wordBudget": 900
+}

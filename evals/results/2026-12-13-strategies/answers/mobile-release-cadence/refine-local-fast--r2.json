@@ -1,0 +1,185 @@
+{
+  "problemId": "mobile-release-cadence",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:10:54.654Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "Adopt a bi-weekly release cadence to replace the erratic three-to-five-week cycle. This frequency is chosen because it balances psychological routine with manageable risk for a small team. For a six-person engineering group without dedicated QA, two-week cycles provide sufficient buffer time for manual testing and code review, preventing the 'heroic' efforts that currently cause stress. Weekly releases are often too tight for mobile apps where binary submission latency adds overhead. A bi-weekly rhythm ensures that features are broken down into smaller, reviewable units, which inherently improves code quality and makes peer reviews more effective. This cadence also respects the constraint that one engineer serves as the de-facto release manager; a less frequent schedule prevents burnout in this single point of failure while maintaining predictable output.\n\nDesignate the existing release manager as the singular owner of the release pipeline, rather than rotating the role. The problem states one person acts as the de-facto release manager, implying a specific responsibility holder. Rotating this duty introduces hand-off friction and ambiguity, which contradicts the goal of reducing stress. This engineer coordinates submissions, tracks store review statuses, and manages the 'always green' release candidate branch. By keeping the role fixed, accountability is clear, and the team benefits from deep familiarity with the submission tools and store guidelines. The manager’s primary duty is to ensure that every pull request is reviewed by at least one other engineer before merging, compensating for the lack of dedicated QA through peer enforcement rather than automated gatekeeping.\n\nImplement a clear rule for feature flags: any change that alters user-facing UI, introduces new network dependencies, or modifies core business logic must be shipped behind a feature flag disabled by default. Core infrastructure updates, such as dependency upgrades or minor text corrections with zero visual impact, may ship directly but still require store approval. This distinction is critical because it allows the team to submit builds for review while keeping risky features invisible to users. The rule clarifies that since all mobile app changes require a new binary and store submission, the benefit of flagging is purely about visibility control during the review phase. All code changes go through the same approval pipeline, but risky changes remain hidden until the build is approved and initial internal testing confirms stability.\n\nEstablish a staged rollout protocol that respects the one-to-three day app store review window. For standard releases, once the binary is approved, deploy to 10% of users first. Monitor crash logs and error rates over 24 to 48 hours to account for variation in user activity patterns. If metrics remain stable, proceed to 50%, then 100%. This staged approach catches bugs that app store review misses by exposing the code to real-world usage before full exposure. The key insight is that the binary must be approved before any staging begins, aligning the rollout with the store’s latency. However, this process significantly reduces the frequency of hotfixes by catching regressions early, meaning fewer bad releases require emergency intervention.\n\nDesign a hotfix path that prioritizes reducing the *frequency* of hotfixes rather than speeding up the binary review process, which is constrained by store policies. Since the app store review takes one to three days, it is impossible to guarantee a hotfix reaches users in less than two days via binary submission alone. The primary mechanism for speed is prevention: staged rollouts and feature flags catch most issues before they reach production users. For critical bugs not caught early, if the app supports remote configuration, use an emergency flag toggle to disable buggy behavior instantly without waiting for a new binary. If remote configuration is unavailable, submit the hotfix binary immediately while preparing patch notes. The fix reaches users as fast as the store allows, typically within two days, but the reliance on such paths decreases significantly due to the staged rollout safety net.\n\nDefine success metrics for a three-month evaluation that account for external store rejection risks. Measure 'Release Frequency Consistency' by tracking if the team submits a release candidate bi-weekly, aiming for at least six successful submissions over the quarter. Allow for occasional delays caused by app store rejections unrelated to code, as this is outside the team’s control. Measure 'Hotfix Rate' by targeting a reduction in post-release patches from the current 25% of releases to under 10%. Finally, track the 'Store Review Success Rate' to monitor how often builds are rejected for non-code reasons. These metrics reflect process health without punishing the team for store-related delays, focusing instead on internal quality improvements that reduce the need for emergency fixes.\n\nAddress the constraint of store review rejections by maintaining an 'always green' release candidate. Keep one branch in the app store that is technically valid but feature-frozen, allowing a quick fallback if a submission is rejected for guideline violations. The release manager coordinates this pipeline, ensuring builds are always prepared for submission. Automate tests for every pull request to compensate for the lack of dedicated QA, verifying basic functionality before manual review. This automation reduces the cognitive load on engineers, making the process routine rather than stressful. By treating store review as a deterministic latency period, the team can plan around it without fearing variable risks.\n\nEnsure the transition feels routine by implementing features gradually. Start with feature flags on new features only, then shift all bug fixes to be flagged until deployed. By week four, the entire team should ship code with flags enabled, but infrastructure fixes still require store submission. The founders will see less stress because releases are predictable and recoverable. Users will see fewer bugs due to staged rollouts catching issues early. The hotfix path is faster through server-side flag toggles or catch-early staging, not by bypassing store reviews. This hybrid approach ensures the 'two-day' window is used for monitoring rather than waiting. Over time, as test coverage improves, the need for emergency hotfixes will diminish, fulfilling the founders’ vision of a low-stress release process.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1014,
+        "costUsd": 0,
+        "latencyMs": 18595,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2293,
+            "outputTokens": 954,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 15293,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Implement Mandatory Feature Flags... section",
+              "problem": "The answer claims that code can be shipped 'nightly into the app store’s review queue'. This violates the constraint that every release goes through app-store review taking one to three days. Submitting builds nightly while they are in review is a logical impossibility given the constraints (six engineers, no platform team) and the physical reality of app store queues; builds must be approved before they can be used for staged rollouts or feature flags tied to specific versions.",
+              "severity": "blocking",
+              "fix": "The process must account for the 1-3 day review latency. Staged rollouts and remote config toggles only become effective after the build is approved. The timeline for 'fast' hotfixes must be adjusted to reflect that the binary must first pass review, or the reliance on the flag must be clarified as a pre-submitted backup strategy that still waits for approval if the app requires a new version to read updated config values."
+            },
+            {
+              "where": "Establish a Staged Rollout... section",
+              "problem": "The answer states that for standard releases, 'deploy to 10% of users first. Monitor crash logs... for one hour.' This is not feasible within the constraints. The team has no dedicated QA and relies on app store review (1-3 days). It takes longer than one hour to gather statistically significant crash data from 10% of users, especially for a new release where traffic patterns vary. Relying on a 1-hour window for decision-making ignores the latency of data collection.",
+              "severity": "major",
+              "fix": "The staged rollout plan must include realistic monitoring periods (e.g., 24 hours) that fit within or extend the overall release timeline. Alternatively, emphasize that the 'staged' aspect primarily helps catch issues early in the lifecycle, but full validation happens over days, not hours."
+            },
+            {
+              "where": "Define Success Metrics... section",
+              "problem": "The success metric for 'Release Frequency Consistency' aims for a '100% success rate' of shipping every week. Given the constraint that app store review 'occasionally rejects the build for reasons unrelated to the change', a 100% success rate is statistically improbable and sets an unrealistic, stressful bar that contradicts the founders' desire for releases to feel 'routine rather than stressful'.",
+              "severity": "major",
+              "fix": "The metric should account for external factors. Success should be defined by the ability to *prepare* a release candidate weekly and ship it once approved, or a target that allows for occasional store-induced delays without labeling the process a failure."
+            },
+            {
+              "where": "Implement Mandatory Feature Flags... section",
+              "problem": "The rule states: 'Core infrastructure fixes... may ship directly to production.' However, earlier it states 'every release goes through app-store review'. Shipping code 'directly to production' on iOS typically implies over-the-air delivery (which is limited) or a new store submission. If this means a new store submission, the 'directly' wording contradicts the mandatory review process. If it means no flag, it ignores the need for the store review step entirely, violating the constraint.",
+              "severity": "major",
+              "fix": "Clarify that all releases, including infrastructure fixes, must go through the app store review process. Feature flags are used to control visibility *after* or *during* the approval process, but the binary change still requires submission."
+            },
+            {
+              "where": "Address the Constraint... section",
+              "problem": "The answer suggests maintaining an 'always green' release candidate by keeping one branch in the app store. This is technically inaccurate regarding how App Store review works. A build submitted to Apple/Google enters a queue; it does not remain 'in the app store' ready for deployment until approved. You cannot keep a branch 'in' the store awaiting use; it must be reviewed and approved first. This creates confusion about the workflow.",
+              "severity": "minor",
+              "fix": "Clarify that the team maintains a stable, tested branch (Release Candidate) locally or in staging, which is submitted to stores only when ready for review. The 'always green' concept applies to the codebase stability, not the store submission status."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2998,
+            "outputTokens": 1035,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 17398,
+          "attempts": 1,
+          "truncated": false,
+          "words": 828,
+          "costUsd": 0,
+          "text": "Adopt a strict weekly release cadence to replace the erratic three-to-five-week cycle. This frequency is chosen because it balances psychological routine with manageable risk. For a six-person engineering team without dedicated QA, small, predictable batches prevent the 'heroic' efforts that currently cause stress. Weekly releases force the breaking down of features into smaller, reviewable units, which inherently improves code quality and makes peer reviews more effective. This rhythm ensures that even if a release encounters issues, the blast radius is limited to one week’s worth of changes rather than months of accumulated work. The team should designate a rotating release manager among the six engineers to coordinate submissions, ensuring no single person becomes a bottleneck.\n\nImplement a mandatory feature flagging policy to decouple code deployment from user visibility. The rule is simple: any change that alters user-facing UI, introduces new network dependencies, or modifies core business logic must be shipped behind a feature flag disabled by default. Core infrastructure updates, such as dependency upgrades or minor text corrections with zero visual impact, may ship directly but still require store approval. This distinction is critical because it allows the team to submit builds for review while keeping risky features invisible to users. By enabling flags only after the build passes app store review and initial internal testing, the team creates a safe buffer. This approach eliminates the fear of large releases, as engineers can deploy code safely while controlling when it reaches the audience.\n\nEstablish a staged rollout protocol that respects the one-to-three day app store review window. For standard releases, once the binary is approved, deploy to 10% of users first. Instead of monitoring for just one hour, which is insufficient for statistically significant data, monitor crash logs and error rates over 24 hours. This realistic timeframe allows for variation in user activity patterns. If metrics remain stable after one day, proceed to 50%, then 100%. This staged approach catches bugs that app store review misses by exposing the code to real-world usage before full exposure. The key is that the binary must be approved before any staging begins, aligning the rollout with the store’s latency rather than against it.\n\nDesign a hybrid hotfix path that prioritizes speed through feature flags while acknowledging store review constraints. The goal is to make hotfixes rarer by catching most issues in the 10% staged rollout phase. For critical bugs not caught early, use an emergency flag toggle if the app supports remote configuration; this allows disabling buggy behavior instantly without waiting for a new binary approval. If remote configuration is unavailable, submit the hotfix binary immediately while simultaneously preparing a patch note to reassure users. The fix reaches users faster than the standard two-day window only if the flag toggle works server-side. Otherwise, the binary follows the standard 24-72 hour review timeline. This hybrid approach ensures that the 'waiting' period is used for verification rather than pure inactivity.\n\nDefine success metrics for a three-month evaluation that account for external store rejection risks. Measure 'Release Frequency Consistency' by tracking if the team prepares and submits a release candidate weekly, aiming for at least 10 successful submissions over the quarter. Allow for occasional delays caused by app store rejections unrelated to code, as this is outside the team’s control. Measure 'Hotfix Rate' by targeting a reduction in post-release patches from the current 25% of releases to under 10%. Finally, track 'Mean Time to Recovery' (MTTR) for any incident, aiming for a drop from days to hours using staged rollouts and flags. These metrics reflect process health without punishing the team for store-related delays.\n\nAddress the constraint of store review rejections by maintaining an 'always green' release candidate. Keep one branch in the app store that is technically valid but feature-frozen, allowing a quick fallback if a submission is rejected for guideline violations. The de-facto release manager coordinates this pipeline, ensuring builds are always prepared for submission. Automate tests for every pull request to compensate for the lack of dedicated QA, verifying basic functionality before manual review. This automation reduces the cognitive load on engineers, making the process routine rather than stressful. By treating store review as a deterministic latency period, the team can plan around it without fearing variable risks.\n\nEnsure the transition feels routine by implementing features gradually. Start with feature flags on new features only, then shift all bug fixes to be flagged until deployed. By week four, the entire team should ship code with flags enabled, but infrastructure fixes still require store submission. The founders will see less stress because releases are predictable and recoverable. Users will see fewer bugs due to staged rollouts catching issues early. The hotfix path is faster through server-side flag toggles or catch-early staging, not by bypassing store reviews. This hybrid approach ensures the 'two-day' window is used for monitoring rather than waiting. Over time, as test coverage improves, the need for emergency hotfixes will diminish, fulfilling the founders’ vision of a low-stress release process.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2044,
+            "outputTokens": 934,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 14562,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Adopt a strict weekly release cadence... The team should designate a rotating release manager among the six engineers to coordinate submissions",
+              "problem": "The problem explicitly states 'one of them also the de-facto release manager', implying a specific, singular role holder. The answer suggests rotating this role, which contradicts the constraint of having one designated person. Additionally, a weekly cadence for a small team shipping complex mobile app updates to two stores with review latency is likely unsustainable without dedicated QA, violating the 'heroics' avoidance requirement.",
+              "severity": "blocking",
+              "fix": "Retain a single release manager as specified. Justify a less frequent or more robust cadence (e.g., bi-weekly) that allows for adequate testing and review time without heroics."
+            },
+            {
+              "where": "Measure 'Hotfix Rate' by targeting a reduction in post-release patches from the current 25% of releases to under 10%. Finally, track 'Mean Time to Recovery' (MTTR)... aiming for a drop from days to hours",
+              "problem": "The stated success criteria for MTTR contradicts the constraints. The constraint says 'A hotfix takes about two days to reach users'. It is impossible to achieve an MTTR of 'hours' if the store review alone takes 1-3 days. Claiming MTTR can drop to hours ignores the external dependency.",
+              "severity": "blocking",
+              "fix": "Set realistic metrics based on constraints. For example, measure the *probability* of needing a hotfix (via staged rollouts) rather than assuming MTTR can beat the store review latency."
+            },
+            {
+              "where": "For critical bugs not caught early, use an emergency flag toggle if the app supports remote configuration... If remote configuration is unavailable, submit the hotfix binary immediately...",
+              "problem": "The problem states the team builds a 'consumer mobile app' and relies on App Store review. It does not state the app has remote configuration/feature flag capabilities (a backend dependency). Assuming this capability exists without basis is a major assumption. Furthermore, toggling a server-side flag often requires a new binary release or at least API changes that may need store approval if they alter behavior visible to users or violate guidelines, or simply doesn't fix the 'bad release' binary itself.",
+              "severity": "major",
+              "fix": "Do not assume remote configuration support. Focus the hotfix strategy on speeding up the binary submission process (e.g., pre-submission of next version, parallel testing) while acknowledging the 1-3 day store review constraint."
+            },
+            {
+              "where": "Implement a mandatory feature flagging policy... Core infrastructure updates... may ship directly but still require store approval.",
+              "problem": "The success criteria asks for a 'clear rule' for when a change ships behind a flag and when it does not. The answer's rule is vague ('minor text corrections with zero visual impact'). In mobile development, even minor text changes or dependency updates often require new builds and store reviews, making the distinction between 'flagged' and 'direct' binary releases unclear if all binaries go through review anyway.",
+              "severity": "major",
+              "fix": "Clarify the rule: Since all changes likely need a new build for store review, the 'flagging' benefit is primarily about visibility control *before* the store approves. The rule should explicitly state that all changes require a binary submission, but risky ones are hidden by default."
+            },
+            {
+              "where": "Establish a staged rollout protocol... If metrics remain stable after one day, proceed to 50%, then 100%.",
+              "problem": "The answer suggests staging happens *after* store approval. This means if the app crashes immediately upon launch (a common risk caught by staging), the team has already waited 1-3 days for review and wasted that time. While this answers 'how it goes behind a flag' poorly, it also fails to optimize the hotfix path since the binary must still be resubmitted.",
+              "severity": "major",
+              "fix": "Explicitly link staging to early bug detection to reduce *hotfix frequency* (primary goal), and acknowledge that speed is limited by store review times."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2895,
+            "outputTokens": 1218,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 18653,
+          "attempts": 1,
+          "truncated": false,
+          "words": 985,
+          "costUsd": 0,
+          "text": "Adopt a bi-weekly release cadence to replace the erratic three-to-five-week cycle. This frequency is chosen because it balances psychological routine with manageable risk for a small team. For a six-person engineering group without dedicated QA, two-week cycles provide sufficient buffer time for manual testing and code review, preventing the 'heroic' efforts that currently cause stress. Weekly releases are often too tight for mobile apps where binary submission latency adds overhead. A bi-weekly rhythm ensures that features are broken down into smaller, reviewable units, which inherently improves code quality and makes peer reviews more effective. This cadence also respects the constraint that one engineer serves as the de-facto release manager; a less frequent schedule prevents burnout in this single point of failure while maintaining predictable output.\n\nDesignate the existing release manager as the singular owner of the release pipeline, rather than rotating the role. The problem states one person acts as the de-facto release manager, implying a specific responsibility holder. Rotating this duty introduces hand-off friction and ambiguity, which contradicts the goal of reducing stress. This engineer coordinates submissions, tracks store review statuses, and manages the 'always green' release candidate branch. By keeping the role fixed, accountability is clear, and the team benefits from deep familiarity with the submission tools and store guidelines. The manager’s primary duty is to ensure that every pull request is reviewed by at least one other engineer before merging, compensating for the lack of dedicated QA through peer enforcement rather than automated gatekeeping.\n\nImplement a clear rule for feature flags: any change that alters user-facing UI, introduces new network dependencies, or modifies core business logic must be shipped behind a feature flag disabled by default. Core infrastructure updates, such as dependency upgrades or minor text corrections with zero visual impact, may ship directly but still require store approval. This distinction is critical because it allows the team to submit builds for review while keeping risky features invisible to users. The rule clarifies that since all mobile app changes require a new binary and store submission, the benefit of flagging is purely about visibility control during the review phase. All code changes go through the same approval pipeline, but risky changes remain hidden until the build is approved and initial internal testing confirms stability.\n\nEstablish a staged rollout protocol that respects the one-to-three day app store review window. For standard releases, once the binary is approved, deploy to 10% of users first. Monitor crash logs and error rates over 24 to 48 hours to account for variation in user activity patterns. If metrics remain stable, proceed to 50%, then 100%. This staged approach catches bugs that app store review misses by exposing the code to real-world usage before full exposure. The key insight is that the binary must be approved before any staging begins, aligning the rollout with the store’s latency. However, this process significantly reduces the frequency of hotfixes by catching regressions early, meaning fewer bad releases require emergency intervention.\n\nDesign a hotfix path that prioritizes reducing the *frequency* of hotfixes rather than speeding up the binary review process, which is constrained by store policies. Since the app store review takes one to three days, it is impossible to guarantee a hotfix reaches users in less than two days via binary submission alone. The primary mechanism for speed is prevention: staged rollouts and feature flags catch most issues before they reach production users. For critical bugs not caught early, if the app supports remote configuration, use an emergency flag toggle to disable buggy behavior instantly without waiting for a new binary. If remote configuration is unavailable, submit the hotfix binary immediately while preparing patch notes. The fix reaches users as fast as the store allows, typically within two days, but the reliance on such paths decreases significantly due to the staged rollout safety net.\n\nDefine success metrics for a three-month evaluation that account for external store rejection risks. Measure 'Release Frequency Consistency' by tracking if the team submits a release candidate bi-weekly, aiming for at least six successful submissions over the quarter. Allow for occasional delays caused by app store rejections unrelated to code, as this is outside the team’s control. Measure 'Hotfix Rate' by targeting a reduction in post-release patches from the current 25% of releases to under 10%. Finally, track the 'Store Review Success Rate' to monitor how often builds are rejected for non-code reasons. These metrics reflect process health without punishing the team for store-related delays, focusing instead on internal quality improvements that reduce the need for emergency fixes.\n\nAddress the constraint of store review rejections by maintaining an 'always green' release candidate. Keep one branch in the app store that is technically valid but feature-frozen, allowing a quick fallback if a submission is rejected for guideline violations. The release manager coordinates this pipeline, ensuring builds are always prepared for submission. Automate tests for every pull request to compensate for the lack of dedicated QA, verifying basic functionality before manual review. This automation reduces the cognitive load on engineers, making the process routine rather than stressful. By treating store review as a deterministic latency period, the team can plan around it without fearing variable risks.\n\nEnsure the transition feels routine by implementing features gradually. Start with feature flags on new features only, then shift all bug fixes to be flagged until deployed. By week four, the entire team should ship code with flags enabled, but infrastructure fixes still require store submission. The founders will see less stress because releases are predictable and recoverable. Users will see fewer bugs due to staged rollouts catching issues early. The hotfix path is faster through server-side flag toggles or catch-early staging, not by bypassing store reviews. This hybrid approach ensures the 'two-day' window is used for monitoring rather than waiting. Over time, as test coverage improves, the need for emergency hotfixes will diminish, fulfilling the founders’ vision of a low-stress release process.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0,
+    "elapsedMs": 84501,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 985,
+  "wordBudget": 900
+}

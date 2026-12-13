@@ -1,0 +1,33 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:02:14.880Z",
+  "spentUsd": 0.0018634,
+  "outcome": "answered",
+  "text": "Recommendation: spend the two engineer-weeks (about 80 engineer-hours) in a fixed order: measure, diagnose, quarantine the worst flaky tests out of the blocking gate, fix root causes, cut pipeline time by parallelising and caching, then lock in a no-retry, owner-and-deadline rule. Do not start by rewriting tests or deleting them. The aim is to make a red build mean something again, and speed is the second goal because slow runs are what drive the habit of re-running everything.\n\nWeek one is baseline measurement, budgeted at about 6 engineer-hours. Pull six weeks of CI history and parse the JUnit or equivalent XML so that every test has a pass or fail record per run. Define a flaky event as a test that fails and then passes on the same commit, or a run that fails only on tests that pass when re-run. Record the share of runs affected (expected near 8 percent), the number of full-pipeline re-runs per week, the median and 90th-percentile pipeline duration, and per-stage durations for unit, integration and browser suites. Also record the 20 slowest tests and whether failures cluster by runner, time of day, or branch. Put these numbers on one dashboard that the team agrees is the source of truth.\n\nWeek six targets: flaky-failure rate below 2 percent of runs, measured the same way as the baseline; full-pipeline re-runs close to zero, with failed jobs re-run only in exceptional cases; median pipeline time under 20 minutes and 90th percentile under 25 minutes, down from 45; zero unexplained failures in the blocking gate; and no more than five quarantined tests, each with a named owner and a fix date. If the flake rate is still above 2 percent, the next cycle should go to the tests that the diagnosis step ranked highest, not to new work.\n\nDiagnose before fixing, budgeted at about 6 engineer-hours. Rank candidate tests by flake score, meaning the number of fail-then-pass events in the history, weighted by how often the test runs. For the top 30 to 40, re-run each 50 times in isolation and again under parallel load, and run the whole suite in random order with recorded seeds. That separates order-dependent tests (shared database rows, global state, leaked mocks) from timing-dependent tests (fixed sleeps, race conditions in browser tests) and environment-dependent ones (real network calls, wall-clock time, unseeded random data, port clashes between parallel workers). Browser tests should save traces and screenshots on failure so the cause is visible. Tag every flaky test with one cause category. Only after this should anyone change a test.\n\nInterventions in priority order, with cost. First, quarantine the top flaky tests from the blocking gate while keeping them running and reporting results, which costs about 3 hours and is not deletion. Second, fix the browser-test timing problems by replacing sleeps with explicit waits on application state and isolating test data, costing about 22 hours for the top 10 to 15 tests, which the Pareto pattern usually makes most of the flake. Third, remove shared state from integration tests by moving to per-test transactions or fixtures, costing about 12 hours. Fourth, review duplicated coverage: where a browser test checks logic that a unit or integration test already covers, delete the browser test only after confirming that coverage, and where a behaviour no longer exists, delete the test with it; this costs about 10 hours and is the only place deletion is allowed. Fifth, cut pipeline time, costing about 16 hours as described below. Sixth, install the rule and dashboard, costing about 5 hours.\n\nCI time should come down through structure rather than more hardware. Run unit tests first with fail-fast so that cheap failures stop the pipeline early. Shard the browser suite across parallel runners using timing data from the history so shards finish together. Cache dependencies and build artefacts keyed on lockfile hashes, and run integration tests against a prepared database image instead of migrating from scratch each time. Expected result is roughly 45 to 20 minutes median, though this depends on how many runners the team can afford and on whether browser tests dominate the wall-clock time, which week one data will show.\n\nThe rule that keeps the suite healthy afterwards has four parts. A failing test is either fixed or quarantined within one working day, and every quarantined test has an owner and a fix deadline of two weeks; anything past the deadline is deleted or rewritten, with the replacement-coverage check. Whole-pipeline re-runs are not allowed; only failed jobs may be re-run, and each re-run is logged with the test name so that flakiness stays visible. Any new test must pass 20 consecutive CI runs before it can block merges. The weekly dashboard shows flake rate, median and p90 pipeline time, and quarantine count, and a rise in any of them triggers a review in the next team meeting.\n\nCaveats: the 8 percent figure may include infrastructure failures such as runner crashes or network outages, which need separating in week one or the fixes will target the wrong causes. The Pareto assumption about concentration of flakiness may not hold, so the diagnosis step is what decides how much of the 22 hours goes where. Feature pressure is real, so the two engineer-weeks should be time-boxed and protected, and the plan should be dropped to its first three steps if a release crunch arrives. Open questions: how many parallel CI runners the company will pay for, whether any browser tests can move down to faster levels, and who owns the quarantine queue after the six weeks end.",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1059,
+      "outputTokens": 3515,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 1702,
+      "costUsd": 0.0018634
+    },
+    "latencyMs": 19131,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000
+  },
+  "words": 924,
+  "wordBudget": 900
+}

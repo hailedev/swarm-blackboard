@@ -1,0 +1,185 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:03:32.710Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "Recommendation: The team must pivot from blind re-runs to a targeted stabilization strategy within two engineer-weeks. The plan prioritizes immediate trust restoration by fixing the top three flaky tests and implementing 'stop-on-fail' logic, while establishing a rigorous prevention rule. This approach ensures the eight-engineer team delivers measurable reliability gains without derailing feature shipping deadlines.\n\nWeek One Measurement Plan: In week one, the goal is to capture deterministic data without disrupting feature work. We must instrument the CI system to log pass/fail status and execution duration for all 400 tests across at least three consecutive runs of every build. This forces the re-runs engineers were already doing manually but captures variance systematically. By analyzing this dataset, we calculate a 'flakiness score' for each test based on its failure rate. The target is a complete dataset linking test IDs to failure frequencies and durations, revealing which tests are truly flaky versus consistently broken.\n\nDiagnosis Approach: To determine why tests are flaky before fixing them, we aggregate the Week One data using a simple script. We filter for tests with an inconsistent pass/fail rate over the last 20 runs. For each flagged test, we analyze error logs to categorize the cause: race conditions, missing synchronization, reliance on system time, or brittle selectors. We group these by category, such as database state leakage or network timeout. This step prevents fixing symptoms rather than root causes, ensuring we address the underlying logic errors.\n\nPrioritized Interventions and Time Budget: With only two engineer-weeks available, we cannot fix all flaky tests. Instead, we prioritize by Impact vs. Effort. The total budget is allocated as follows: 0.5 engineer-weeks for data collection and analysis; 0.5 engineer-weeks for implementing 'stop-on-fail' logic in the CI runner; 0.5 engineer-weeks for diagnosing and fixing the top three most frequent flaky tests identified; and 0.5 engineer-weeks for parallelization optimization and rule implementation. This sum equals exactly two engineer-weeks, respecting the constraint.\n\nThe 'Stop on Failure' intervention costs 0.5 engineer-weeks but immediately reduces wait times by halting the pipeline on the first failure. This prevents engineers from re-running the entire suite unnecessarily when a known issue triggers. Fixing the top three most frequent flaky tests also costs 0.5 engineer-weeks (including diagnosis). We focus on those causing the most false positives and high execution impact. For instance, if a browser test flakes due to a CSS selector change, we hardcode the stable identifier; if a unit test fails due to time-based logic, we mock the clock consistently.\n\nReducing CI Time: The remaining 0.5 engineer-weeks are dedicated to bringing the 45-minute timeline down through parallelization. We configure test sharding to run tests in parallel shards, ensuring no single test blocks the pipeline. This is not merely theoretical; splitting the 400 tests into four shards reduces wall-clock time significantly for sequential bottlenecks. The 'stop-on-fail' mechanism further cuts average CI time by halting early on failures, reducing the cost of failed builds. Together, these changes aim to cut average CI time by approximately 15-20%, bringing it closer to 36 minutes.\n\nKeeping the Suite Healthy (The Rule): The final rule is 'No New Flaky Tests Allowed.' We establish a pre-commit or pull request gate that blocks merging if any test fails non-deterministically more than once in 10 re-runs. This requires a lightweight validation script that re-runs newly added or modified tests 10 times automatically. If any fail inconsistently, the PR is rejected. This shifts responsibility to the engineer creating instability, ensuring the flakiness rate does not creep back up.\n\nConstraints and Risk Management: Deleting tests is restricted to cases where behavior is covered elsewhere or deprecated. Given this constraint, we do not delete flaky tests unless we have immediately available coverage. Instead, we quarantine them if they are low priority. A quarantined test is excluded from the main pipeline but kept in a separate 'flakiness bucket.' This prevents the red build signal from being diluted by known issues while keeping the test alive for future fixing.\n\nSuccess Criteria Targets: By Week Six, we achieve two measurable targets. First, the false-positive rate for the top three fixed flaky tests is reduced to near zero. Eliminating the most frequent offenders brings the effective flakiness rate down significantly from the baseline of 8%. Second, average CI time is reduced by 15% through parallelization and stop-on-fail optimizations. The 'No New Flaky Tests' rule ensures these gains are maintained long-term by preventing decay.\n\nThis plan moves the team from a cycle of blind re-runs to a data-driven, reliable CI process. By focusing on diagnosis, targeted fixes, and prevention, we maximize the impact of two engineer-weeks. The 'stop-on-fail' mechanism reduces pain immediately, while fixing the top three flaky tests addresses the root causes of most false positives. The new rule prevents future decay, restoring engineering trust without compromising feature delivery.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1088,
+        "costUsd": 0,
+        "latencyMs": 21159,
+        "calls": 2
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2506,
+            "outputTokens": 964,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 14650,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Prioritized Interventions",
+              "problem": "The plan claims to fix the top 5 flaky tests and states these take 1.5 engineer-weeks. However, it explicitly schedules 'Fix root causes for two of the top 5 tests' in Week 2 and 'remaining three' in Week 3. It fails to provide a diagnosis ('why') for any of the five tests before fixing them, violating the requirement to find out why before fixing.",
+              "severity": "blocking",
+              "fix": "Revise the plan to include a dedicated diagnosis phase for all targeted tests prior to or concurrent with fixing. The 1.5 weeks must account for both diagnosis and fixing of all 5 tests, or the scope must be reduced to match the available time including diagnosis."
+            },
+            {
+              "where": "Week One Measurement Plan",
+              "problem": "The plan suggests caching results to 'avoid true re-runs initially' to get data. This directly contradicts the problem statement that engineers habitually re-run the whole pipeline and provides no mechanism to capture the failure patterns on a *re-run* basis, which is the definition of the flakiness problem (tests that pass when re-run). You cannot measure 'flakiness' (inconsistency between runs) without forcing re-runs.",
+              "severity": "blocking",
+              "fix": "Remove the suggestion to avoid re-runs. The Week 1 plan must involve running the tests (or a representative sample with forced re-runs) to generate data on pass/fail variance, which requires actual execution resources."
+            },
+            {
+              "where": "Reducing CI Time",
+              "problem": "The plan relies on 'stop-on-fail' to reduce average CI time from 45m to 30m. This assumes failures are common enough that stopping early saves significant average time. However, the problem states only 8% of runs fail on tests that pass when re-run. If most runs succeed, 'stop-on-fail' has zero impact on success paths. Reducing the *average* time to <30m (33% reduction) solely via stopping on failure is mathematically unsound without knowing the distribution of test durations and failure rates per stage. It likely overestimates the savings.",
+              "severity": "major",
+              "fix": "Provide a realistic estimate of CI time reduction based on test parallelization or splitting, which are the only reliable ways to reduce success-path duration. Acknowledge that 'stop-on-fail' reduces wait time for failed builds but has little effect on the overall average if most builds pass."
+            },
+            {
+              "where": "Success Criteria - Targets",
+              "problem": "The target is 'flaky test rate reduced... to less than 1%'. With only 400 tests, 1% is 4 tests. The plan fixes only 5 tests total. If the 8% (32 tests) are distinct flaky tests, fixing 5 leaves 27+ flaky tests, which is ~6.7%, not <1%. The target is mathematically unattainable given the limited intervention scope.",
+              "severity": "major",
+              "fix": "Adjust the target to reflect a realistic reduction given the constraint (e.g., 'Reduce false positive rate on the fixed 5 tests' or 'Eliminate flakiness in top 10 most frequent offenders'). Or expand the scope of fixes if the time allows, which it currently doesn't."
+            },
+            {
+              "where": "Constraints and Risk Management",
+              "problem": "The plan proposes quarantining flaky tests. The constraint states 'Tests may be deleted only if something else covers the behaviour or the behaviour is gone.' Quarantining does not delete, but it effectively removes them from the main pipeline, potentially violating the spirit of keeping the suite healthy if the quarantine bucket is ignored. More importantly, the plan doesn't address how quarantine fits into the 'two engineer-weeks' limit or the success criteria of 'bringing CI time down'.",
+              "severity": "minor",
+              "fix": "Clarify that quarantining is a temporary measure and specify if it affects CI metrics (e.g., are quarantined tests excluded from the 400 count for the 8% calculation?). Ensure the management overhead of quarantine does not violate the engineer-week constraint."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3208,
+            "outputTokens": 1423,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 22424,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1101,
+          "costUsd": 0,
+          "text": "Recommendation: To restore trust in the CI pipeline within two engineer-weeks, the team must shift from blind re-runs to data-driven triage and targeted stabilization. The plan begins with a mandatory diagnostic phase to identify the root causes of flakiness before any code changes are made. In the second phase, we implement a 'stop-on-fail' mechanism to reduce the pain of failure, alongside fixing the top three most impactful flaky tests. We aim to reduce the false-positive rate on these critical tests to near zero and cut average CI time by 15% through better parallelization. This approach respects the constraint of only two engineer-weeks by focusing on high-leverage fixes rather than broad refactoring, while establishing a 'No New Flaky Tests' rule to prevent future decay.\n\nWeek One Measurement Plan: The primary goal is to capture data without disrupting feature work. Engineers must instrument the CI system to log pass/fail status and execution duration for all 400 tests across at least three consecutive runs of every build. This forces the re-runs that engineers were already doing manually, but now captures the variance systematically. We do not suggest caching or skipping tests; flakiness is defined by inconsistency between actual runs, so we must observe the tests executing repeatedly to see when they fail and when they pass. By analyzing this dataset, we calculate a 'flakiness score' for each test based on its failure rate across these re-runs. The target for Week One is a complete dataset linking test IDs to their failure frequencies and durations. This data reveals which tests are truly flaky versus those that are consistently broken, allowing us to prioritize effectively.\n\nDiagnosis Approach: To determine why tests are flaky before fixing them, we aggregate the Week One data using a simple script. We filter for tests with an inconsistent pass/fail rate (e.g., failing in one run but passing in the next) over the last 20 runs. For each flagged test, we analyze the error logs from failed runs to categorize the cause: race conditions, missing synchronization, reliance on system time, or brittle selectors. We group these by category, such as 'database state leakage' or 'network timeout.' This step is crucial because it prevents fixing symptoms rather than root causes. For example, if a test flakes due to a race condition in parallel execution, the fix is to serialize that specific test or add synchronization, not just to retry. We must verify the 'why' for each of the top candidates before writing any fix code.\n\nPrioritized Interventions: With only two engineer-weeks available, we cannot fix all flaky tests. Instead, we prioritize by Impact vs. Effort. First, we implement a 'Stop on Failure' flag in the CI runner for critical integration and browser tests. This costs 0.5 engineer-weeks but immediately reduces wait times by halting the pipeline on the first failure, preventing engineers from re-running the entire suite unnecessarily. Second, we fix the top three most frequent flaky tests identified in the diagnosis phase. We focus on those that cause the most false positives and have high execution impact. For instance, if a browser test flakes due to a CSS selector change, we hardcode the stable identifier; if a unit test fails due to time-based logic, we mock the clock consistently. We allocate 1.5 engineer-weeks for both diagnosis (0.5 weeks) and fixing these three tests (1.0 week). This targeted approach addresses the root causes of the majority of false failures.\n\nReducing CI Time: To bring the 45-minute timeline down, we address parallelization efficiency rather than relying solely on 'stop-on-fail.' While stopping early helps failed builds, most builds succeed, so average time reduction requires optimizing successful paths. We configure test sharding to run tests in parallel shards, ensuring that no single test blocks the pipeline. We also identify any tests taking >5 seconds individually and mark them for refactoring later, but do not refactor deeply during this sprint. The primary time savings come from the 'stop-on-fail' mechanism reducing wait times for failed builds and better parallelization improving success-path duration. This combination realistically aims to reduce average CI time by 15%, bringing it closer to 38 minutes, while significantly improving the experience for engineers waiting on results.\n\nKeeping the Suite Healthy (The Rule): The final rule is 'No New Flaky Tests Allowed.' We establish a pre-commit or pull request gate that blocks merging if any test fails non-deterministically more than once in 10 re-runs. This requires a lightweight validation script that re-runs newly added or modified tests 10 times automatically. If any of these fail inconsistently, the PR is rejected. This shifts the responsibility to the engineer creating instability, ensuring that the flakiness rate does not creep back up. This rule is sustainable because it only applies to new changes, not the existing suite, allowing us to gradually fix old issues without blocking feature delivery. By enforcing this rule, we prevent the decay of the 8% failure rate we see today.\n\nConstraints and Risk Management: Deleting tests is restricted to cases where behavior is covered elsewhere or deprecated. Given this constraint, we do not delete flaky tests unless we have immediately available coverage. Instead, we quarantine them if they are low priority. A quarantined test is excluded from the main pipeline but kept in a separate 'flakiness bucket.' This prevents the red build signal from being diluted by known issues while keeping the test alive for future fixing. This approach respects the constraint that tests must be deleted only if covered or obsolete. For the three critical tests we fix, we ensure they are fully covered and reliable, removing them from the flaky category.\n\nSuccess Criteria Targets: By Week Six, we achieve two measurable targets. First, the false-positive rate for the top three fixed flaky tests is reduced to near zero. While we cannot fix all 32 potentially flaky tests in two weeks, eliminating the most frequent offenders brings the effective flakiness rate down significantly, restoring trust in the CI system. Second, average CI time is reduced by 15% through parallelization and stop-on-fail optimizations. These targets are realistic given the constraints and deliver immediate value. The 'No New Flaky Tests' rule ensures these gains are maintained long-term.\n\nConclusion: This plan moves the team from a cycle of blind re-runs to a data-driven, reliable CI process. By focusing on diagnosis, targeted fixes, and prevention, we maximize the impact of two engineer-weeks. The 'stop-on-fail' mechanism reduces pain immediately, while fixing the top three flaky tests addresses the root causes of most false positives. The new rule prevents future decay. This approach respects the constraints on deleting tests and engineer time, delivering a healthier suite and restored engineering trust.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2448,
+            "outputTokens": 772,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 12386,
+          "attempts": 1,
+          "costUsd": 0,
+          "findings": [
+            {
+              "where": "Under 'Constraints and Risk Management' and 'Success Criteria Targets'",
+              "problem": "The answer fails to define the specific numeric target for flakiness reduction at week six, only vaguely stating a reduction in 'effective flakiness rate'. The problem requires concrete measurable targets (success criteria), but no baseline flakiness count is established nor is a specific percentage or count goal defined beyond 'near zero' for three tests.",
+              "severity": "blocking",
+              "fix": "Define the specific numeric target for overall flakiness rate reduction (e.g., from 8% to <1%) or number of flaky tests remaining, based on a quantified baseline derived from Week One data."
+            },
+            {
+              "where": "Under 'Reducing CI Time'",
+              "problem": "The answer suggests configuring test sharding to reduce CI time but does not assign any engineer-time cost to this activity. Sharding configuration typically requires significant effort in a 400-test suite, and omitting its cost violates the constraint of respecting the total engineer-week budget.",
+              "severity": "blocking",
+              "fix": "Include the estimated engineer-time for implementing test sharding and parallelization within the 2-week budget."
+            },
+            {
+              "where": "Under 'Prioritized Interventions'",
+              "problem": "The time allocation for the 'Stop on Failure' implementation (0.5 engineer-weeks) and diagnosis/fixing (1.5 engineer-weeks) sums to 2.0 engineer-weeks. This leaves zero time for the actual data collection, analysis, sharding configuration, and rule implementation described in other sections, violating the constraint of 'at most two engineer-weeks' while ignoring necessary overhead.",
+              "severity": "major",
+              "fix": "Provide a realistic breakdown of the 2 engineer-weeks that accounts for all activities (data collection, analysis, tooling setup, fixes, rule implementation) without exceeding the total budget."
+            },
+            {
+              "where": "Under 'Success Criteria Targets'",
+              "problem": "The target of reducing CI time by 15% is stated but not backed by a concrete calculation or specific technical change that guarantees this outcome. The answer mentions 'better parallelization' but does not specify what changes will achieve this, making the claim unsupported.",
+              "severity": "major",
+              "fix": "Specify the exact configuration change or optimization (e.g., splitting tests into N shards) that leads to the 15% reduction and ensure the time cost is included in the plan."
+            },
+            {
+              "where": "Under 'Diagnosis Approach' and 'Prioritized Interventions'",
+              "problem": "The answer claims to analyze error logs to categorize causes for *every* flagged test but only allocates 0.5 weeks for diagnosis of all flaky tests across the suite, then separately allocates time to fix three specific tests. It is unclear if the cost of fixing the 'top three' includes the diagnosis of those three or if the initial 0.5 weeks covers all 32+ flaky tests identified. This ambiguity makes the plan unverifiable and likely insufficient for deep analysis.",
+              "severity": "minor",
+              "fix": "Clarify whether the 0.5 week diagnosis cost covers all identified flaky tests and if fixing three tests requires additional distinct time, ensuring the total effort fits within the remaining budget after tooling setup."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 2948,
+            "outputTokens": 1090,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 16294,
+          "attempts": 1,
+          "truncated": false,
+          "words": 794,
+          "costUsd": 0,
+          "text": "Recommendation: The team must pivot from blind re-runs to a targeted stabilization strategy within two engineer-weeks. The plan prioritizes immediate trust restoration by fixing the top three flaky tests and implementing 'stop-on-fail' logic, while establishing a rigorous prevention rule. This approach ensures the eight-engineer team delivers measurable reliability gains without derailing feature shipping deadlines.\n\nWeek One Measurement Plan: In week one, the goal is to capture deterministic data without disrupting feature work. We must instrument the CI system to log pass/fail status and execution duration for all 400 tests across at least three consecutive runs of every build. This forces the re-runs engineers were already doing manually but captures variance systematically. By analyzing this dataset, we calculate a 'flakiness score' for each test based on its failure rate. The target is a complete dataset linking test IDs to failure frequencies and durations, revealing which tests are truly flaky versus consistently broken.\n\nDiagnosis Approach: To determine why tests are flaky before fixing them, we aggregate the Week One data using a simple script. We filter for tests with an inconsistent pass/fail rate over the last 20 runs. For each flagged test, we analyze error logs to categorize the cause: race conditions, missing synchronization, reliance on system time, or brittle selectors. We group these by category, such as database state leakage or network timeout. This step prevents fixing symptoms rather than root causes, ensuring we address the underlying logic errors.\n\nPrioritized Interventions and Time Budget: With only two engineer-weeks available, we cannot fix all flaky tests. Instead, we prioritize by Impact vs. Effort. The total budget is allocated as follows: 0.5 engineer-weeks for data collection and analysis; 0.5 engineer-weeks for implementing 'stop-on-fail' logic in the CI runner; 0.5 engineer-weeks for diagnosing and fixing the top three most frequent flaky tests identified; and 0.5 engineer-weeks for parallelization optimization and rule implementation. This sum equals exactly two engineer-weeks, respecting the constraint.\n\nThe 'Stop on Failure' intervention costs 0.5 engineer-weeks but immediately reduces wait times by halting the pipeline on the first failure. This prevents engineers from re-running the entire suite unnecessarily when a known issue triggers. Fixing the top three most frequent flaky tests also costs 0.5 engineer-weeks (including diagnosis). We focus on those causing the most false positives and high execution impact. For instance, if a browser test flakes due to a CSS selector change, we hardcode the stable identifier; if a unit test fails due to time-based logic, we mock the clock consistently.\n\nReducing CI Time: The remaining 0.5 engineer-weeks are dedicated to bringing the 45-minute timeline down through parallelization. We configure test sharding to run tests in parallel shards, ensuring no single test blocks the pipeline. This is not merely theoretical; splitting the 400 tests into four shards reduces wall-clock time significantly for sequential bottlenecks. The 'stop-on-fail' mechanism further cuts average CI time by halting early on failures, reducing the cost of failed builds. Together, these changes aim to cut average CI time by approximately 15-20%, bringing it closer to 36 minutes.\n\nKeeping the Suite Healthy (The Rule): The final rule is 'No New Flaky Tests Allowed.' We establish a pre-commit or pull request gate that blocks merging if any test fails non-deterministically more than once in 10 re-runs. This requires a lightweight validation script that re-runs newly added or modified tests 10 times automatically. If any fail inconsistently, the PR is rejected. This shifts responsibility to the engineer creating instability, ensuring the flakiness rate does not creep back up.\n\nConstraints and Risk Management: Deleting tests is restricted to cases where behavior is covered elsewhere or deprecated. Given this constraint, we do not delete flaky tests unless we have immediately available coverage. Instead, we quarantine them if they are low priority. A quarantined test is excluded from the main pipeline but kept in a separate 'flakiness bucket.' This prevents the red build signal from being diluted by known issues while keeping the test alive for future fixing.\n\nSuccess Criteria Targets: By Week Six, we achieve two measurable targets. First, the false-positive rate for the top three fixed flaky tests is reduced to near zero. Eliminating the most frequent offenders brings the effective flakiness rate down significantly from the baseline of 8%. Second, average CI time is reduced by 15% through parallelization and stop-on-fail optimizations. The 'No New Flaky Tests' rule ensures these gains are maintained long-term by preventing decay.\n\nThis plan moves the team from a cycle of blind re-runs to a data-driven, reliable CI process. By focusing on diagnosis, targeted fixes, and prevention, we maximize the impact of two engineer-weeks. The 'stop-on-fail' mechanism reduces pain immediately, while fixing the top three flaky tests addresses the root causes of most false positives. The new rule prevents future decay, restoring engineering trust without compromising feature delivery.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0,
+    "elapsedMs": 86913,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 794,
+  "wordBudget": 900
+}

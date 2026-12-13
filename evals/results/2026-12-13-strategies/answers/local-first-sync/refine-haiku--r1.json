@@ -1,0 +1,203 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:19:07.141Z",
+  "spentUsd": 0.00673868,
+  "outcome": "answered",
+  "text": "Recommendation: store each note on every device in an embedded SQLite database for metadata and text, with attachments kept as content-addressed blobs on the filesystem and referenced by hash. Sync is a CRDT-based replication protocol over an append-only operation log, and release one ships with no server. Every device is a full replica, so the app is complete offline by construction and sync is only the exchange of missing operations with a peer or, later, with a hosted relay. The data format shipped without a server is the same one the hosted service will relay, so nothing has to be converted later.\n\nWhy SQLite plus blobs: it is mature on iOS, Android, macOS, Windows and Linux, it is transactional, and 10 MB attachments are better stored as files than as rows so the database stays small and fast. A pure key-value store lacks queryable indexes for search and lists; a server-first database with a sync wrapper forces a server before there is a product; flat JSON files per note make atomic writes and concurrent-edit merging painful. Content-hash storage gives deduplication and turns attachment sync into a simple 'do you have hash X' exchange, so a file is transferred once and never re-sent when its note is edited.\n\nEncryption comes first, because it is what makes the migration claim true. Release one encrypts every note before any data is written. Each note's content key is derived from a user-held account key, and every operation and attachment chunk is stored as ciphertext from the first launch. The hosted service therefore only ever stores and relays ciphertext plus operation metadata. When a user enables hosting, the service receives the same ciphertext operations they already have; no re-encryption or re-upload is needed. The cost is that the service cannot offer server-side search or recovery of lost keys, so recovery relies on a user-held recovery phrase, which must be explained to customers. If the product later needs server-readable content, that is a different product with an explicit, opt-in re-encryption step and should not be promised silently.\n\nConcurrent edits: for note text use a sequence CRDT (a Yjs- or Automerge-style structure, or a well-tested library with the same semantics) rather than last-writer-wins on whole notes, which silently loses text when two devices edit offline. Each character insertion and deletion is an operation with a stable identifier, so merging two histories is deterministic and never drops a locally committed keystroke. Title, tags and folder use per-field last-writer-wins with a logical clock, which is acceptable because they are small and rarely edited in parallel. Attachments are immutable and content-addressed, so they cannot conflict. The one attachment conflict, a note referencing an attachment on one device while another device removed it, resolves to keeping the reference, with the removal recorded as a tombstone the user can undo.\n\nWhat the user sees: in the common case nothing, because the merge is automatic and text interleaves cleanly. Where two devices changed the same sentence, the app keeps the merged text and shows a quiet, dismissable note such as 'This note was edited on two devices; we merged both versions', with a 'View earlier version' action. Avoid a 'pick one' screen: it reintroduces data loss in the user's head and is the pattern users most resent.\n\nSnapshot retention: each sync that performs a non-trivial merge writes a checkpoint holding the note's rendered text directly, plus its operation-set hash, stored apart from the log. A checkpoint is self-contained, so 'View earlier version' reads it without touching the log. Separately, compaction has two rules. Operations needed for merge correctness are kept for as long as any device might still be missing them. Operations needed only to rebuild a checkpoint's history are discarded once that checkpoint ages out. Retain a bounded number of checkpoints per note, for example the last five merges or 30 days, whichever is smaller. Text checkpoints are a few kilobytes, so their cost is small next to attachments. When a checkpoint expires, the view degrades gracefully to 'no earlier version available'.\n\nRelease-one transport: the recommended mechanism is a user-chosen shared folder that the user already syncs through iCloud Drive, Syncthing, Dropbox or similar. Each device writes its operation batches as uniquely named files and imports any batch it has not seen. Batches are encrypted with the note content keys before writing, so the folder provider sees only ciphertext and file metadata. A batch is identified by a hash of its contents, so importing the same file twice is a no-op, and an interrupted copy is detected by a failed hash or length check and re-read later. The app shows the time of the last successful exchange so the user can judge whether sync is current. Manual export and import of batch files is the fallback when no shared folder exists.\n\nProtocol versioning: every batch carries a protocol version number. The hosted relay accepts every operation format shipped in the app from its first release, so old clients keep syncing after the service launches. Adding an operation type bumps the version. Clients must not silently drop operation types they do not understand, because ignoring one can change rendered text and break convergence; instead they hold such operations until they can apply them, and prompt the user to update when a note depends on them.\n\nVerification before the format is frozen: first, confirm that the chosen text CRDT library works on every target platform. This is a gate, not an assumption, and it has a named fallback if a platform fails. Second, build a fuzz-style test that forks a note across two simulated devices, applies a few hundred random edits to each, and exchanges batches in random order, including duplicated files and interrupted copies. It asserts that no committed character disappears and that both devices converge to identical rendered text, including after compaction and checkpoint pruning, and with unknown operation types present on one side.\n\nMain risks: (1) CRDT growth, since logs and tombstones grow without bound and may bloat storage and slow sync for heavily edited notes; (2) merge surprises, where interleaved text reads oddly even though no characters were lost, which users may perceive as corruption; (3) attachment transfer cost on mobile data for large files; (4) key management, because losing an encryption key with no server means losing data; (5) a two-developer team underestimating the cost of building and testing a sync protocol, especially the shared-folder edge cases.\n\nHow to find out early: measure log size after a month of simulated editing and set a compaction budget per note. Run a small dogfood group editing the same notes on a phone and laptop through the shared folder, and ask whether merged text reads correctly. Time a 10 MB attachment sync over a throttled connection. Test the shared folder with deliberately interrupted and duplicated files. If merge-surprise or log-growth numbers look bad within the first two months, adjust the text CRDT or add compaction before any customer depends on it.\n\nOpen questions: settle the key model, the checkpoint retention window, and the release-one transport with the first customers in view, since each shapes what the hosted service can and cannot do. A customer who loses both device and recovery phrase loses their notes, and that trade-off must be stated plainly at sign-up.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 942,
+        "costUsd": 0.0009492000000000001,
+        "latencyMs": 10697,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2166,
+            "outputTokens": 1605,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010322999999999999
+          },
+          "latencyMs": 8542,
+          "attempts": 1,
+          "costUsd": 0.0010322999999999999,
+          "findings": [
+            {
+              "where": "Migration from no server to hosted sync: \"Credentials and encryption keys should be generated and held on device from day one so that enabling the hosted service is a settings change, not a migration.\"",
+              "problem": "The answer treats encryption as a settings change, but its own caveats say key ownership and recovery are the largest unresolved product decision. If keys are device-held and the hosted service must read data for features or recovery, existing notes encrypted under device-only keys cannot be made server-readable without re-encryption, which is a migration. The claim that no migration is needed is asserted without basis.",
+              "severity": "blocking",
+              "fix": "Specify the key model before release one: whether the hosted service ever holds or can derive keys, how multi-device key sharing and recovery work, and what happens to existing ciphertext when the model changes. Show that the chosen model lets existing users enable hosting without re-encrypting or re-uploading their notes, or state the re-encryption step and how it is done invisibly."
+            },
+            {
+              "where": "Recommendation: \"Every device is a full replica, so the app is complete offline by construction, and sync is simply the act of exchanging missing operations with a peer or, later, with a hosted relay\" together with \"release one ... sync happens over a local network transport or an optional file-based exchange\"",
+              "problem": "The answer leaves peer discovery and connection in release one undecided (its own caveats admit this) yet states the six-month plan is credible. Without a server, two users on different networks have no defined way to exchange operations in release one except the vague file-folder option, so the first-release sync story is not concretely specified.",
+              "severity": "major",
+              "fix": "Pick one concrete release-one transport (for example a user-chosen shared folder or manual export/import of operation batches) and describe the steps a user takes to sync a note from phone to laptop, including what happens when the exchange is interrupted or a file is copied twice."
+            },
+            {
+              "where": "What the user sees: \"Snapshots are cheap if you store the operation log\"",
+              "problem": "The answer claims snapshots are cheap, but it also says the operation log grows without bound and needs compaction (risk 1). Compaction removes the history needed to rebuild a pre-merge snapshot, so the promised 'View earlier version' feature conflicts with the compaction plan. The two parts are not reconciled.",
+              "severity": "major",
+              "fix": "Define how long pre-merge snapshots are retained and how that retention interacts with log compaction, for example keeping a bounded number of snapshot checkpoints independent of the operation log, and state the storage cost of that retention."
+            },
+            {
+              "where": "Why SQLite plus blobs / attachments: \"a 10 MB file is transferred once and never re-sent when a note is edited\" and Risk (3) \"attachment transfer cost on mobile data for large files\"",
+              "problem": "Content addressing avoids re-sending unchanged attachments, but the answer gives no figure for first-time transfer of a 10 MB attachment or any policy for partial failure. Its verification step only proposes timing a sync, so the claim that attachment sync is 'a simple do you have hash X exchange' is not backed by any stated bandwidth or resumption design.",
+              "severity": "minor",
+              "fix": "State how a large attachment is chunked and resumed after a dropped connection, and give an expected transfer time at a stated throttled rate so the cost on mobile data can be judged rather than assumed."
+            },
+            {
+              "where": "How concurrent edits are reconciled: \"Metadata such as title, tags and folder can use per-field last-writer-wins with a logical clock, which is acceptable\"",
+              "problem": "Per-field LWW is said to be acceptable because metadata is 'rarely edited in parallel', but the problem states users edit the same note on two devices and expect no loss. A tag or folder set on one device can silently overwrite a different tag or folder set on another, and the answer does not say whether this loss is surfaced to the user.",
+              "severity": "minor",
+              "fix": "Say what happens when two devices change the same metadata field concurrently, and whether the user is shown the overwritten value, since silent overwrite is the loss the problem asks to avoid."
+            },
+            {
+              "where": "Risks and early detection: \"run a small dogfood group\" and \"build a fuzz-style test ... asserts that no committed character disappears\"",
+              "problem": "The plan to find out early relies on a dogfood group and a fuzz test, but gives no pass/threshold for the merge-surprise signal beyond 'look bad'. The two-developer team is also not given a cost estimate for building and testing the sync protocol, which the answer itself names as risk (5), so the six-month credibility claim is unsupported.",
+              "severity": "minor",
+              "fix": "Set concrete acceptance thresholds (for example a stated log-size budget per note after a month and a defined dogfood rating for readable merges) and estimate the developer-weeks needed to build, test and ship the sync protocol within the six-month window."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3079,
+            "outputTokens": 2275,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0014561600000000002
+          },
+          "latencyMs": 9955,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1199,
+          "costUsd": 0.0014561600000000002,
+          "text": "Recommendation: store each note as a local document in an embedded database on every device (SQLite for structured metadata and text, with attachments kept as content-addressed blobs on the filesystem and referenced by hash), and make the sync layer a CRDT-based replication protocol over an append-only operation log. Release one has no server. Every device is a full replica, so the app is complete offline by construction, and sync is the act of exchanging missing operations with a peer or, later, with a hosted relay. The data model shipped without a server is the same one the hosted service will sync, so nothing has to be converted later.\n\nWhy SQLite plus blobs: it is mature on iOS, Android, macOS, Windows and Linux, it is transactional, and 10 MB attachments are better stored as files than as rows so the database stays small and fast. A pure key-value store lacks queryable indexes for search and lists; a server-first database with a sync wrapper forces a server before there is a product; flat JSON files per note make atomic writes and concurrent-edit merging painful. Content-hash storage gives deduplication and turns attachment sync into a simple 'do you have hash X' exchange, so a 10 MB file is transferred once and never re-sent when its note is edited.\n\nConcurrent edits: for note text use a sequence CRDT (a Yjs- or Automerge-style text structure, or a well-tested library with the same semantics) rather than last-writer-wins on whole notes, which silently loses text when two devices edit offline. Each character insertion and deletion is an operation with a stable identifier, so merging two histories is deterministic and never drops a keystroke committed locally. Title, tags and folder use per-field last-writer-wins with a logical clock, which is acceptable because they are small and rarely edited in parallel. Attachments are immutable and content-addressed, so they cannot conflict. The only attachment conflict is a note referencing an attachment on one device while another device removed it; this resolves to keeping the reference, with the removal recorded as a tombstone the user can undo.\n\nWhat the user sees: in the common case nothing, because the merge is automatic and text interleaves cleanly. Where two devices changed the same sentence, the app keeps the merged text and shows a quiet, dismissable note such as 'This note was edited on two devices; we merged both versions', with a 'View earlier version' action. Avoid a 'pick one' screen: it reintroduces data loss in the user's head and is the pattern users most resent.\n\nSnapshot retention: the operation log is compacted to control growth, but pre-merge snapshots must survive compaction. Each sync that performs a non-trivial merge writes a lightweight checkpoint of the note's rendered text and its operation-set hash, stored separately from the log. Retain a bounded number of checkpoints per note (for example the last five merges or 30 days, whichever is smaller). Text checkpoints are a few kilobytes, so the storage cost is small compared with attachments. Compaction may discard operations older than the oldest retained checkpoint, but never the operations needed to rebuild a retained checkpoint, so 'View earlier version' keeps working for the retention window and then degrades gracefully to 'no earlier version available'.\n\nRelease-one transport: pick one concrete mechanism and make it explicit. The recommended choice is a user-chosen shared folder (a folder the user already syncs through iCloud Drive, Syncthing, Dropbox or similar). Each device writes its operation batches as uniquely named files into the folder and imports any batch it has not seen. A batch is identified by a hash of its contents, so importing the same file twice is a no-op, and an interrupted copy is detected because the batch hash or length check fails and the file is simply re-read later. To sync a note from phone to laptop, the user does nothing beyond having the folder available on both devices; the app shows the last successful exchange time so the user can see whether sync is current. Manual export and import of batch files is the fallback when no shared folder exists.\n\nEncryption and the hosted-service migration: this is the most important unresolved point, and it must be settled before release one. Choose the key model now. The recommended model is end-to-end encryption in which each note's content key is derived from a user-held account key, and the hosted service only ever stores and relays ciphertext plus operation metadata. The hosted service never needs plaintext to sync, so existing users enabling hosting do not re-encrypt or re-upload notes: they add a relay peer that stores the same ciphertext operations they already have. The cost is that the service cannot offer server-side search or recovery of lost keys, so recovery must rely on a user-held recovery phrase, and this limitation must be stated to customers. If the product later needs server-readable content, that is a different product with an explicit, opt-in re-encryption step, and it should not be promised silently.\n\nProtocol versioning: every operation batch carries a protocol version number. The hosted relay accepts every operation format shipped in the app from its first release, so old clients keep syncing after the service launches. Adding a new operation type bumps the version, and clients ignore operation types they do not understand rather than failing, which keeps the merge deterministic across mixed app versions.\n\nMain risks: (1) CRDT growth, since logs and tombstones grow without bound and may bloat storage and slow sync for heavily edited notes; (2) merge surprises, where interleaved text reads oddly even though no characters were lost, which users may perceive as corruption; (3) attachment transfer cost on mobile data for large files; (4) key management, because losing an encryption key with no server means losing data; (5) the two-developer team underestimating the cost of building and testing a sync protocol, especially around the shared-folder transport's edge cases.\n\nHow to find out early: build a fuzz-style test that forks a note across two simulated devices, applies a few hundred random edits to each, merges, and asserts that no committed character disappears, including after compaction and checkpoint pruning. Measure log size after a month of simulated editing and set a compaction budget per note. Run a small dogfood group editing the same notes on a phone and laptop through the shared folder, and ask whether the merged text reads correctly. Time a 10 MB attachment sync over a throttled connection. Test the shared folder with deliberately interrupted and duplicated files. If merge-surprise or log-growth numbers look bad within the first two months, adjust the text CRDT or add compaction before any customer depends on it.\n\nCaveats and open questions: the recommendation assumes a text CRDT library is mature enough on every target platform, which must be verified rather than assumed. The shared-folder transport depends on third-party sync tools behaving predictably, which is outside the team's control. The recovery-phrase model trades convenience for privacy and must be explained clearly, because a customer who loses both device and phrase loses their notes. Settle the key model, the retention window for checkpoints, and the release-one transport with the first customers in view, since each shapes what the hosted service can and cannot do.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2740,
+            "outputTokens": 1559,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010667
+          },
+          "latencyMs": 8207,
+          "attempts": 1,
+          "costUsd": 0.0010667,
+          "findings": [
+            {
+              "where": "Encryption section: \"the hosted service only ever stores and relays ciphertext plus operation metadata... existing users enabling hosting do not re-encrypt or re-upload notes\"",
+              "problem": "The answer makes the no-migration claim while the release-one local data is unencrypted or keyed differently; it never says when the account key is created or how pre-existing local notes receive per-note content keys. Existing users would have to be re-encrypted, contradicting the claim that nothing is converted. The 'nothing has to be converted later' claim in the recommendation section also conflicts with this.",
+              "severity": "blocking",
+              "fix": "Specify that release one already encrypts every note under the account-key model before any data is written, so the hosted service sees the same ciphertext operations; state this as a release-one requirement, not a later step."
+            },
+            {
+              "where": "Shared-folder transport: \"the user does nothing beyond having the folder available on both devices\" and \"Each device writes its operation batches as uniquely named files\"",
+              "problem": "Operation batches are written in plaintext files into a third-party synced folder, which conflicts with the end-to-end encryption model chosen for the hosted service. The answer does not say the batches are encrypted, so note content would be exposed to iCloud Drive, Dropbox or Syncthing providers in plaintext.",
+              "severity": "blocking",
+              "fix": "Require that batch files are encrypted with the note content keys before writing, and state that the shared-folder provider sees only ciphertext and file metadata."
+            },
+            {
+              "where": "Snapshot retention: \"Retain a bounded number of checkpoints per note (for example the last five merges or 30 days, whichever is smaller)\" and \"Compaction may discard operations older than the oldest retained checkpoint\"",
+              "problem": "The answer promises 'View earlier version' keeps working for the retention window, but a checkpoint stores only rendered text plus an operation-set hash. Rebuilding a retained checkpoint from the log is not possible once the operations it depends on are compacted, and the answer never states that the checkpoint itself is independently viewable. The guarantee is internally inconsistent with the compaction rule as written.",
+              "severity": "major",
+              "fix": "State explicitly that each checkpoint is self-contained (rendered text stored directly, so viewing it needs no log), and separately define which operations must be retained for merge correctness versus for rebuilding a checkpoint, with the retention window stated in one place."
+            },
+            {
+              "where": "Risks and tests: \"forks a note across two simulated devices... asserts that no committed character disappears\"",
+              "problem": "The verification plan only tests text survival. It does not test the claimed transport edge cases (duplicate and interrupted batch files) against merge determinism, nor the claim that mixed protocol versions merge deterministically when clients ignore unknown operation types; ignoring an operation type can change the rendered text and break convergence across devices.",
+              "severity": "major",
+              "fix": "Add tests asserting that two devices converge to identical rendered text after exchanging batches in any order, including with duplicated files and with unknown operation types present on one side."
+            },
+            {
+              "where": "Caveats: \"assumes a text CRDT library is mature enough on every target platform, which must be verified rather than assumed\"",
+              "problem": "The core recommendation depends on this unverified assumption, yet the answer presents the CRDT choice as settled and lists verification only as a caveat with no gating step before release one.",
+              "severity": "major",
+              "fix": "Make platform verification of the chosen CRDT library an explicit gate before the storage format is frozen, with a named fallback if a platform fails."
+            },
+            {
+              "where": "Concurrent edits: \"Title, tags and folder use per-field last-writer-wins with a logical clock, which is acceptable\"",
+              "problem": "Per-field LWW with a logical clock silently discards one device's title or tag change when both were edited offline, which is the same silent data loss the answer rejects for text. The answer does not acknowledge this or describe what the user sees.",
+              "severity": "minor",
+              "fix": "Acknowledge that concurrent metadata edits drop one value and state whether the app surfaces that loss, or use a set-based merge for tags and mark concurrent titles in the merge notice."
+            },
+            {
+              "where": "Attachment conflict: \"a note referencing an attachment on one device while another device removed it; this resolves to keeping the reference\"",
+              "problem": "The answer gives no bound on attachment storage growth from content-addressed blobs: tombstoned or unreferenced attachments are never garbage-collected in the described design, and the 10 MB transfer cost is named as a risk but not budgeted.",
+              "severity": "minor",
+              "fix": "Specify a garbage-collection rule for unreferenced blobs that respects the tombstone undo window, and state a per-user storage budget."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 4000,
+            "outputTokens": 2280,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00155076
+          },
+          "latencyMs": 8439,
+          "attempts": 2,
+          "truncated": false,
+          "words": 1211,
+          "costUsd": 0.00318352,
+          "text": "Recommendation: store each note on every device in an embedded SQLite database for metadata and text, with attachments kept as content-addressed blobs on the filesystem and referenced by hash. Sync is a CRDT-based replication protocol over an append-only operation log, and release one ships with no server. Every device is a full replica, so the app is complete offline by construction and sync is only the exchange of missing operations with a peer or, later, with a hosted relay. The data format shipped without a server is the same one the hosted service will relay, so nothing has to be converted later.\n\nWhy SQLite plus blobs: it is mature on iOS, Android, macOS, Windows and Linux, it is transactional, and 10 MB attachments are better stored as files than as rows so the database stays small and fast. A pure key-value store lacks queryable indexes for search and lists; a server-first database with a sync wrapper forces a server before there is a product; flat JSON files per note make atomic writes and concurrent-edit merging painful. Content-hash storage gives deduplication and turns attachment sync into a simple 'do you have hash X' exchange, so a file is transferred once and never re-sent when its note is edited.\n\nEncryption comes first, because it is what makes the migration claim true. Release one encrypts every note before any data is written. Each note's content key is derived from a user-held account key, and every operation and attachment chunk is stored as ciphertext from the first launch. The hosted service therefore only ever stores and relays ciphertext plus operation metadata. When a user enables hosting, the service receives the same ciphertext operations they already have; no re-encryption or re-upload is needed. The cost is that the service cannot offer server-side search or recovery of lost keys, so recovery relies on a user-held recovery phrase, which must be explained to customers. If the product later needs server-readable content, that is a different product with an explicit, opt-in re-encryption step and should not be promised silently.\n\nConcurrent edits: for note text use a sequence CRDT (a Yjs- or Automerge-style structure, or a well-tested library with the same semantics) rather than last-writer-wins on whole notes, which silently loses text when two devices edit offline. Each character insertion and deletion is an operation with a stable identifier, so merging two histories is deterministic and never drops a locally committed keystroke. Title, tags and folder use per-field last-writer-wins with a logical clock, which is acceptable because they are small and rarely edited in parallel. Attachments are immutable and content-addressed, so they cannot conflict. The one attachment conflict, a note referencing an attachment on one device while another device removed it, resolves to keeping the reference, with the removal recorded as a tombstone the user can undo.\n\nWhat the user sees: in the common case nothing, because the merge is automatic and text interleaves cleanly. Where two devices changed the same sentence, the app keeps the merged text and shows a quiet, dismissable note such as 'This note was edited on two devices; we merged both versions', with a 'View earlier version' action. Avoid a 'pick one' screen: it reintroduces data loss in the user's head and is the pattern users most resent.\n\nSnapshot retention: each sync that performs a non-trivial merge writes a checkpoint holding the note's rendered text directly, plus its operation-set hash, stored apart from the log. A checkpoint is self-contained, so 'View earlier version' reads it without touching the log. Separately, compaction has two rules. Operations needed for merge correctness are kept for as long as any device might still be missing them. Operations needed only to rebuild a checkpoint's history are discarded once that checkpoint ages out. Retain a bounded number of checkpoints per note, for example the last five merges or 30 days, whichever is smaller. Text checkpoints are a few kilobytes, so their cost is small next to attachments. When a checkpoint expires, the view degrades gracefully to 'no earlier version available'.\n\nRelease-one transport: the recommended mechanism is a user-chosen shared folder that the user already syncs through iCloud Drive, Syncthing, Dropbox or similar. Each device writes its operation batches as uniquely named files and imports any batch it has not seen. Batches are encrypted with the note content keys before writing, so the folder provider sees only ciphertext and file metadata. A batch is identified by a hash of its contents, so importing the same file twice is a no-op, and an interrupted copy is detected by a failed hash or length check and re-read later. The app shows the time of the last successful exchange so the user can judge whether sync is current. Manual export and import of batch files is the fallback when no shared folder exists.\n\nProtocol versioning: every batch carries a protocol version number. The hosted relay accepts every operation format shipped in the app from its first release, so old clients keep syncing after the service launches. Adding an operation type bumps the version. Clients must not silently drop operation types they do not understand, because ignoring one can change rendered text and break convergence; instead they hold such operations until they can apply them, and prompt the user to update when a note depends on them.\n\nVerification before the format is frozen: first, confirm that the chosen text CRDT library works on every target platform. This is a gate, not an assumption, and it has a named fallback if a platform fails. Second, build a fuzz-style test that forks a note across two simulated devices, applies a few hundred random edits to each, and exchanges batches in random order, including duplicated files and interrupted copies. It asserts that no committed character disappears and that both devices converge to identical rendered text, including after compaction and checkpoint pruning, and with unknown operation types present on one side.\n\nMain risks: (1) CRDT growth, since logs and tombstones grow without bound and may bloat storage and slow sync for heavily edited notes; (2) merge surprises, where interleaved text reads oddly even though no characters were lost, which users may perceive as corruption; (3) attachment transfer cost on mobile data for large files; (4) key management, because losing an encryption key with no server means losing data; (5) a two-developer team underestimating the cost of building and testing a sync protocol, especially the shared-folder edge cases.\n\nHow to find out early: measure log size after a month of simulated editing and set a compaction budget per note. Run a small dogfood group editing the same notes on a phone and laptop through the shared folder, and ask whether merged text reads correctly. Time a 10 MB attachment sync over a throttled connection. Test the shared folder with deliberately interrupted and duplicated files. If merge-surprise or log-growth numbers look bad within the first two months, adjust the text CRDT or add compaction before any customer depends on it.\n\nOpen questions: settle the key model, the checkpoint retention window, and the release-one transport with the first customers in view, since each shapes what the hosted service can and cannot do. A customer who loses both device and recovery phrase loses their notes, and that trade-off must be stated plainly at sign-up.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.007687879999999999,
+    "elapsedMs": 45840,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1211,
+  "wordBudget": 900
+}

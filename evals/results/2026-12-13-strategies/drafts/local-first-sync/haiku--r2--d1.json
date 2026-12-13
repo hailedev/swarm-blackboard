@@ -1,0 +1,31 @@
+{
+  "problemId": "local-first-sync",
+  "alias": "haiku",
+  "run": 2,
+  "index": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:12:02.894Z",
+  "spentUsd": 0.0008562,
+  "text": "Recommendation: store each note as a local document in an embedded database on each device, and make that local store the only source of truth the app reads from. Use SQLite as the on-device engine, with notes held as CRDT-backed documents (for example Automerge or Yjs) so that concurrent edits merge automatically at the character level. Store attachments as content-addressed blobs on the filesystem, keyed by a SHA-256 hash, and reference them from the note record so that the document stays small and attachment bytes are deduplicated and synced separately. Sync should be a log-exchange protocol: each device appends its changes to a per-device operation log, and any transport (a folder in iCloud or Syncthing, a peer-to-peer connection, later a hosted endpoint) just moves those log entries around. Because the app never waits for the network, offline use is the default rather than a special mode, which satisfies the requirement that sync is a convenience and never a requirement.\n\nWhy this over the alternatives. A plain SQLite database with last-writer-wins per note is the simplest option, but it silently discards one device's text whenever two devices edit the same note offline, which violates the stated expectation that text is not lost. Operational transform engines need a central server to order operations, which contradicts the no-server first release. Storing whole-file snapshots and asking the user to resolve conflicts works for documents but makes concurrent edits to the same paragraph a manual chore. Realm and similar object databases bundle sync to a vendor, creating lock-in before the paid service exists. The CRDT-plus-log approach is the only one of these that merges concurrent text without a server, keeps the data format owned by the team, and lets the hosted service be just another transport rather than a rewrite.\n\nConflict handling. Automerge and Yjs merge concurrent insertions and deletions deterministically, so two devices editing different parts of a note combine silently with no prompt, which is what most users expect. Where two edits touch the same characters, the merge still keeps both insertions and orders them by a stable rule, so no text disappears. The user should see the merged result immediately, with a subtle indicator on the note showing that it was merged from two devices and a way to view the prior version. Destructive conflicts that a merge cannot express, such as one device deleting a note that the other is still editing, should be kept as a recoverable tombstone rather than resolved by fiat, and surfaced once in a non-blocking banner. Attachments conflict only when the same attachment is replaced on both sides; in that case keep both files and link them, rather than choosing one.\n\nMigration path. Design the on-device format and the operation log from the first release as if sync already existed, with a stable device identifier, a monotonic change counter, and a version field in every record. Ship with transport set to a user-chosen folder or a local network peer connection, which needs no account and no server. When the hosted service arrives, the app adds an optional account and a sync endpoint that accepts the same log format; existing users opt in, and their already-stored logs upload and reconcile with the server copy the same way a second laptop would. Nothing is converted, and users who never sign in keep working unchanged. The one thing to avoid is a first release that stores notes as opaque blobs or in a format that can only be read by the local app version, because that forces a hand migration later.\n\nRisks and how to find out early. First, CRDT document size grows with edit history, which could make large notes or heavily edited notes slow to load and expensive to sync; measure load time and on-disk size with synthetic histories of thousands of edits on a mid-range phone in the first month, and add compaction if the thresholds are exceeded. Second, the log format may need a breaking change before the hosted service, which would force migration after all; mitigate by writing a version field and a reader that tolerates unknown fields, and test by replaying a year of recorded logs against a newer build before shipping. Third, users may not understand merged results and report lost text even when none was lost; watch support tickets and add a visible version history so that the claim is verifiable. Fourth, attachments up to 10 MB on slow links may stall sync; instrument transfer times with beta users and separate blob sync from note sync so text always arrives first. Fifth, the two developers may underestimate the cost of building and operating a hosted service within six months; decide the paid-service trigger on measured demand from the peer and folder transports rather than on a calendar date.\n\nSummary of the bet: choose local-first storage with mergeable documents and a portable operation log now, so that the no-server release is also the first stage of the hosted service. The main thing to validate early is whether merged documents stay fast and compact on real notes, and whether users trust the merge enough to stop worrying about losing text.",
+  "words": 857,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 987,
+      "outputTokens": 1515,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008562
+    },
+    "latencyMs": 9760,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

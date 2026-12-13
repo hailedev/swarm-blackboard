@@ -1,0 +1,203 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:19:38.160Z",
+  "spentUsd": 0.00462452,
+  "outcome": "answered",
+  "text": "Recommendation: enforce each customer's quota with a token bucket, sized per region to that region's share of the plan and refilled at that share divided by sixty seconds per minute. Keep bucket state in an in-memory store local to each region, with the regional shares periodically reconciled through a shared store. Fail open to a conservative local limiter when the shared store is slow or unreachable. The hot path is a single local memory operation, which fits the five-millisecond budget and keeps the API serving under storage failure, at the cost of approximate global enforcement with a bounded overshoot, and a single-region burst that is smaller than the full plan during the first reconciliation interval.\n\nWhy a token bucket: a fixed-window counter resets at the minute boundary, so a client can send 600 requests in the last two seconds of one window and 600 more in the first two seconds of the next, an unexpected 1,200-request burst. A sliding-window log is accurate but stores a timestamp per request, which is costly at 6,000 requests per minute per customer. A leaky bucket smooths output to a constant rate and would reject the legitimate two-second burst the customer is entitled to. The token bucket accumulates unused allowance up to its capacity, so an idle client can spend its allowance in a burst, matching the stated workload, while a sustained client is held to the average rate.\n\nRegional sizing and burst: the global plan limit is the sum of regional shares, and each region's bucket has capacity equal to its share, refilled at that share per minute. With an equal baseline split, a 600-per-minute customer has 200 tokens of capacity and 200-per-minute refill in each region. A burst concentrated in one region is therefore admitted up to that region's share, 200 requests, until reconciliation moves unused share toward the region with demand. This does not meet the full bursty-client requirement on its own. A single-region client sending its whole 600-request minute in two seconds will be partly rejected until the share has rebalanced. We state this shortfall plainly rather than hide it: the design guarantees the plan limit globally and the burst in aggregate across regions, not an unconditional single-region burst of the full allowance.\n\nState and multi-region sharing: each request carries a customer key derived from the API credential, and every region keeps its own bucket for that key in local memory. The naive alternative, one global counter in a single store, adds a cross-region round trip to every request, often 60 to 150 milliseconds between distant regions, which exceeds the five-millisecond budget outright. Each region publishes its consumption to a shared store about every second and grants itself a share proportional to recent demand, with a floor so no region starves. Between reconciliations regions act on stale shares, so worst-case over-admission is the reconciliation interval multiplied by the plan rate and by the number of regions admitting against stale shares. For a 6,000-per-minute customer (100 per second) with three regions and a one-second interval, the transient overshoot is roughly 300 extra requests in that second; for a 600-per-minute customer it is roughly 30. This is a bound on transient overshoot, not an exact limit, and it shrinks as the interval shrinks.\n\nFailure behaviour: the local bucket never waits on the network, so a slow or dead shared store affects only reconciliation. When the store is slow, reconciliation is skipped and each region keeps enforcing its last-known share, which degrades accuracy but not availability. When the store has been unreachable longer than a threshold, each region switches to a fallback equal share of the plan, plan divided by three per region. Under this fallback the regions together admit at most the plan rate, provided no region exceeds its fallback share. The residual overshoot is therefore limited to the reconciliation lag in the window before the outage is detected, which is the interval multiplied by the plan rate, and it does not grow with outage length. A larger fallback, such as the full plan in every region, would allow up to three times the plan and should be rejected. If the limiter itself errors, the request is admitted, and the error is logged and counted, because a limiter outage should not become an API outage. The explicit trade-off is that during a store outage a client's global admission is held to the plan rate plus a bounded pre-detection overshoot, and we accept that exposure rather than rejecting paying customers.\n\nWhat the client sees and how it learns its limit: every response carries RateLimit-Limit (the plan limit), RateLimit-Remaining (tokens left in the regional bucket) and RateLimit-Reset (seconds until the bucket is full again). When a request is rejected, the API returns 429 Too Many Requests with a Retry-After header giving the seconds until one token is available. At a refill of 100 tokens per second for a 6,000-per-minute plan that wait is 0.01 seconds, rounded up to one whole second for the header; for a 600-per-minute plan the refill is 10 per second and the wait is 0.1 seconds, also rounded up. Because the header reflects one region's share, a client may see 429 in one region while another would admit. Clients should treat 429 as authoritative for the moment, not route around the limiter, and should retry after the interval with jitter, since synchronised retries create a thundering herd.\n\nCaveats and open questions: the regional split means a 600-per-minute customer whose traffic is entirely in one region is capped at its share until reconciliation rebalances, so the team should measure how often this occurs before committing. A bounded borrow from peer regions would close this gap but adds coordination to the hot path, and we have not costed it. The overshoot bounds under failure are a policy choice that finance and product owners should sign off on. Clock skew between regions affects refill, so token timestamps should come from a monotonic local clock and never be compared across machines. The five-millisecond budget should be validated by a load test that includes the reconciliation path, since its background cost can contend with request handling on busy nodes.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 934,
+        "costUsd": 0.0009479,
+        "latencyMs": 9947,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2217,
+            "outputTokens": 1635,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0010524
+          },
+          "latencyMs": 8242,
+          "attempts": 1,
+          "costUsd": 0.0010524,
+          "findings": [
+            {
+              "where": "Failure behaviour: \"fall back to a conservative local limit, for example the equal share of the plan\" and \"During a store outage a determined client can exceed its plan by up to the sum of the regional shares it can reach\"",
+              "problem": "The fallback is described inconsistently: if each region is capped at its equal share (plan/3), the total admitted cannot exceed the plan during an outage, yet the answer says the client can exceed the plan by the sum of shares. Under equal shares the overshoot is zero, so the stated exposure and the stated fallback contradict each other and the quantified risk is not derived.",
+              "severity": "major",
+              "fix": "State precisely what a regional fallback limit is and derive the worst-case overshoot from it (e.g. equal shares give no overshoot beyond reconciliation lag; a fallback above plan/3 gives an explicit bound), and make the fallback value consistent with that bound."
+            },
+            {
+              "where": "Why a token bucket: \"Capacity equal to one minute's allowance means the worst-case instantaneous burst is the plan limit\"",
+              "problem": "With a bucket of capacity equal to the full minute allowance, a bursty client that has been idle can send 600 requests at once, but with the per-region split each region bucket holds only plan/3, and the claim that a token bucket cleanly matches the workload is not reconciled with the regional split that caps any single region at 200. The burst guarantee the customer was promised is therefore not delivered as stated.",
+              "severity": "major",
+              "fix": "Explain how the burst capacity is divided across regions and state whether a single-region burst of the full plan allowance is actually admitted; the answer must make the burst promise and the regional split agree."
+            },
+            {
+              "where": "State and multi-region sharing: \"Between reconciliations the regions run on stale information... one second of drift is about 100 requests of possible over-admission in the worst case; at 600 it is about 10\"",
+              "problem": "The arithmetic is inconsistent with the design. A 6,000/min plan is 100/s, so one second is 100 requests, consistent; but a 600/min plan is 10/s, so one second is 10 requests, which is also consistent. The real error is that the worst case of stale regional shares is bounded by the sum of shares across regions, not by one second of plan rate, so the stated bound understates overshoot.",
+              "severity": "major",
+              "fix": "Recompute the worst-case over-admission as the reconciliation interval times the plan rate multiplied by the number of regions that can admit concurrently, and state that corrected figure for both plan sizes."
+            },
+            {
+              "where": "Failure behaviour: \"fail open ... the request is admitted\" combined with \"the local bucket never waits on the network\"",
+              "problem": "The answer says the local bucket never depends on the network, yet also describes slow-store handling and limiter errors that admit requests. It does not say what the client sees in the slow-store case, where reconciliation is skipped but admission continues, so the claim that the API keeps serving is not separated from the question of whether limits still hold.",
+              "severity": "minor",
+              "fix": "Specify the behaviour for three cases separately: store slow, store down, limiter code error, and state what the client receives in each (status, headers) and what limit is enforced."
+            },
+            {
+              "where": "What the client sees: \"Retry-After header giving the number of seconds until one token is available, which for a refill of 100 per second is 0.01 seconds\"",
+              "problem": "The example uses 100 per second, which is the 6,000/min plan. The sentence says rounding up to a whole second, which discards nearly all the information, and the answer never states the Retry-After for free or 600/min plans, where the refill is 1 or 10 per second and the wait is 1 s or 0.1 s, so the header value is not derived per plan.",
+              "severity": "minor",
+              "fix": "Give the Retry-After computation per plan tier and say that it reflects the regional bucket, not the global quota, since a retry may land in a different region."
+            },
+            {
+              "where": "Caveats: \"Clock skew between regions affects bucket refill, so token timestamps should be taken from a monotonic local clock\"",
+              "problem": "A monotonic clock is local to a machine and not comparable across processes or restarts; the answer does not address how a region's bucket is initialised or persisted, which matters for the reconciliation and fallback paths it describes.",
+              "severity": "minor",
+              "fix": "Say that each bucket refills using only its own host's monotonic clock and that reconciliation exchanges consumption counts, not timestamps, and state the behaviour on node restart."
+            },
+            {
+              "where": "Success criterion on how regions see one customer's quota: \"grants itself a share proportional to recent demand, with a floor so no region starves\"",
+              "problem": "The floor value and how shares are computed from published demand are not specified, and the answer does not show that the proportional split still sums to the plan, so the global cap is not demonstrated.",
+              "severity": "minor",
+              "fix": "Give the share formula, the floor value, and show that shares sum to at most the plan rate plus the bounded overshoot."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3131,
+            "outputTokens": 1914,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00128086
+          },
+          "latencyMs": 8104,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1024,
+          "costUsd": 0.00128086,
+          "text": "Recommendation: enforce each customer's quota with a token bucket whose capacity equals the per-minute allowance and whose refill rate is that allowance divided by sixty seconds. Keep the bucket state in a regional in-memory store that each region maintains locally for its own traffic, with a periodically reconciled regional share of the global quota. Fail open to a conservative local limiter when the shared store is slow or unreachable. The hot path is a single local memory operation, which meets the five-millisecond budget and keeps the API serving under storage failure, at the cost of approximate global enforcement with a bounded overshoot.\n\nWhy a token bucket: a fixed-window counter resets at the minute boundary, so a client can send 600 requests in the last two seconds of one window and 600 more in the first two seconds of the next, an unexpected 1,200-request burst. A sliding-window log is accurate but stores a timestamp per request, which is costly at 6,000 requests per minute per customer. A leaky bucket smooths output to a constant rate and would reject the legitimate two-second burst the customer is entitled to. The token bucket accumulates unused allowance up to its capacity, so an idle client can spend a whole minute's quota at once, matching the stated workload, while a sustained client is held to the average rate.\n\nBurst and regional split must be reconciled. Capacity equal to one minute's allowance means a single client's burst is capped at the plan limit globally. With an equal split, each region's bucket holds plan divided by three, so a burst concentrated in one region is admitted only up to that region's share, 200 requests for a 600-per-minute customer, even though the global quota is unused. We accept this as the price of the local-only hot path. Reconciliation (below) moves unused share toward regions with demand, so a single-region burst can reach the full plan once shares have rebalanced, but a burst that arrives before the next reconciliation is capped at the region's current share. The promise to customers should therefore be stated as a plan-level limit enforced within a regional share, not as an unconditional single-region burst of the full allowance.\n\nState and multi-region sharing: each request carries a customer key derived from the API credential, and every region keeps its own bucket for that key in local memory, sized to the customer's plan share. The naive alternative, one global counter in a single store, adds a cross-region round trip to every request, often 60 to 150 milliseconds between distant regions, which exceeds the five-millisecond budget outright. The baseline split is equal, plan divided by three. A better version has each region publish its consumption to a shared store about every second and grant itself a share proportional to recent demand, with a floor so no region starves. Between reconciliations regions act on stale shares, so worst-case over-admission is not one second of plan rate. It is the reconciliation interval multiplied by the plan rate and by the number of regions that can admit concurrently against stale shares. For a 6,000-per-minute customer (100 per second) with three regions and a one-second interval, the worst case is roughly 300 extra requests in that second; for a 600-per-minute customer (10 per second) it is roughly 30. This is a bound on transient overshoot, not an exact limit, and it shrinks as the reconciliation interval shrinks.\n\nFailure behaviour: the local bucket never waits on the network, so a slow or dead shared store affects only reconciliation. When the store is slow, reconciliation is skipped and each region keeps enforcing its last-known share, which degrades accuracy but not availability. When the store has been unreachable longer than a threshold, each region switches to a fallback local limit. The fallback is an equal share of the plan, plan divided by three per region, so the regions together can admit at most the plan rate and overshoot is bounded by the reconciliation lag already described rather than growing with outage length. Choosing a larger fallback, for example the full plan in every region, would allow overshoot of up to three times the plan and should be rejected. If the limiter itself errors, the request is admitted, the error is logged and counted, because a limiter outage should not become an API outage. The explicit trade-off is that during a store outage a client's global admission is held to the plan rate plus the bounded reconciliation overshoot, and we accept that exposure rather than rejecting paying customers.\n\nWhat the client sees and how it learns its limit: every response carries headers stating the plan limit, the remaining tokens in the regional bucket, and the seconds until the bucket is full again, using the conventional RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset fields. When a request is rejected, the API returns 429 Too Many Requests with a Retry-After header giving the seconds until one token is available. At a refill of 100 tokens per second for a 6,000-per-minute plan that is 0.01 seconds, rounded up to one whole second for the header; for a 600-per-minute plan the refill is 10 per second and the wait is 0.1 seconds, also rounded up. Clients should retry after that interval with jitter and not immediately, since synchronised retries create a thundering herd. Because a burst may be rejected in one region and admitted in another, clients should treat 429 as authoritative for the moment rather than trying to route around the limiter.\n\nCaveats and open questions: the regional split means a 600-per-minute customer whose traffic is entirely in one region is capped at 200 per minute until reconciliation rebalances shares. Reconciliation reduces this but does not remove it, so the team should measure how often it happens before committing. The overshoot bounds under failure are a policy choice that finance and product owners should sign off on. Clock skew between regions affects refill, so token timestamps should come from a monotonic local clock and never be compared across machines. The five-millisecond budget should be validated by a load test that includes the reconciliation path, since its background cost can contend with request handling on busy nodes.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2446,
+            "outputTokens": 1467,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0009913
+          },
+          "latencyMs": 7185,
+          "attempts": 1,
+          "costUsd": 0.0009913,
+          "findings": [
+            {
+              "where": "Burst reconciliation: \"a 600-per-minute customer whose traffic is entirely in one region is capped at 200 per minute until reconciliation rebalances shares\" and the Caveats section",
+              "problem": "This directly breaks the bursty-client requirement that a client may send its whole minute's allowance in two seconds. A 600/min client can send only 200 in a burst, which fails the stated workload, and the answer defers the fix to measurement rather than addressing it.",
+              "severity": "blocking",
+              "fix": "Either provide a mechanism that lets a single-region burst reach the full plan within the 5 ms budget (for example a bounded borrow from peer regions with an explicit overshoot bound), or state that the design does not meet the bursty-client constraint and quantify the shortfall."
+            },
+            {
+              "where": "Failure behaviour: \"The fallback is an equal share of the plan, plan divided by three per region\" combined with the claim that overshoot \"is bounded by the reconciliation lag already described\"",
+              "problem": "During an outage, shares are fixed at plan/3 per region, so the regions together admit at most the plan rate and overshoot is not actually bounded by reconciliation lag (reconciliation is not running). The stated overshoot figure of roughly 300 extra requests per second for a 6,000/min customer only applies while reconciliation operates; the answer contradicts itself on what bounds exposure during outage.",
+              "severity": "major",
+              "fix": "State explicitly that during store outage the global rate is bounded by plan rate only if the equal fallback shares are never exceeded, and separately quantify any residual overshoot from the reconciliation-lag window that precedes the outage being detected."
+            },
+            {
+              "where": "Regional split: \"Capacity equal to one minute's allowance means a single client's burst is capped at the plan limit globally\" versus \"each region's bucket holds plan divided by three\"",
+              "problem": "The answer is inconsistent about bucket capacity. Capacity is set to the full per-minute allowance, but each region holds only plan/3, so a single-region burst is 200 for a 600/min customer, not 600. The stated 'capped at the plan limit globally' claim does not hold with the regional bucket sizing described.",
+              "severity": "major",
+              "fix": "Define the per-region bucket capacity and refill explicitly as plan/3 (or the reconciled share) and restate the burst guarantee accordingly, rather than claiming a global cap equal to plan capacity."
+            },
+            {
+              "where": "Overshoot figure: \"For a 6,000-per-minute customer (100 per second) with three regions and a one-second interval, the worst case is roughly 300 extra requests in that second\"",
+              "problem": "The bound is stated as interval times plan rate times regions, which gives 100 x 1 x 3 = 300 extra, but this counts each region admitting the full plan rate, which the equal-split shares already prevent; the figure is inconsistent with the stated shares and is not derived from them.",
+              "severity": "minor",
+              "fix": "Derive the worst-case overshoot from the actual share mechanism (for example, per-region excess over its share times the reconciliation interval) and show the arithmetic against the plan rate."
+            },
+            {
+              "where": "Retry guidance: \"the seconds until one token is available... at a refill of 100 tokens per second ... 0.01 seconds, rounded up to one whole second\"",
+              "problem": "Retry-After is an integer-seconds header, so rounding to one second is correct, but the answer does not address that a 429 from a regional bucket with plan/3 capacity can be retried into the same empty regional bucket, and the stated 0.01 s wait assumes the full-plan refill rate, which does not apply to a regional share of plan/3 (refill 33.3/s, wait about 0.03 s).",
+              "severity": "minor",
+              "fix": "Compute Retry-After from the regional bucket's actual refill rate and note that the client-facing wait reflects the region it is routed to, not the global plan rate."
+            },
+            {
+              "where": "Hot path and failure claims: \"The hot path is a single local memory operation, which meets the five-millisecond budget\"",
+              "problem": "The answer asserts the five-millisecond budget is met without basis, while the reconciliation background work it acknowledges can contend with request handling; the claim is asserted rather than shown.",
+              "severity": "minor",
+              "fix": "Either present a measured or modelled latency bound for the hot path under reconciliation load, or state the budget as unverified and make the load test a precondition."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3332,
+            "outputTokens": 1912,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00129996
+          },
+          "latencyMs": 7476,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1023,
+          "costUsd": 0.00129996,
+          "text": "Recommendation: enforce each customer's quota with a token bucket, sized per region to that region's share of the plan and refilled at that share divided by sixty seconds per minute. Keep bucket state in an in-memory store local to each region, with the regional shares periodically reconciled through a shared store. Fail open to a conservative local limiter when the shared store is slow or unreachable. The hot path is a single local memory operation, which fits the five-millisecond budget and keeps the API serving under storage failure, at the cost of approximate global enforcement with a bounded overshoot, and a single-region burst that is smaller than the full plan during the first reconciliation interval.\n\nWhy a token bucket: a fixed-window counter resets at the minute boundary, so a client can send 600 requests in the last two seconds of one window and 600 more in the first two seconds of the next, an unexpected 1,200-request burst. A sliding-window log is accurate but stores a timestamp per request, which is costly at 6,000 requests per minute per customer. A leaky bucket smooths output to a constant rate and would reject the legitimate two-second burst the customer is entitled to. The token bucket accumulates unused allowance up to its capacity, so an idle client can spend its allowance in a burst, matching the stated workload, while a sustained client is held to the average rate.\n\nRegional sizing and burst: the global plan limit is the sum of regional shares, and each region's bucket has capacity equal to its share, refilled at that share per minute. With an equal baseline split, a 600-per-minute customer has 200 tokens of capacity and 200-per-minute refill in each region. A burst concentrated in one region is therefore admitted up to that region's share, 200 requests, until reconciliation moves unused share toward the region with demand. This does not meet the full bursty-client requirement on its own. A single-region client sending its whole 600-request minute in two seconds will be partly rejected until the share has rebalanced. We state this shortfall plainly rather than hide it: the design guarantees the plan limit globally and the burst in aggregate across regions, not an unconditional single-region burst of the full allowance.\n\nState and multi-region sharing: each request carries a customer key derived from the API credential, and every region keeps its own bucket for that key in local memory. The naive alternative, one global counter in a single store, adds a cross-region round trip to every request, often 60 to 150 milliseconds between distant regions, which exceeds the five-millisecond budget outright. Each region publishes its consumption to a shared store about every second and grants itself a share proportional to recent demand, with a floor so no region starves. Between reconciliations regions act on stale shares, so worst-case over-admission is the reconciliation interval multiplied by the plan rate and by the number of regions admitting against stale shares. For a 6,000-per-minute customer (100 per second) with three regions and a one-second interval, the transient overshoot is roughly 300 extra requests in that second; for a 600-per-minute customer it is roughly 30. This is a bound on transient overshoot, not an exact limit, and it shrinks as the interval shrinks.\n\nFailure behaviour: the local bucket never waits on the network, so a slow or dead shared store affects only reconciliation. When the store is slow, reconciliation is skipped and each region keeps enforcing its last-known share, which degrades accuracy but not availability. When the store has been unreachable longer than a threshold, each region switches to a fallback equal share of the plan, plan divided by three per region. Under this fallback the regions together admit at most the plan rate, provided no region exceeds its fallback share. The residual overshoot is therefore limited to the reconciliation lag in the window before the outage is detected, which is the interval multiplied by the plan rate, and it does not grow with outage length. A larger fallback, such as the full plan in every region, would allow up to three times the plan and should be rejected. If the limiter itself errors, the request is admitted, and the error is logged and counted, because a limiter outage should not become an API outage. The explicit trade-off is that during a store outage a client's global admission is held to the plan rate plus a bounded pre-detection overshoot, and we accept that exposure rather than rejecting paying customers.\n\nWhat the client sees and how it learns its limit: every response carries RateLimit-Limit (the plan limit), RateLimit-Remaining (tokens left in the regional bucket) and RateLimit-Reset (seconds until the bucket is full again). When a request is rejected, the API returns 429 Too Many Requests with a Retry-After header giving the seconds until one token is available. At a refill of 100 tokens per second for a 6,000-per-minute plan that wait is 0.01 seconds, rounded up to one whole second for the header; for a 600-per-minute plan the refill is 10 per second and the wait is 0.1 seconds, also rounded up. Because the header reflects one region's share, a client may see 429 in one region while another would admit. Clients should treat 429 as authoritative for the moment, not route around the limiter, and should retry after the interval with jitter, since synchronised retries create a thundering herd.\n\nCaveats and open questions: the regional split means a 600-per-minute customer whose traffic is entirely in one region is capped at its share until reconciliation rebalances, so the team should measure how often this occurs before committing. A bounded borrow from peer regions would close this gap but adds coordination to the hot path, and we have not costed it. The overshoot bounds under failure are a policy choice that finance and product owners should sign off on. Clock skew between regions affects refill, so token timestamps should come from a monotonic local clock and never be compared across machines. The five-millisecond budget should be validated by a load test that includes the reconciliation path, since its background cost can contend with request handling on busy nodes.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.005572420000000001,
+    "elapsedMs": 40954,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1023,
+  "wordBudget": 900
+}

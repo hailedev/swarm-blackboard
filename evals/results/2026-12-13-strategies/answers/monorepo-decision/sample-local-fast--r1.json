@@ -1,0 +1,72 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:43:48.237Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "Recommendation: Stay in a multi-repo structure but implement an 'Atomic Update' protocol via a lightweight, local workspace tool (such as Turborepo or Bazel) alongside strict Semantic Versioning (SemVer). This middle path solves the shared-library propagation problem by enabling consumers to test changes against the library locally before any version bump occurs, effectively eliminating the days-long lag between code change and integration validation. It respects the one-sprint limit because it requires zero code migration, and it preserves team-owned deploy schedules because physical repository boundaries and CI pipelines remain unchanged.\n\nHow This Fixes the Shared-Library Problem Specifically: The current failure mode is sequential: Library changes are published, then consumers pull them later, leading to late-breaking failures. The new protocol decouples 'development' from 'deployment'. Using a local workspace tool, teams can define explicit dependencies between their service code and the three shared libraries. When a developer modifies a library, they can open a local change in a consumer repo within the same logical workspace. The build system verifies that the updated library works with the modified consumer code immediately, locally and in CI, before any merge. This shifts the bottleneck from post-publish integration to pre-merge validation. Combined with strict SemVer, where major version bumps are required for breaking changes, consumers are forced to update their code in a controlled manner before the library is released publicly as an internal package. There is no need to wait for a slow registry publish; the validation happens atomically within the workspace.\n\nMigration Plan Within One Sprint Limit: The entire change fits into a single sprint with zero stopped feature work for individual teams if executed correctly. The migration is purely infrastructural. In the first half of the sprint, a designated platform engineer (or small subset of senior engineers) sets up the workspace configuration files (e.g., turbo.json or BUILD files) that link the 12 repositories logically rather than physically. This involves creating symlinks or virtual package references in a central directory structure on developer machines and CI runners. No code is moved between repositories; only metadata and tooling configurations change. In the second half, the team rolls out this configuration to all engineers. Feature work continues uninterrupted because developers still merge to their own branches in their own repos. The 'change' is the addition of a validation step that runs during local development and pre-merge CI, not a restructuring of code assets.\n\nPreserving Team-Owned Deploy Schedules: Deploy autonomy is fully preserved because the physical Git repositories remain separate. Each team continues to trigger deployments from their own repository as they do today. The workspace tool only affects how code is built and tested locally and in pre-merge CI checks. There is no centralized deployment gate or monolithic pipeline that requires approval from a central platform team. If Team A changes Library X, Team B’s deploy schedule is unaffected; they simply test against the new library version before merging their consumer code. This ensures that no team blocks another’s release timing, maintaining the decentralized ownership model.\n\nAddressing CI Costs Concretely: Finance must view CI minutes as an investment in stability. The proposed workflow increases initial CI overhead for library changes but decreases total system cost by eliminating late-breaking hotfixes and regression debugging. To control the bill: 1) Implement aggressive caching of all consumer dependencies (npm/Go modules) using content-hash based caching to avoid redundant installs. 2) Use 'affected-only' build pipelines, where CI only runs tests for consumers that actually changed or depend on the modified library, rather than rebuilding all 12 repos for every commit. This parallelization and scope reduction can offset the overhead of the new validation step. The net effect is a shift from unpredictable, high-cost emergency fixes to predictable, low-cost pre-merge validation.\n\nRisks and Costs: The primary risk is developer friction; engineers must learn the new workspace tooling syntax. Mitigation involves providing clear templates and a brief onboarding session in the first sprint, treating it as a standard tool update rather than a process overhaul. Another risk is configuration drift if the workspace metadata is not maintained; this is mitigated by assigning a 'champion' per team to review changes. The financial cost is minimal: one sprint of platform engineering time for setup, with no license fees if using open-source tools like Turborepo or Bazel. There is no risk to deploy autonomy, as physical repos remain independent. This approach avoids the high migration costs and governance overhead of a full monorepo, which would require rewriting all build scripts, merging CI systems, and centralizing deployment decisions—violating both the time and autonomy constraints.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1070,
+        "costUsd": 0,
+        "latencyMs": 23002,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 558,
+        "costUsd": 0,
+        "latencyMs": 10355,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1076,
+        "costUsd": 0,
+        "latencyMs": 19799,
+        "calls": 2
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 4539,
+        "outputTokens": 975,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 19096,
+      "attempts": 1,
+      "truncated": false,
+      "words": 754,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0,
+    "elapsedMs": 72252,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 754,
+  "wordBudget": 900
+}

@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku",
+  "run": 1,
+  "index": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:05:54.883Z",
+  "spentUsd": 0.0009479,
+  "text": "Recommendation: enforce each customer's quota with a token bucket whose capacity equals the per-minute allowance and whose refill rate is that allowance divided by sixty seconds, keep the bucket state in a regional in-memory store that each region maintains locally for its own traffic, and fail open with a local fallback limiter when the shared store is slow or unreachable. This meets the five-millisecond budget because the hot path is a single local memory operation, and it keeps the API serving under storage failure, at the cost of approximate global enforcement.\n\nWhy a token bucket: a fixed-window counter resets at the minute boundary, so a client can send 600 requests in the last two seconds of one window and 600 more in the first two seconds of the next, which is an unexpected 1,200 burst, and a scheduled job that fires once a minute is exactly the case where windows and bursts interact badly. A sliding-window log is accurate but stores a timestamp per request, which is costly at 6,000 requests per minute per customer. A leaky bucket smooths output to a constant rate and would reject the legitimate two-second burst that the customer is entitled to. The token bucket accumulates unused allowance up to its capacity, so a client that has been idle can spend the whole minute's quota at once, which matches the stated workload, while a sustained client is still held to the average rate. Capacity equal to one minute's allowance means the worst-case instantaneous burst is the plan limit, which is the behaviour the customer was promised.\n\nState and multi-region sharing: each request carries a customer key derived from the API credential. Every region keeps its own bucket for that key in local memory, sized to the customer's plan. The naive alternative, one global counter in a single store, adds a cross-region round trip to every request, often 60 to 150 milliseconds between distant regions, which blows the five-millisecond budget outright. So the design accepts that a customer's global quota is split across regions. The simplest split is an equal share, plan divided by three, so a customer at 600 per minute gets 200 per region. This is wasteful when traffic is uneven: a client sending everything to one region is capped at a third of its plan even though two regions are idle. A better version periodically reconciles usage: each region publishes its consumption to a shared store every second or so and grants itself a share proportional to recent demand, with a floor so no region starves. Between reconciliations the regions run on stale information, so the global error is bounded by the reconciliation interval times the plan rate. At 6,000 requests per minute, one second of drift is about 100 requests of possible over-admission in the worst case; at 600 it is about 10. Free accounts at 60 per minute see at most a handful of extra requests, which is tolerable. The design therefore guarantees the limit to within a bounded overshoot, not exactly.\n\nFailure behaviour: the local bucket never waits on the network, so a slow or dead shared store only affects reconciliation. When the store is slow, reconciliation is skipped and each region keeps enforcing its last-known share, which degrades accuracy but not availability. When the store is unreachable for longer than a threshold, each region falls back to a conservative local limit, for example the equal share of the plan, so one region cannot be exploited to exceed the global quota by an unbounded factor. We fail open on the storage side: if the limiter itself errors, the request is admitted and the error is logged and counted, because a limiter outage should not become an API outage. The trade-off is explicit: during a store outage a determined client can exceed its plan by up to the sum of the regional shares it can reach, which is bounded but not zero, and we accept that exposure rather than rejecting paying customers.\n\nWhat the client sees and how it learns its limit: every response carries headers stating the plan limit, the remaining tokens in the bucket, and the seconds until the bucket is full again, using the conventional RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset fields. When a request is rejected, the API returns 429 Too Many Requests with a Retry-After header giving the number of seconds until one token is available, which for a refill of 100 per second is 0.01 seconds and should be rounded up to a whole second for the header. Clients should retry after that interval with jitter and should not retry immediately, since immediate retries from many clients synchronise into a thundering herd. Because a burst may be rejected in one region and admitted in another, clients should treat 429 as authoritative for the moment rather than trying to route around the limiter.\n\nCaveats and open questions: the regional split means the per-region share of a 600-per-minute customer is only 200, so a customer whose traffic is entirely in one region can be rejected while the global quota is unused; reconciliation reduces this but does not remove it, and the team should measure how often this happens before committing to the design. The overshoot bound under failure is a policy choice that finance and the product owners should sign off on. Clock skew between regions affects bucket refill, so token timestamps should be taken from a monotonic local clock rather than compared across machines. Finally, the five-millisecond budget should be validated with a load test that includes the reconciliation path, since its background cost can contend with request handling on busy nodes.",
+  "words": 934,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1054,
+      "outputTokens": 1685,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0009479
+    },
+    "latencyMs": 9947,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

@@ -1,0 +1,191 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:29:06.809Z",
+  "spentUsd": 0.004063820000000001,
+  "outcome": "answered",
+  "text": "Recommendation: take a middle path. Keep the 12 repositories as they are, but move the three shared libraries into a single shared-libraries workspace with one build and test pipeline, and change how consumers receive them. Consumers keep pinning to published versions, but every library change is tested against each consumer's real test suite at the library's unreleased head before any version is bumped. This is not a full monorepo migration, and it is not a pure 'stay multi-repo and tidy up', because the core pain is specific to the shared libraries and a targeted fix addresses it without moving every codebase.\n\nThe deciding reasons are these. First, the pain is concentrated: a library change takes days to reach consumers and breaks them late, after the version bump. That is a feedback-loop problem, not a repository-count problem, so a full monorepo would spend a large migration budget on the nine non-shared repositories that are not causing the complaint. Second, teams want to keep owning deploy schedules. A full monorepo tends to pressure shared release trains and a common CI gate, which cuts against that. Third, finance watches CI minutes; a monorepo that rebuilds everything on every commit raises the bill unless paired with affected-only builds, which is substantial engineering work. The middle path adds spend only where a library changes, but whether that keeps the bill near today's level is not yet established and must be measured.\n\nHow this fixes the shared-library problem specifically: today a library is versioned, published, and only then discovered to break consumers. The fix inverts that order. Each of the three libraries gets a consumer-contract job that runs the downstream services' existing test suites against the library's unreleased head, triggered by any change to the library. A breaking change fails in the library's own pull request, before a version is bumped, rather than days later in a consumer. Publishing is automated on merge, with semantic versioning checked by the same pipeline. Consumers then upgrade by renewing a version pin on their own schedule, which preserves team ownership, but the upgrade is already known to be safe because the consumer suites have run against that exact head. Propagation time drops from days of discovery to the length of one contract run.\n\nThis recommendation is conditional on a coverage check. The contract job is only a safety net if each consumer's suite meaningfully exercises the library's public surface. Before rollout, each team runs a short audit: list the library APIs its service uses and confirm a test touches each one. A consumer's contract gate becomes blocking only after its audit passes; until then its job runs as advisory only, with the gap stated on the dashboard so nobody mistakes a green run for proof. Consumers that fail the audit get a time-boxed task to add tests for the uncovered library calls.\n\nMigration plan and stopped feature work. Platform setup (workspace, moving three libraries without changing published package names, publish automation) is about 8 engineer-days, done by one platform engineer with part-time review. Of that, assume only the library-repo owners are disrupted: roughly 2 engineer-days of stopped feature work across the teams that own the three libraries, the rest running in parallel with feature work. Each of the five teams adds its contract job and runs the coverage audit: about 1 engineer-day per team, of which about half a day is stopped feature work, giving 2.5 engineer-days across five teams. Test writing for weak consumers, up to 3 engineer-days per team, is treated as ordinary backlog rather than stopped work. Tallied, forced stoppage is roughly 4.5 engineer-days across the company, which is under one sprint of stopped work for the whole organisation if a sprint is ten working days for each team. Sequencing: week one sets up the workspace and adds contract jobs as non-blocking, and each team begins its coverage audit. Week two completes audits, switches each passing consumer's gate to blocking, and turns on automated publishing for the library repos. Deploy ownership is untouched: each team still deploys on its own schedule, and the only team decision is when to adopt a new library version.\n\nCI cost, concretely. The added cost is the consumer-contract jobs, which run on library changes rather than on every commit in every repo. Forecast before rollout: minutes per library change, times consumers per library, times expected library changes per month, compared with the current monthly CI bill. The current bill and library change rate are not in the brief, so the ratio cannot be stated yet, and the CI-cost criterion is not met until one month of pilot runs measures it. To contain it, scope each contract job to the consumers of the library being changed, cache dependencies, and cap the matrix. If the forecast exceeds an agreed ceiling, the fallback is to run the full consumer set nightly instead of on every library pull request, trading a longer feedback loop for lower cost.\n\nRisks and costs of this recommendation, stated plainly. It does not eliminate multi-repo overhead: there are still 12 repositories, separate pipelines and duplicated tooling, and cross-cutting changes touching many repos stay slow. It depends on consumer coverage, handled by the audit above, but thin suites will need real investment. Version pinning means consumers can drift behind if nobody owns upgrades, so a light policy and a dashboard of pinned versions are needed. The platform engineer is a single point of dependency during the first two weeks. CI cost is unknown until measured and could exceed the ceiling, in which case the nightly fallback weakens the fast feedback that is the whole point. If cross-repo changes later dominate the company's work, this path will not solve that, and a fuller monorepo move should be reconsidered; that is a deliberate deferral. Open questions: what share of breaking-change incidents originate in the three libraries, and how much test coverage the consuming services have today. Both facts would confirm or revise this recommendation.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 826,
+        "costUsd": 0.000863,
+        "latencyMs": 9657,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2048,
+            "outputTokens": 1073,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0007545
+          },
+          "latencyMs": 5995,
+          "attempts": 1,
+          "costUsd": 0.0007545,
+          "findings": [
+            {
+              "where": "Migration plan: \"Week one ... sets up the shared-library workspace and moves the three libraries into it\" and \"Week two, the consumer-contract jobs are switched to blocking\"",
+              "problem": "The plan assumes each consuming team can add and run a contract job and that consumer suites are adequate, but the answer itself admits consumers may have weak tests and only states the one-sprint cost as 'roughly half a day per team'. The stopped-feature-time claim (well inside one sprint) is asserted without any estimate of the time needed to build the 'consumer-contract test suite that runs the real downstream services' test suites', which for 12 repos and 30 engineers across five teams is not shown to fit.",
+              "severity": "major",
+              "fix": "Give an explicit estimate of total engineer-days for the workspace setup, per-team contract jobs, and any test-coverage work, showing it fits within one sprint of stopped feature work, and state what happens if consumer suites are too thin to serve as the contract."
+            },
+            {
+              "where": "\"Each team adds, in its own repository, a single CI job that pulls the library head and runs its existing tests; this is additive and does not block merges until it has run green for a week.\"",
+              "problem": "The core fix depends on consumer test suites being a meaningful safety net, but the answer defers the question of their coverage to open questions after recommending the approach. A contract run against weak tests gives false assurance, so the recommendation is not grounded on a checked fact.",
+              "severity": "major",
+              "fix": "State that the recommendation is conditional on a coverage check of each consumer before rollout, and specify what the plan does for any consumer that fails that check."
+            },
+            {
+              "where": "CI cost paragraph: \"Library changes are infrequent compared with application commits, so the incremental minutes should be a small fraction of the current spend.\"",
+              "problem": "This is asserted without basis. Each library change triggers test runs in every consumer repo, potentially many services per library, and the answer offers no figure for the current spend or the library change rate to support 'small fraction'.",
+              "severity": "major",
+              "fix": "Provide a concrete estimate using the formula the answer names (minutes per library change times library changes per month, times consumers per library) and compare it to the current bill, or state that the cost is unknown until measured."
+            },
+            {
+              "where": "\"Publishing is automated on merge with semantic versioning enforced by the same checks.\"",
+              "problem": "Semantic versioning cannot be fully enforced by automated tests; whether a change is breaking is partly a judgment, and a non-breaking-looking change can still break a consumer. The claim overstates what the checks guarantee.",
+              "severity": "minor",
+              "fix": "Say that the checks catch breaks the consumer suites exercise, and that semver labels still depend on reviewer judgment and on coverage."
+            },
+            {
+              "where": "\"Propagation time drops from days of discovery to the length of one CI run.\"",
+              "problem": "This ignores that consumers still upgrade on their own schedule by renewing a pin, so actual propagation to production remains days or longer; only the discovery of breakage is faster. The claim conflates detection with adoption.",
+              "severity": "minor",
+              "fix": "Restate the improvement as reducing time to detect breaking changes, and note that time to adoption remains governed by each team's upgrade schedule."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2865,
+            "outputTokens": 1734,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00116426
+          },
+          "latencyMs": 7436,
+          "attempts": 1,
+          "truncated": false,
+          "words": 916,
+          "costUsd": 0.00116426,
+          "text": "Recommendation: take a middle path. Keep the 12 repositories as they are, but move the three shared libraries into a single shared-libraries workspace with one build and test pipeline, and change how consumers receive them. Consumers keep pinning to published versions, but every library change is tested against each consumer's real test suite at the library's unreleased head before any version is bumped. This is not a full monorepo migration, and it is not a pure 'stay multi-repo and tidy up', because the core pain is specific to the shared libraries and a targeted fix addresses it without moving every codebase.\n\nThe deciding reasons are these. First, the pain is concentrated: a library change takes days to reach consumers and breaks them late, after the version bump. That is a feedback-loop problem, not a repository-count problem, so a full monorepo would spend a large migration budget on the nine non-shared repositories that are not causing the complaint. Second, teams want to keep owning deploy schedules. A full monorepo tends to pressure shared release trains and a common CI gate, which cuts against that. Third, finance watches CI minutes; a monorepo that rebuilds everything on every commit raises the bill unless paired with affected-only builds, which is substantial engineering work. The middle path keeps spend close to today's level.\n\nHow this fixes the shared-library problem specifically: today a library is versioned, published, and only then discovered to break consumers. The fix inverts that order. Each of the three libraries gets a consumer-contract job that runs the downstream services' existing test suites against the library's unreleased head, triggered by any change to the library. A breaking change fails in the library's own pull request, before a version is bumped, rather than days later in a consumer. Publishing is automated on merge, with semantic versioning checked by the same pipeline. Consumers then upgrade by renewing a version pin on their own schedule, which preserves team ownership, but the upgrade is already known to be safe because the consumer suites have run against that exact head. Propagation time drops from days of discovery to the length of one contract run.\n\nThis recommendation is conditional on a coverage check. The contract job is only a safety net if each consumer's suite meaningfully exercises the library's public surface. Before rollout, each team runs a short audit: list the library APIs its service uses and confirm a test touches each one. Consumers that pass keep the blocking gate. Consumers that fail get a time-boxed task to add tests for the uncovered library calls, and until that is done their contract job runs as advisory only, with the gap stated on the dashboard so nobody mistakes a green run for proof.\n\nMigration plan within one sprint of stopped feature work. Effort estimate: platform setup (workspace, moving three libraries without changing published package names, publish automation) is about 8 engineer-days, done by one platform engineer with part-time review. Each of the five teams adds its contract job and runs the coverage audit: about 1 engineer-day per team, so roughly 5 engineer-days, of which only about half a day per team is stopped feature work. Coverage gaps are the variable term; assume up to 3 engineer-days per team of test writing for weak consumers, which can be absorbed as ordinary backlog rather than stopped work. Sequencing: week one sets up the workspace and adds contract jobs as non-blocking; week two makes them blocking for library repos and turns on automated publishing. Total forced feature stoppage is well under one sprint. Deploy ownership is untouched: each team still deploys on its own schedule, and the only team decision is when to adopt a new library version.\n\nCI cost, concretely. The added cost is the consumer-contract jobs, which run on library changes rather than on every commit in every repo. Forecast before rollout: minutes per library change, times consumers per library, times expected library changes per month, compared with the current monthly CI bill. The current bill and library change rate are not in the brief, so the ratio cannot be stated yet; it should be measured over one month of pilot runs rather than asserted. To contain it, scope each contract job to the consumers of the library being changed, cache dependencies, and cap the matrix. If the forecast exceeds an agreed ceiling, the fallback is to run the full consumer set nightly instead of on every library pull request, trading a longer feedback loop for lower cost.\n\nRisks and costs of this recommendation, stated plainly. It does not eliminate multi-repo overhead: there are still 12 repositories, separate pipelines and duplicated tooling, and cross-cutting changes touching many repos stay slow. It depends on consumer coverage, handled by the audit above, but thin suites will need real investment. Version pinning means consumers can drift behind if nobody owns upgrades, so a light policy and a dashboard of pinned versions are needed. The platform engineer is a single point of dependency during the first two weeks. CI cost is unknown until measured and could exceed the ceiling, in which case the nightly fallback weakens the fast feedback that is the whole point. If cross-repo changes later dominate the company's work, this path will not solve that, and a fuller monorepo move should be reconsidered; that is a deliberate deferral. Open questions: what share of breaking-change incidents originate in the three libraries, and how much test coverage the consuming services have today. Both facts would confirm or revise this recommendation.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2267,
+            "outputTokens": 1297,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0008884000000000001
+          },
+          "latencyMs": 7236,
+          "attempts": 1,
+          "costUsd": 0.0008884000000000001,
+          "findings": [
+            {
+              "where": "Migration plan: \"platform setup ... is about 8 engineer-days\" and \"Each of the five teams adds its contract job ... about 1 engineer-day per team, so roughly 5 engineer-days, of which only about half a day per team is stopped feature work\"",
+              "problem": "The answer never states how the total stopped feature work is calculated; it gives 5 teams x 0.5 day = 2.5 engineer-days of stopped work but says the total is 'well under one sprint' without showing the sprint length or that the 8-day platform setup does not also stop feature work for the teams whose libraries are being moved. The one-sprint limit is asserted, not demonstrated.",
+              "severity": "major",
+              "fix": "Show an explicit tally of stopped feature work per team and in total (platform setup disruption, library-repo changes, contract-job adoption), compare it against the sprint length, and state which portion of the 8-day platform setup stops feature work versus runs in parallel."
+            },
+            {
+              "where": "Migration sequencing: \"week two makes them blocking for library repos and turns on automated publishing\" alongside coverage audit gating blocking status",
+              "problem": "The plan makes contract jobs blocking for library repos in week two but the coverage audit that determines which consumers keep the blocking gate is not scheduled in the sequence, so it is unclear whether blocking is enforced before audits complete.",
+              "severity": "major",
+              "fix": "Add the coverage audit to the timeline explicitly and state that a consumer's gate becomes blocking only after its audit passes, with the dates for each."
+            },
+            {
+              "where": "Constraint on CI minutes: \"Total forced feature stoppage is well under one sprint\" and \"CI cost is unknown until measured\"",
+              "problem": "The answer recommends a path that its own analysis says cannot be costed, yet it asserts the middle path 'keeps spend close to today's level' as a deciding reason. That deciding reason is unverified against the stated budget concern.",
+              "severity": "major",
+              "fix": "Remove or qualify 'keeps spend close to today's level' as a decision reason, or provide a bounded estimate under explicit assumptions, and state that the CI-cost criterion is not yet met until the pilot measures it."
+            },
+            {
+              "where": "\"Propagation time drops from days of discovery to the length of one contract run.\"",
+              "problem": "This claim is unsupported: the answer does not state how long a contract run takes across consumers, and with a matrix of consumer suites run per library change the wall-clock could be substantial, especially when the fallback is nightly.",
+              "severity": "minor",
+              "fix": "State an estimated or measured contract run duration, or qualify the claim so the propagation improvement is expressed as a range contingent on suite runtime."
+            },
+            {
+              "where": "\"Consumers then upgrade by renewing a version pin on their own schedule ... the upgrade is already known to be safe because the consumer suites have run against that exact head.\"",
+              "problem": "This overstates safety: the suites ran against the unreleased head only in the library PR, and once the library is published and consumers pin later versions, the environment (other dependencies, consumer code changes since) may differ, so 'known to be safe' is not guaranteed.",
+              "severity": "minor",
+              "fix": "Qualify the claim: the contract run gives evidence of compatibility at the tested head, and consumers should still run their normal pipeline on the pin bump."
+            },
+            {
+              "where": "\"Consumers that pass keep the blocking gate. Consumers that fail ... their contract job runs as advisory only\"",
+              "problem": "The plan lets consumers with inadequate coverage run advisory-only, which means the exact late-breaking failure the migration is meant to fix persists for weakly covered consumers during the time-boxed test-writing period, and this residual risk is not quantified or assigned an owner.",
+              "severity": "minor",
+              "fix": "State which consumers are expected to be advisory-only, who owns the remediation deadline, and what the residual exposure is until the gap closes."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3074,
+            "outputTokens": 1877,
+            "cacheReadTokens": 1076,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0012566600000000002
+          },
+          "latencyMs": 6997,
+          "attempts": 1,
+          "truncated": false,
+          "words": 991,
+          "costUsd": 0.0012566600000000002,
+          "text": "Recommendation: take a middle path. Keep the 12 repositories as they are, but move the three shared libraries into a single shared-libraries workspace with one build and test pipeline, and change how consumers receive them. Consumers keep pinning to published versions, but every library change is tested against each consumer's real test suite at the library's unreleased head before any version is bumped. This is not a full monorepo migration, and it is not a pure 'stay multi-repo and tidy up', because the core pain is specific to the shared libraries and a targeted fix addresses it without moving every codebase.\n\nThe deciding reasons are these. First, the pain is concentrated: a library change takes days to reach consumers and breaks them late, after the version bump. That is a feedback-loop problem, not a repository-count problem, so a full monorepo would spend a large migration budget on the nine non-shared repositories that are not causing the complaint. Second, teams want to keep owning deploy schedules. A full monorepo tends to pressure shared release trains and a common CI gate, which cuts against that. Third, finance watches CI minutes; a monorepo that rebuilds everything on every commit raises the bill unless paired with affected-only builds, which is substantial engineering work. The middle path adds spend only where a library changes, but whether that keeps the bill near today's level is not yet established and must be measured.\n\nHow this fixes the shared-library problem specifically: today a library is versioned, published, and only then discovered to break consumers. The fix inverts that order. Each of the three libraries gets a consumer-contract job that runs the downstream services' existing test suites against the library's unreleased head, triggered by any change to the library. A breaking change fails in the library's own pull request, before a version is bumped, rather than days later in a consumer. Publishing is automated on merge, with semantic versioning checked by the same pipeline. Consumers then upgrade by renewing a version pin on their own schedule, which preserves team ownership, but the upgrade is already known to be safe because the consumer suites have run against that exact head. Propagation time drops from days of discovery to the length of one contract run.\n\nThis recommendation is conditional on a coverage check. The contract job is only a safety net if each consumer's suite meaningfully exercises the library's public surface. Before rollout, each team runs a short audit: list the library APIs its service uses and confirm a test touches each one. A consumer's contract gate becomes blocking only after its audit passes; until then its job runs as advisory only, with the gap stated on the dashboard so nobody mistakes a green run for proof. Consumers that fail the audit get a time-boxed task to add tests for the uncovered library calls.\n\nMigration plan and stopped feature work. Platform setup (workspace, moving three libraries without changing published package names, publish automation) is about 8 engineer-days, done by one platform engineer with part-time review. Of that, assume only the library-repo owners are disrupted: roughly 2 engineer-days of stopped feature work across the teams that own the three libraries, the rest running in parallel with feature work. Each of the five teams adds its contract job and runs the coverage audit: about 1 engineer-day per team, of which about half a day is stopped feature work, giving 2.5 engineer-days across five teams. Test writing for weak consumers, up to 3 engineer-days per team, is treated as ordinary backlog rather than stopped work. Tallied, forced stoppage is roughly 4.5 engineer-days across the company, which is under one sprint of stopped work for the whole organisation if a sprint is ten working days for each team. Sequencing: week one sets up the workspace and adds contract jobs as non-blocking, and each team begins its coverage audit. Week two completes audits, switches each passing consumer's gate to blocking, and turns on automated publishing for the library repos. Deploy ownership is untouched: each team still deploys on its own schedule, and the only team decision is when to adopt a new library version.\n\nCI cost, concretely. The added cost is the consumer-contract jobs, which run on library changes rather than on every commit in every repo. Forecast before rollout: minutes per library change, times consumers per library, times expected library changes per month, compared with the current monthly CI bill. The current bill and library change rate are not in the brief, so the ratio cannot be stated yet, and the CI-cost criterion is not met until one month of pilot runs measures it. To contain it, scope each contract job to the consumers of the library being changed, cache dependencies, and cap the matrix. If the forecast exceeds an agreed ceiling, the fallback is to run the full consumer set nightly instead of on every library pull request, trading a longer feedback loop for lower cost.\n\nRisks and costs of this recommendation, stated plainly. It does not eliminate multi-repo overhead: there are still 12 repositories, separate pipelines and duplicated tooling, and cross-cutting changes touching many repos stay slow. It depends on consumer coverage, handled by the audit above, but thin suites will need real investment. Version pinning means consumers can drift behind if nobody owns upgrades, so a light policy and a dashboard of pinned versions are needed. The platform engineer is a single point of dependency during the first two weeks. CI cost is unknown until measured and could exceed the ceiling, in which case the nightly fallback weakens the fast feedback that is the whole point. If cross-repo changes later dominate the company's work, this path will not solve that, and a fuller monorepo move should be reconsidered; that is a deliberate deferral. Open questions: what share of breaking-change incidents originate in the three libraries, and how much test coverage the consuming services have today. Both facts would confirm or revise this recommendation.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00492682,
+    "elapsedMs": 37321,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 991,
+  "wordBudget": 900
+}

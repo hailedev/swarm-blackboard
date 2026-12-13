@@ -1,0 +1,31 @@
+{
+  "problemId": "monorepo-decision",
+  "alias": "haiku",
+  "run": 1,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:10:49.077Z",
+  "spentUsd": 0.000917,
+  "text": "Recommendation: take a middle path. Keep the twelve repositories, but move the three shared libraries and their direct consumers into a single workspace-style monorepo (or a monorepo-of-libraries) with one build graph, and fix the propagation problem by making shared-library changes visible to consumers in the same pull request rather than after a version bump. Do not migrate all twelve repositories into one tree. The full monorepo would deliver the strongest cross-repo atomicity, but it would cost more than one sprint of stopped work, would force a single CI pipeline and a shared release cadence that conflicts with teams owning their own deploys, and would multiply CI minutes on every change. The narrower move captures most of the benefit where the pain actually is.\n\nThe deciding reasons are these. First, the pain is concentrated: the complaint is that shared-library changes take days to reach consumers and break them late. That is a dependency-graph and feedback-loop problem, not a general argument against separate repositories, so the fix should target the shared libraries. Second, the one-sprint limit and the team-ownership requirement rule out a big-bang monorepo migration, since rewriting history, tooling, and access controls across twelve repositories and five teams is far larger than a sprint. Third, finance watches CI minutes, and a monorepo that rebuilds everything on every commit is the most expensive shape available, so the middle path must be designed to avoid that.\n\nThe shared-library fix works as follows. The three libraries move into one monorepo directory with a workspace tool that understands the TypeScript and Go module graph and can compute which consumers are affected by a change. When an engineer edits a library, the pull request automatically builds and tests the library and each affected consumer against the library's working copy, not against a published version. Consumers that break are caught in the same review, before anything is published. The libraries are then published from the monorepo on a tagged release, and consumers keep their existing version pins, so a consumer team is never forced onto a new library version it did not choose. The propagation delay disappears because the test of a consumer against the new library happens at change time, and the late break disappears because a broken consumer blocks the library merge rather than surfacing after a bump.\n\nThe plan fits within one sprint of stopped feature work by using a parallel, incremental approach. In week one, the platform owner builds the workspace configuration and the affected-graph test runner for the three libraries and their direct consumers only, with no team paused and no code moved yet; this runs alongside normal work, and roughly two engineers spend part of the time. In the first half of the sprint, the library source is moved in with history preserved using a subtree-style import, and each repository keeps its own CI job for its own deploys. Feature work pauses only for the short window when a consumer repository is repointed from the published package to the in-monorepo workspace, which is a dependency-line change and a one-day task per consumer, staggered by team so that at most one team is blocked at a time. Total stopped feature work is therefore about a few engineer-days per team, well under one sprint, though it is not zero, and the plan must be tracked against that budget.\n\nDeploy ownership is kept as follows. Each of the twelve repositories keeps its own deployment pipeline, environments, and release schedule; the monorepo change affects only where shared-library source and its test runs live. The libraries themselves get a single release process owned by the platform group, but consumer teams decide when to adopt a new library version, so no team's deploy is triggered by another team's merge. Deploy pipelines in consumer repositories are unchanged, which is the main reason this approach respects the constraint.\n\nCI cost is the real risk of this recommendation and must be managed explicitly. A monorepo with affected-only builds keeps cost roughly proportional to the change, but the workspace tooling adds overhead, and a poorly scoped graph can rebuild far more than needed. The plan should set a concrete budget: measure current CI minutes per week per repository before the change, cap the monorepo job at the same order of magnitude, enable remote build caching so unchanged targets are not rerun, and review the bill at the end of the first month. If the affected-graph runs cost more than the saved rework, the expected outcome is that finance sees a modest increase, not a large one, and the team should tighten the cache and scope rules before expanding further.\n\nOther risks and open questions. The affected-graph tooling for mixed TypeScript and Go is the least proven piece, and it may need custom configuration; the one-sprint estimate assumes it works with modest effort, which should be validated in week one before committing. Consumers outside the monorepo, including any external users of the published packages, still see versions, so the release discipline for those must remain strict. Two repositories may have dependencies beyond the three libraries that will still propagate slowly. The middle path also leaves some duplication of tooling across the remaining repositories. Finally, if the company later wants the full monorepo, this design is a reasonable stepping stone, but that decision should be revisited on evidence rather than assumed.",
+  "words": 888,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2694,
+    "usage": {
+      "inputTokens": 1055,
+      "outputTokens": 1623,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.000917
+    },
+    "latencyMs": 10189,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

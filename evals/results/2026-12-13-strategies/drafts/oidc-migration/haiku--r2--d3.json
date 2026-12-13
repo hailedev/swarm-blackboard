@@ -1,0 +1,31 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku",
+  "run": 2,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:13:35.946Z",
+  "spentUsd": 0.000875,
+  "text": "Recommendation: migrate in a strangler pattern, not a cutover. Put the hosted OIDC provider in front of the monolith's login, let it verify credentials lazily through a migration hook that checks the existing bcrypt hash on first login and then stores the user in the provider, and keep the monolith's session store and login code intact until the very end. Every step is a feature flag or a configuration change that can be rolled back inside an hour, and the point of no return is deliberately placed late in the quarter, after a long soak period in which both systems are demonstrably healthy.\n\nStep 1 (weeks 1-2): Inventory and instrumentation. Count active users, confirm every password is bcrypt with a known cost factor, record login volume by hour, and emit metrics for login success, failure and session creation. At the end of this step nothing user-facing has changed, and the only thing that is true is that the team knows the shape of the traffic. Step 2 (weeks 2-4): Stand up the provider in a staging tenant, configure an OIDC client, and build the migration hook that accepts a username and password, verifies against the bcrypt hash in a read-only copy of the user table, and on success creates the user in the provider with the same identifier. Test with synthetic accounts. At the end of this step production still uses only the monolith login.\n\nStep 3 (weeks 4-5): Add OIDC as an optional login path behind a flag, for internal staff and a small beta cohort. The monolith's login form stays the default. Rollback is flipping the flag off, and any user already migrated keeps their provider account but simply stops being routed there. Step 4 (weeks 5-8): Enable the migration hook for everyone in gradual cohorts, by percentage or account ID range, while the monolith continues to accept its own password checks. Each user migrates the first time they log in through the new path, so no bulk export of hashes is needed and no password is ever reset. Monitor for hook latency, verification failures and duplicate-account errors, and roll back a cohort by disabling the flag for it.\n\nUsers who never log in during the quarter are the main concern. Their credentials remain only in the monolith's table, and that remains true and valid, so nothing breaks for them. Before the point of no return, run a scheduled background job that, for inactive users, either leaves them on the monolith login or, if the provider supports it, imports the bcrypt hash directly so the provider can verify it later; confirm the provider accepts imported bcrypt hashes at the chosen cost factor before relying on this. Dormant accounts that never return can be handled by the hook on their next login, which is the cleanest path, so the plan should accept that a small tail of users may remain unmigrated and that the hook must stay in place indefinitely rather than being removed on a schedule.\n\nSessions during the transition: the monolith keeps its server-side sessions for users who log in there, and users who log in through OIDC receive a provider session and an application session the monolith issues after validating the ID token. Both systems must agree on logout. A logout initiated in one should invalidate the other, which means implementing back-channel logout or, more simply for a first release, making the monolith's session check also consult the provider's token introspection or a short-lived token lifetime. Accept that a user may briefly be logged in on both systems during the overlap and that this is harmless, provided refresh behaviour and session timeouts are configured identically in both places so the two lifetimes do not drift apart.\n\nPoint of no return: the moment the monolith stops accepting its own password checks for migrated users, or when the bcrypt table is deleted. Do not reach it in one step. First disable password login for cohorts that have fully migrated while keeping a fallback for everyone else, then run the soak for at least two weeks with zero hook failures and no rising support tickets. Only then remove the monolith's password form for all users, and only after a final verification that every active account exists in the provider. Keep the bcrypt table as a read-only archive for at least a retention period before deletion, since reverting to it is the only way to recover credentials if the provider fails catastrophically.\n\nCleanup after the point of no return: remove the monolith's login and password-change code paths, delete the server-side session store once nothing depends on it, remove the feature flags and cohort logic, and then, much later and under the retention policy, drop the bcrypt column. Keep the migration hook running until the inactive-user tail is either gone or accepted as permanent. Caveats and open questions: the provider's import hook semantics, its rate limits during bulk migration, whether it supports the existing bcrypt cost factor, how password changes made in one system propagate to the other during overlap, and whether the company's compliance rules allow keeping an archive of hashes. Each of these should be answered in step 2 before any production user is touched.",
+  "words": 866,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1015,
+      "outputTokens": 1547,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.000875
+    },
+    "latencyMs": 9506,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

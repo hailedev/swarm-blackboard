@@ -1,0 +1,80 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:53:16.638Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "To address the retention requirements for this B2B SaaS company, we must establish a policy that balances GDPR’s storage limitation principle with the practical constraints of a six-engineer team and a 30-day deletion contract. The core strategy relies on differentiating between active processing data and archival evidence, using logical suppression as the primary mechanism to honor termination requests while maintaining necessary security logs for the required duration.\n\nApplication logs must be retained for exactly 7 days. These logs contain user identifiers and free text, making them high-risk personal data under GDPR. Retaining them longer than a week offers diminishing returns for operational troubleshooting while significantly increasing privacy exposure. A seven-day window allows engineers to investigate immediate service outages or performance anomalies but ensures that sensitive user input is purged quickly. This short duration aligns with standard log rotation cycles, minimizing the engineering overhead required to manage retention.\n\nInfrastructure logs containing IP addresses should be retained for 30 days. While IPs are considered personal data in the EU when linked to an individual subscriber, they are primarily useful for forensic analysis of recent security incidents like brute-force attacks or DDoS events. A 30-day window provides sufficient time to investigate most short-term threats while ensuring that long-term tracking is prevented. This period also creates a clean break with the customer termination promise, as logs beyond this point are aged out automatically.\n\nAudit logs must be retained for 12 months to satisfy the security lead’s requirement and provide a defensible record for potential legal disputes or regulatory audits. These logs typically record system events such as login attempts or configuration changes rather than free text user input. The one-year retention aligns with common statute of limitations for civil liabilities in many jurisdictions. To enforce this, audit logs should be written to an immutable storage bucket (WORM) with a lifecycle policy that automatically deletes entries after 365 days, preventing accidental or malicious alteration.\n\nDatabase backups must remain on a 90-day retention cycle, consistent with current infrastructure capabilities. This allows for point-in-time recovery in case of accidental deletion or corruption. However, the existence of these backups creates a conflict with the contractual promise to delete customer data within 30 days of termination, as physical deletion from immutable historical snapshots is often technically infeasible without restoring and rewriting large datasets.\n\nThe 30-day deletion promise is honored through logical suppression rather than immediate physical erasure from all storage layers. Upon customer termination, the primary database record is immediately flagged as 'deleted' or anonymized. For application logs and infrastructure logs that already exist, specific PII fields (such as user IDs or emails) are hashed or masked within the next log aggregation cycle. For database backups retained up to 90 days, we implement a suppression registry: the customer’s unique identifier is flagged in a central lookup table. Any automated restore process involving this ID triggers an immediate anonymization script before the data becomes active again. This ensures that no usable copy of the terminated customer's data exists outside the suppressed state.\n\nBecause physical deletion from 30-day-old backups is operationally heavy, we rely on the GDPR concept of 'Restriction of Processing' under Article 6(1)(c) and Article 17(3). We claim that the data is technically available but legally inaccessible for any purpose other than legal defense or regulatory inquiry. This is distinct from erasure; we argue that the restriction renders the data effectively useless for business purposes, satisfying the spirit of the deletion promise within technical limitations.\n\nThe GDPR concepts underpinning this policy are Storage Limitation (Article 5(1)(e)) and Integrity and Confidentiality (Article 5(1)(f)). Storage Limitation justifies the short retention periods for application and infrastructure logs by asserting that longer retention is not necessary for the purposes of troubleshooting or security. Integrity and Confidentiality justify the encryption, hashing, and suppression mechanisms as appropriate technical measures to protect data against unauthorized access during the interim retention periods.\n\nAutomated enforcement is achieved through Infrastructure-as-Code (IaC). Log rotation policies for application logs (7 days) and infrastructure logs (30 days) are defined in version-controlled scripts (e.g., Terraform or CloudFormation) and deployed via CI/CD pipelines. Backup retention is enforced by the database provider’s native settings or a scheduled cron job deleting snapshots older than 90 days. Audit log immutability is enforced at the storage layer through bucket policies.\n\nTo prove that these mechanisms ran without a dedicated compliance team, the engineering team must maintain an 'Audit Trail of Audits.' Every automated expiration event should generate a lightweight metadata log indicating that data was suppressed or deleted according to schedule. Additionally, quarterly health checks verify that retention settings have not drifted from the IaC templates. Monthly reports from cloud providers confirming backup counts and log ages provide objective evidence of compliance.\n\nWe are not claiming full GDPR Article 17 erasure in all physical remnants for the 30-day window, as this is technically infeasible with immutable backups without breaking recovery capabilities for other customers. We claim only that data is functionally suppressed and restricted within that period. Furthermore, we do not claim compliance for US legal holds; if litigation arises, deletion must be paused manually, documented separately, and the retention clock stopped until the hold is lifted.\n\nThis policy ensures that high-risk free text is purged quickly (7 days), infrastructure metadata is retained only as long as necessary for security forensics (30 days), and audit evidence is preserved for legal defense (12 months), while backups are limited to a recovery window (90 days). The logical suppression mechanism bridges the gap between contractual obligations and technical reality, allowing the team to demonstrate accountability through automated logs and IaC version history.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "void",
+        "words": 150,
+        "costUsd": 0,
+        "latencyMs": 2644,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 788,
+        "costUsd": 0,
+        "latencyMs": 15184,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1072,
+        "costUsd": 0,
+        "latencyMs": 19636,
+        "calls": 1
+      },
+      {
+        "index": 4,
+        "outcome": "answered",
+        "words": 1222,
+        "costUsd": 0,
+        "latencyMs": 22453,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 5012,
+        "outputTokens": 1187,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 22644,
+      "attempts": 1,
+      "truncated": false,
+      "words": 931,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0,
+    "elapsedMs": 82561,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 931,
+  "wordBudget": 900
+}

@@ -1,0 +1,31 @@
+{
+  "problemId": "local-first-sync",
+  "alias": "haiku",
+  "run": 1,
+  "index": 3,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:05:35.642Z",
+  "spentUsd": 0.0008942,
+  "text": "Recommendation: store each note on the device in an embedded local database (SQLite, with the Rust or native bindings each platform supports) as a structured record holding the text as a CRDT-backed document, with attachments kept as content-addressed blobs on the filesystem and referenced by hash from the database. Build sync around an operation log that is replicated peer-to-peer or through a dumb file or object store first, and treat the hosted service later as just another replica that happens to be always online. Use a text CRDT (for example Automerge or Yjs-style sequence CRDTs) rather than last-writer-wins or manual three-way merge, because the stated requirement is that two devices editing the same note before connecting must not lose text, and a CRDT guarantees convergence without a central arbiter.\n\nWhy this storage choice: SQLite is mature on phones and laptops, supports transactions and full-text search, and handles the metadata (note list, ordering, tags, attachment references) that a CRDT document store does not need to own. Rejected alternatives: storing whole notes as flat JSON or Markdown files makes concurrent edits a file-level conflict and gives no structure for merging; a pure document database tied to one vendor's sync engine couples the app to a service the team has not yet built and to its pricing and lock-in; storing attachments inside the database bloats it and makes 10 MB blobs expensive to rewrite, so they stay as files keyed by SHA-256. Attachments are immutable once written, which means they sync as independent content with no merge at all; only the reference (note to attachment hash) is a mutable field, and it is handled by the same log as text.\n\nSync strategy: every change is recorded as an operation with a device identifier, a Lamport or hybrid logical clock, and the note identifier, appended to a local log. Devices exchange the operations they have not seen, using vector clocks or version vectors to compute the difference. The transport is pluggable. For the first release the transport can be a user-chosen folder in iCloud Drive, Syncthing, or a QR-code or local-network exchange, so no server exists and no data is stored by the team. Because the protocol is the same regardless of transport, the hosted service later only needs to accept and serve operation batches authenticated per account. Conflict reconciliation is automatic: concurrent insertions and deletions in the text merge deterministically, so the user never sees a blocking dialog for text. What the user does see is a subtle, honest signal: if two devices edited the same paragraph, the note shows both insertions interleaved in a way they can correct, and a small history view lets them restore a prior state. Only true semantic conflicts, such as one device deleting a note while another edited it, surface as a visible choice: keep the edited note, or keep it deleted.\n\nMigration path: the key decision is that the log format and identifiers are fixed in version one. Every note from day one already has a stable ID, a device-independent operation history, and content-addressed attachments. When the hosted service arrives, existing users sign in, and their local log is uploaded as a batch to the service, which merges it with any other devices' state using the same CRDT rules. The app does not ask the user to export or import anything; it simply gains a new transport and a new account screen. Users who never sign in keep working exactly as before. The versioned schema and log format should include a version number from the start, so that upgrades in either direction are handled by the app rather than by the user.\n\nRisks and how to detect them early: First, CRDT document size and performance: text CRDTs keep tombstones and history, so long-edited notes can grow and slow loading. Measure by generating realistic editing traces (thousands of edits, multiple devices) and tracking load time and file size before launch; set a compaction policy and test it. Second, attachment transfer over unreliable transports: 10 MB blobs over flaky networks may stall or corrupt. Test with throttled connections and interrupted transfers, verifying hashes on arrival and resuming partial transfers. Third, clock and ordering bugs: wrong or skewed clocks can misorder concurrent operations. Add property-based tests that generate random interleavings across three simulated devices and assert convergence and no lost characters, run continuously in CI. Fourth, the transport choice may turn out to be the real product problem: users may find folder-based sync confusing. Watch support tickets and a few observed setup sessions in the first two months. Fifth, the hosted service may need features the log does not support, such as access control or sharing, which would force a format change. Mitigate this by reviewing the planned sharing model with the protocol design before the format is frozen, and by reserving fields in the log for account and permission metadata. Open questions for the team: whether end-to-end encryption is required from day one (it constrains the format and key management, so it is cheaper to decide now), and how much of the CRDT library's maintenance risk they are willing to take on versus writing a narrower merge for plain text only.",
+  "words": 863,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 987,
+      "outputTokens": 1591,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008942
+    },
+    "latencyMs": 9984,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

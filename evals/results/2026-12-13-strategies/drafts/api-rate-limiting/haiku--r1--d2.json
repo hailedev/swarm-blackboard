@@ -1,0 +1,31 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku",
+  "run": 1,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:06:03.688Z",
+  "spentUsd": 0.0008414,
+  "text": "Recommendation: implement a token bucket per customer (and per key, if needed), with capacity equal to the plan's per-minute allowance and a refill rate of that allowance divided by sixty seconds. Enforce it locally in each region using a per-region share of the quota, backed by a shared store that is consulted asynchronously rather than on the request's critical path. Fail open when the store is unavailable, with a local fallback limit so the API keeps serving. This meets the five-millisecond budget and the availability requirement, at the cost of some accuracy across regions that must be stated honestly.\n\nAlgorithm. A fixed-window counter (e.g. 600 per calendar minute) is simple but lets a client send 1,200 requests in two seconds across a window boundary, and it cannot distinguish a burst from sustained overuse. A sliding-window log is accurate but stores every timestamp, which is costly at 6,000 requests per minute per customer. A leaky bucket smooths output and would penalise a scheduled job that legitimately wants its whole minute immediately. A token bucket fits bursty clients: an idle client accumulates up to a full minute's allowance, so a job can spend 600 tokens in two seconds, then wait for refill. Its state is only two numbers (tokens and last-refill timestamp), so the storage and computation per request are constant and small. The trade-off is that a client can exhaust its full capacity in one spike, so the bucket capacity is itself a policy choice; I would cap it at the per-minute allowance and not allow larger bursts.\n\nWhere state lives and how regions share quota. Each request performs a local check against an in-process bucket, which costs microseconds. Each region holds a share of the customer's quota (for example one third of the allowance, or a weighted share based on recent traffic observed in each region). Regions periodically (every 100 to 500 ms) reconcile with a shared store such as a regional-replicated key-value store, exchanging consumed counts and rebalancing shares. Because a client's requests may land anywhere, the sum of regional admissions can exceed the true limit by up to the amount consumed in one reconciliation interval plus the imbalance between shares. For a 600-per-minute customer reconciling every 250 ms, the worst-case overshoot is on the order of a few tens of requests in a burst, which is roughly 5 to 10 percent of the minute's allowance; a rebalancing lag can make one region reject while another has headroom, so a client may see early 429s even while under its total limit. These are the design's real errors and they are bounded by the reconciliation interval, not eliminated.\n\nStore failure. The shared store is never on the synchronous request path. If it is slow, the reconciler backs off and regions keep enforcing their last-known shares, which is safe because the local bucket still applies. If it is entirely unreachable for longer than a grace period (say 30 seconds), each region falls back to a conservative static local limit, roughly the customer's share divided by the region count, and logs the degradation. We deliberately fail open for paying customers so a limiter outage never becomes an API outage, accepting that overuse may occur during the outage. Free-tier clients may fail closed at a low threshold, because their abuse risk is higher and their traffic is less important. Store operations carry a timeout of a few milliseconds so the limiter can never stall a request.\n\nWhat clients see and how they learn limits. Every response carries headers: RateLimit-Limit (the plan's per-minute allowance), RateLimit-Remaining (the regional bucket's tokens, rounded down, with a note that it is a regional estimate), and RateLimit-Reset (seconds until the bucket is full again). When a request is rejected, the API returns 429 Too Many Requests with a Retry-After header computed from the time until one token refills, typically under a second for a drained bucket, rather than the full minute. Clients should retry with exponential backoff and jitter, honouring Retry-After as a floor. Because remaining counts are regional estimates, clients must treat them as hints, not guarantees.\n\nCaveats and open questions. The design overshoots by a bounded margin and may under-admit near limits; the team should measure both against real traffic before committing to a plan-enforcement SLA. Open questions: how large a fallback limit each region should use during store outage, whether the reconciliation interval should adapt to traffic, and whether billing-grade accuracy is required, since if it is, a stricter centralised counter would be needed and the latency budget would have to be revisited.",
+  "words": 757,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2696,
+    "usage": {
+      "inputTokens": 1054,
+      "outputTokens": 1472,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008414
+    },
+    "latencyMs": 8804,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

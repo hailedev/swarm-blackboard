@@ -1,0 +1,72 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "sample",
+    "alias": "haiku",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:07:50.195Z",
+  "spentUsd": 0.0019113499999999998,
+  "outcome": "answered",
+  "text": "Recommendation: run a six-week programme that first makes flakiness and CI time measurable, then diagnoses the root causes of flaky tests before changing any of them, then fixes the highest-yield causes in a fixed order, and finally installs a quarantine-and-budget rule so the suite cannot quietly decay again. Spend the two engineer-weeks roughly as 0.5 week on measurement and diagnosis, 1.0 week on fixes, 0.25 week on CI restructuring, and 0.25 week on guardrails and handover. Keep the rest of each engineer's time on features. The goal is not a perfect suite but one in which a red build means a real defect again and a full run finishes well under 45 minutes.\n\nWeek one is baseline measurement and costs about two engineer-days. Pull 60 to 90 days of CI history and record, for every run, pass or fail, per-stage duration, and the names of failing tests. Define a flaky failure precisely: a test that fails in a run and passes when re-run alone against the same commit. Compute the share of failed runs whose failures are all flaky in this sense; the team reports about 8 percent, and that figure must be confirmed because every target depends on it. Also record the median and 90th-percentile end-to-end time (reported as 45 minutes), time per level (unit, integration, browser), the number of whole-pipeline re-runs per week, and the engineer-hours those re-runs and waits consume. Add per-test duration logging so slow tests become visible. Store these in a dashboard the whole team can see; the week-six numbers are judged against it, not against aspiration.\n\nTargets at week six, measured against the week-one baseline: the flaky-failure rate falls from about 8 percent of runs to at most 2 percent, with a stretch goal of under 1 percent; no test flakes more than twice in the final two weeks; the blocking suite contains zero known flaky tests, and anything still flaky sits in quarantine with an owner and a date; median pipeline time falls from 45 minutes to about 20 minutes and p90 to under 30 minutes; whole-pipeline re-runs fall to near zero, counted directly from CI logs; and a red build is investigated within one working hour in at least 90 percent of cases, checked by sampling ten red builds a week.\n\nDiagnosis comes before any fix, because fixing by guesswork wastes the budget. Rank tests by flake count over the history window and take the top 40 or so, which usually covers most flaky failures. For each, reproduce the failure: run it 50 to 100 times in isolation, again in full-suite order, and under parallel load, with randomised test order to expose ordering dependence. Capture the error, stack trace, timing, worker and environment. Then tag each test with one cause: shared mutable state (database rows, globals, caches, files, cached auth tokens); timing and ordering (fixed sleeps, bare timeouts too short for CI, clock or timezone assumptions); async or race conditions, either in the test or in the product code under test; external dependencies (real network calls, third-party sandboxes, rate limits); resource contention (browser memory, CPU starvation from parallel workers). Have a second engineer spot-check the classification of the top ten. A single cause per test is what tells you which intervention pays back, and it stops the common failure of rewriting the same test three times. Flakes that prove to be genuine product races should be filed as defects and not suppressed.\n\nInterventions, in order, with estimated engineer cost. First, quarantine the worst offenders (about 0.1 week): move tests with a flake rate above 5 percent over the window into a non-blocking job that still runs and reports, so the blocking build stops lying immediately. This is the cheapest and largest trust gain. Second, fix shared state and isolation (about 0.4 week), since one shared resource often causes many flakes: per-test transactions or fresh fixtures, reset globals, unique test data. Third, replace fixed sleeps and brittle UI waits with explicit waits on conditions (about 0.3 week), prioritised in the browser suite, which usually holds most timing flakes. Fourth, stub or record external network calls in integration tests (about 0.2 week). Fifth, rebalance browser parallelism and sharding (about 0.1 week) only if the contention classification shows starvation. Product races found in diagnosis are tracked as product defects with their own priority, not absorbed into this budget. Each quarantined test gets a fix-or-remove decision: fix it if the behaviour matters. A test may be deleted only if another test covers the same behaviour, which you verify by mapping its assertions, or if the behaviour no longer exists; log the reason for every deletion.\n\nCI time reduction runs alongside the fixes and costs about 0.25 week. Split the pipeline so that fast unit tests run first as a gate and fail fast, then integration and browser tiers run in parallel. Shard the browser suite across workers using historical durations so the slowest shard sets the wall-clock time. Cache dependency installs and build artefacts keyed on lockfile hashes. On pull requests, run only tests affected by the change where the tooling supports it, with the full suite on the main branch and nightly. Target the slowest ten percent of tests using the week-one duration data, since they typically dominate elapsed time. Remove duplicate coverage between the integration and browser tiers, but only under the deletion rule above. Measure each change so you know which one actually shortened the critical path, and treat the browser shard count as the main variable to tune.\n\nCaveats and open questions. The 8 percent and 45-minute figures come from the team's own report and must be verified in week one, since they drive every target. If the two-engineer-week budget proves too small, cut the sharding and caching work first and keep the quarantine and shared-state fixes, because those deliver the trust gain. If diagnosis shows the test database or CI runners are the root cause, the infrastructure work may need another team and the budget may need extending. Some flakes will come from real races in product code; those will be exposed rather than cured and may need fixing outside this budget. Agree the two-week allocation with the product lead up front, because feature work competes for the same engineers. Confirm that quarantining is acceptable to the release process for the duration, since a quarantined test that covered a real regression is a risk the team knowingly accepts.\n\nKeeping the suite healthy afterwards depends on one rule, enforced in review and CI: a test that fails without a code change is quarantined within one working day and must be fixed or formally removed within five working days, and it is never simply re-run to turn a build green. Quarantine is allowed only with an owner and an expiry date, and any quarantine older than two weeks is escalated. A new test must pass repeated runs (for example ten or twenty) in its pull request before merge, and any new browser test must justify why it cannot be a unit or integration test and must use explicit waits and isolated data. Keep a dashboard of flake rate, quarantine size and pipeline time, reviewed in the weekly engineering meeting, with an alert if the flake rate exceeds 2 percent over a rolling two-week window. Assign a rotating triage owner each sprint and reserve roughly 10 percent of sprint capacity for suite maintenance so it does not compete silently with features. A rise in any of these numbers is treated as a defect in the process, and that is what keeps a red build meaning something.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1073,
+        "costUsd": 0.0011223,
+        "latencyMs": 12375,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1199,
+        "costUsd": 0.0012033,
+        "latencyMs": 13262,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1006,
+        "costUsd": 0.0010942999999999999,
+        "latencyMs": 11906,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 6921,
+        "outputTokens": 2419,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.0019113499999999998
+      },
+      "latencyMs": 10172,
+      "attempts": 1,
+      "truncated": false,
+      "words": 1262,
+      "costUsd": 0.0019113499999999998
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.005331249999999999,
+    "elapsedMs": 47715,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 1262,
+  "wordBudget": 900
+}

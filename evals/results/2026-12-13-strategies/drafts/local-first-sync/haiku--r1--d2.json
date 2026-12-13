@@ -1,0 +1,31 @@
+{
+  "problemId": "local-first-sync",
+  "alias": "haiku",
+  "run": 1,
+  "index": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:05:25.655Z",
+  "spentUsd": 0.0008552000000000001,
+  "text": "Recommendation: store each note as a local document in an embedded database on the device (SQLite for the metadata and text, with attachments held as content-addressed blobs on disk), and model every note as a CRDT-backed document that is replicated between devices through a sync protocol that is peer-to-peer or relay-based from day one. Start the first release with no server by letting devices sync directly when they can reach each other (local network, or via a relay the team can add later), and make the hosted service simply another peer that happens to be always online. Because the sync layer is the same whether the other end is a phone or a hosted node, nothing about the on-device format has to change when the paid service launches.\n\nOn-device storage: SQLite is the pragmatic default on phones and laptops because it is mature, transactional, available on every platform, and easy to back up. Store text as a serialized CRDT state (a Yjs or Automerge-style document) in a row per note, so that the operation history needed for merging is preserved rather than discarded at each save. Attachments up to 10 MB should not live inside that row; store them as files addressed by the hash of their contents, referenced from the note, so that they sync independently and deduplicate. Rejected alternatives: plain files per note are simple but make atomic multi-note updates and indexing awkward; a pure key-value store lacks query support; a server-first database such as Postgres or Firestore fails the offline requirement outright; and storing last-write-wins text without history cannot merge concurrent edits without losing one side, which is the outcome the customers explicitly refuse.\n\nSync strategy: each device keeps a log of changes per note and exchanges only the operations the other side has not seen, using version vectors to track what each replica knows. This makes sync incremental, resumable after dropped connections, and idempotent, so a half-finished sync cannot corrupt state. Sync is never a precondition for editing; the app writes locally first and reconciles opportunistically.\n\nConcurrent edits: when two devices edit the same note offline, the CRDT merges the character-level operations deterministically, so both users' insertions survive and no text is silently dropped. Most conflicts therefore resolve with no user involvement at all. What the user sees should be honest about the rare cases a merge cannot express, such as one device deleting a note while the other edits it, or a structural change to an attachment. For those, keep both versions, show the merged result with a visible note saying an edit from another device was combined, and offer a simple choice to keep the deletion or restore the edits. Never present a dialog for ordinary typed text; the point of the design is that the common case needs no decision.\n\nMigration from no server to hosted: the trick is to make the first release already speak the sync protocol and already store CRDT state, so the hosted service is a configuration change rather than a data migration. Concretely, ship v1 with the sync protocol implemented and a pluggable transport, initially direct device-to-device or a free relay. When the hosted service launches, users opt in by adding an account; their existing local documents are uploaded as ordinary sync operations, and the server merges them exactly as it would merge another phone. Existing users do not notice because nothing on disk changes, and the local data is never rewritten into a new schema. Keep the on-device schema versioned from the first release so any future change is an in-place, forward-only migration that runs at app start.\n\nRisks: the biggest is CRDT document size and performance. Operation history grows with editing, so a heavily edited note can become large and slow to load, and attachments of 10 MB in a sync protocol can make first sync expensive on mobile data. Second, CRDT libraries have evolved quickly and a format change or abandoned library would be costly. Third, peer-to-peer sync without a relay makes the first release harder to support, since many users will never have two devices on the same network. Fourth, the team may underestimate the UX of the rare unresolvable conflicts.\n\nHow to find out early: build a benchmark with realistic notes (thousands of edits, a few hundred KB of text) and measure load time, memory, and on-disk size after a month of simulated editing; plan a compaction step and measure it. Test attachment sync on a throttled mobile connection and track bytes transferred per sync. Run a closed beta with pairs of devices and log every conflict that reaches the user, counting how many are ever resolved in the way a human would expect. Pin the CRDT library version and write a fixture test that round-trips a saved document across each release, so a format break is caught in CI rather than by customers. If the size or conflict metrics look bad within the first two months, the fallback is to keep CRDTs for text only and use a simpler replicated log for attachments, which the same storage layout already accommodates.",
+  "words": 848,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 987,
+      "outputTokens": 1513,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0.0008552000000000001
+    },
+    "latencyMs": 9338,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0
+  },
+  "outcome": "answered"
+}

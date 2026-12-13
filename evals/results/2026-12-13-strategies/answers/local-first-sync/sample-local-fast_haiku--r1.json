@@ -1,0 +1,72 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:23:00.072Z",
+  "spentUsd": 0.00146315,
+  "outcome": "answered",
+  "text": "Recommendation: store each note as a single Yjs document (a CRDT) persisted in SQLite on every platform, with attachments kept as files on disk referenced by content hash from the note's metadata. Sync is a transport-independent exchange of Yjs update logs over a simple adapter interface, so the first release can ship with a directory-based target and the hosted service later swaps in an HTTPS backend without changing the stored format. The app is always fully usable offline; sync only moves updates that already exist locally.\n\nStorage choice. SQLite is the right container: it is available on iOS, Android and desktop, gives atomic writes that survive crashes mid-edit, and lets the app index and query notes by title, date and tags. Each note row holds the serialized Yjs state (the full document encoded as an update) plus a small set of plain-text fields for search. Attachments up to 10 MB do not belong inside the database, because blobs that size bloat the file, slow every query and make backup and sync payloads awkward. Store them as files named by SHA-256 hash and reference them from the CRDT document, so a note's text sync payload stays small and attachments transfer separately and resumably.\n\nAlternatives rejected. A document store such as Realm or Core Data gives good local persistence but no merge semantics, so concurrent text edits would need custom and error-prone reconciliation that two developers cannot afford to maintain. Whole-file sync with Dropbox-style binary diffs loses inline edits: if both devices change the same paragraph, one copy silently wins. Peer-to-peer mesh sync across iOS, Android and desktop APIs is a substantial engineering project in its own right and is not needed for a first release that can use a shared folder or a file export as a transport.\n\nSync and concurrent edits. Each device appends Yjs updates to a per-note log and can always apply a remote update in any order; the CRDT guarantees both devices converge to the same text. If two people type into the same spot offline, both insertions survive and appear in a deterministic order decided by client IDs, so no typed character is discarded. Deletions also merge cleanly. Because nothing is dropped, the automatic merge is the normal path and the user should not face a dialog for ordinary edits.\n\nWhat the user sees. For text, the merged note is shown directly, with a subtle marker on the regions that came from a concurrent edit and a Recent Changes view that lists what arrived from the other device and when. Conflicts that a CRDT cannot express as text, such as two different versions of the same attachment filename or a metadata field set differently on each device, are resolved by keeping both: the attachment is stored under both names and the metadata field takes the most recent write, with the other value kept in history. Offer a simple per-note version history so a user can restore any earlier state if an automatic merge produces something surprising. The principle is that nothing is silently lost and the user can always see what happened.\n\nPath to a hosted service without migration. Because the on-device data is already the canonical Yjs update log, the hosted service is just another peer. Phase one: the adapter writes updates and attachment files to a folder the user chooses, or to a file the user exports. Phase two: the hosted service is introduced as a new adapter speaking HTTPS to an endpoint that accepts and returns the same update bytes. When a user signs in, the client uploads its existing log and the server merges it with anything already present; existing users notice only a new account screen. No schema rewrite and no manual import is needed, provided the update format and attachment hashing are fixed now and never changed incompatibly.\n\nRisks and how to find out early. First, CRDT state grows with edit history, so long-lived notes may slow down on phones. Measure encoded size and load time after a synthetic workload of thousands of edits, and add periodic compaction (re-encoding the document to its current state) once size passes a threshold. Second, concurrent edits from two devices may produce confusing interleavings. Run a usability session where two testers edit the same paragraph offline and then sync, and watch whether they can tell what happened. Third, the adapter approach may leak transport assumptions into the stored format. Build a round-trip test that writes a note through the directory adapter, reads it back through a mock HTTPS adapter, and checks byte-for-byte equality of the update log. Fourth, attachment transfers over poor networks may stall; track per-transfer time and retry counts from the first beta, since those numbers decide whether chunked, resumable uploads are needed before launch.\n\nSuccess measures for the first six months: sync of an ordinary edit completes within a few seconds on typical connections; zero text loss reported in crash or support logs; and only a small share of users ever open the version history or conflict view. If those hold, the no-server release is ready to be followed by the hosted service with confidence that existing users will move over without noticing.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 984,
+        "costUsd": 0,
+        "latencyMs": 18368,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 918,
+        "costUsd": 0,
+        "latencyMs": 16707,
+        "calls": 2
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1104,
+        "costUsd": 0,
+        "latencyMs": 21255,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 6729,
+        "outputTokens": 1561,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00146315
+      },
+      "latencyMs": 9704,
+      "attempts": 1,
+      "truncated": false,
+      "words": 862,
+      "costUsd": 0.00146315
+    },
+    "again": null,
+    "naming": [],
+    "calls": 6,
+    "costUsd": 0.00146315,
+    "elapsedMs": 66034,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 862,
+  "wordBudget": 900
+}

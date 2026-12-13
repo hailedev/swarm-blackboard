@@ -1,0 +1,72 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:25:17.461Z",
+  "spentUsd": 0.00165135,
+  "outcome": "answered",
+  "text": "Recommendation: run a short, data-first programme that isolates flaky tests immediately, diagnoses them before touching code, fixes the causes that cost the most red builds, and then speeds up CI and locks the suite with a quarantine rule. Target at week six: flakiness below 1% of runs (from roughly 8%), CI wall-clock under 25 minutes (from 45), and no engineer re-running a whole pipeline to get a green build. The work fits in two engineer-weeks because most of the leverage comes from measurement, quarantine and parallel sharding rather than from rewriting tests.\n\nWeek one: baseline measurement, no fixes. Instrument the CI runner so every test records name, duration, pass/fail, retry count, error message and the commit and runner it ran on. Measure four things over the last 20 to 30 pipeline runs: the share of failed runs that were flaky (a test failed, then passed on an in-run retry of that test alone), the list of tests responsible for those failures ranked by frequency, the per-stage time split across unit, integration and browser suites, and the engineer hours spent re-running and investigating red builds, estimated from a short log the team keeps for a week. This is roughly 0.3 engineer-weeks, mostly one engineer writing a script that re-runs failing tests in isolation. The week-one output is a baseline table and a ranked offender list, and it is the reference against which week-six targets are judged.\n\nDiagnosis before intervention (weeks two and three). Do not change test code yet. Take the top 20 to 30 offenders and reproduce each in isolation under repeated runs, typically 20 to 50 iterations, with the same runner settings as CI. Classify each by root cause: timing or async (an assertion runs before the UI or API has settled; a fixed sleep masks it), shared state (leaked database rows, a global, a reused browser session, test order dependence), environment (external services, clock, locale, parallel port collisions, resource exhaustion on the runner), or genuine product defect that only surfaces intermittently. Record the cause and the evidence for each in a short ticket. This phase costs roughly 0.5 engineer-weeks. It matters because the cheap fixes differ by class, and because a test that is really catching a product race should be fixed in the product, not quietened in the test.\n\nInterventions, in priority order, with cost. First, quarantine the worst offenders at once (a few hours): move tests that fail on more than a small threshold of runs out of the merge gate into a non-blocking job that still runs and reports, so trust in red returns while fixes proceed. Second, fix shared-state and environment causes, which usually yield the largest gain per hour: per-test database transactions or fresh fixtures, unique ports and temp directories, pinned clocks and locales, and fakes for flaky third-party services. About 0.5 engineer-weeks. Third, replace fixed sleeps and bare waits with explicit waits on conditions in browser and integration tests, about 0.3 engineer-weeks, prioritising the offenders from the ranked list. Fourth, remove tests that are redundant: a test may be deleted only where another test already covers the same behaviour, or the behaviour no longer exists, and each deletion should name the covering test in the pull request. This is cheap but must not be used to hide coverage loss. Fixes that need product changes are logged and scheduled as feature-team work rather than absorbed into the two engineer-weeks.\n\nBringing CI time down from 45 minutes. Shard the suite: split unit and integration tests across parallel runners by measured duration from week one, so that wall-clock time tracks the longest shard rather than the sum. Run the browser suite in parallel shards with a fixed number of workers per shard and keep browser tests few and focused, moving logic checks down to unit or integration level where they already cover the behaviour. Cache dependencies and build artefacts between stages, and fail fast by running the cheapest suite first so that a broken build stops before the browser stage starts. Stop re-running whole pipelines: make retries per test, not per pipeline, and count any retry as a flaky event for the metric. Expect roughly 0.5 engineer-weeks for sharding and caching, and the runner cost is typically modest; confirm it against the CI provider's pricing before committing.\n\nRule that keeps the suite healthy after six weeks. A test is flaky if it fails and then passes without a code change. Any flaky test is automatically quarantined and assigned to an owner with a deadline of one sprint. It returns to the blocking gate only after it has passed a set number of consecutive isolated runs, for example 20, after its fix. Every pipeline run publishes the flakiness rate and CI duration to a dashboard, and the team agrees that if flakiness exceeds 2% for two consecutive weeks, new feature merges that add browser tests pause until it recovers. Reviewers reject new fixed sleeps, unseeded randomness, and tests that touch shared external services without a fake. This rule turns the metric into an ongoing obligation instead of a one-off clean-up.\n\nRisks and open questions. The main risk is that diagnosis reveals product races rather than test bugs, which would exceed the two-week budget; the plan handles this by logging them for feature teams rather than hiding them. Second, the sharding gain depends on the CI provider's parallelism limits and on how evenly the suite splits, so the 25-minute target should be confirmed after week three. Third, quarantine can become a graveyard; the sprint deadline and the dashboard count exist to stop that. Measure the outcomes at the end of each week against the week-one baseline, and report the final numbers to the team, so that the decision to keep the rule is based on the same evidence that justified starting it.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1010,
+        "costUsd": 0,
+        "latencyMs": 19014,
+        "calls": 1
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 879,
+        "costUsd": 0,
+        "latencyMs": 17196,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 1054,
+        "costUsd": 0,
+        "latencyMs": 20299,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "claude-haiku-5-5",
+      "usage": {
+        "inputTokens": 6986,
+        "outputTokens": 1886,
+        "cacheReadTokens": 975,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0.00165135
+      },
+      "latencyMs": 11505,
+      "attempts": 1,
+      "truncated": false,
+      "words": 965,
+      "costUsd": 0.00165135
+    },
+    "again": null,
+    "naming": [],
+    "calls": 4,
+    "costUsd": 0.00165135,
+    "elapsedMs": 68014,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 965,
+  "wordBudget": 900
+}

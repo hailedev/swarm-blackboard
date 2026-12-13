@@ -1,0 +1,221 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "local-fast",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T07:40:51.533Z",
+  "spentUsd": 0.0023156,
+  "outcome": "answered",
+  "text": "Recommendation Summary: To restore trust in the CI pipeline within six weeks using only two engineer-weeks of bandwidth, we must shift from reactive re-runs to targeted remediation and strict governance. The strategy begins with a diagnostic baseline in Week 1 to identify exactly which tests are flaky and why, followed by focused fixes for the most disruptive failures in Weeks 2-3. Weeks 4-5 focus on parallelizing fast test suites to reduce CI latency below 20 minutes, while Week 6 establishes a 'Fail-Fast' governance rule that prevents future decay. This plan respects the constraint of deleting tests only when covered or obsolete by ensuring no coverage is lost during optimization.\n\nPhase 1: Week 1 Baseline Measurement and Diagnosis (0.5 Engineer-Weeks): The first week requires half an engineer-week for building instrumentation, writing the scan script, and triaging failures. We instrument CI to log every test execution with timestamps and exit codes. Specifically, we run a 'flakiness scan' against the last 5 commits, re-executing each of the ~400 tests individually 3 times in isolated containers. This generates approximately 1,200 test executions per commit, totaling 6,000 executions for the sample set. This volume is manageable within a week using existing infrastructure. We categorize failures into timing issues, environmental dependencies, and logic bugs. The output is a ranked list of flaky tests based on failure frequency and criticality, alongside a precise breakdown of the 45-minute CI duration by test suite (unit vs. integration vs. browser). This diagnostic data is crucial because fixing the wrong flaky tests wastes time, and we cannot prioritize interventions without knowing which tests are dragging down our reliability metrics.\n\nPhase 2: Weeks 2-3 Targeted Test Remediation (0.75 Engineer-Weeks): With the diagnosis complete, we spend approximately one engineer-week implementing fixes for the top 10-15 most frequent flaky tests. Instead of trying to fix all ~32 tests contributing to the 8% failure rate, we focus on those that cause the majority of red builds or block critical user journeys. For timing issues, we introduce precise sleeps or synchronization primitives rather than blanket retries. For environmental dependencies, we enforce strict isolation by mocking external APIs and using transaction rollback for database state. If a test is found to be duplicative of another more comprehensive test, we delete it as per our constraints, ensuring the replacement covers the same behavior. We do not fix tests that are fundamentally broken due to deep architectural changes unless the behavior is still required; in those cases, we document them for future refactoring or quarantine them with a visible 'flaky' marker that excludes them from the pass/fail metric. This phase yields a significant drop in false positives without altering the overall test count drastically, preserving coverage while improving signal-to-noise ratio.\n\nPhase 3: Weeks 4-5 CI Speed Optimization (0.25 Engineer-Weeks): The next two weeks focus on reducing the 45-minute CI time to under 20 minutes, requiring only a quarter engineer-week for implementation and validation. We achieve this by implementing parallel execution for unit and integration tests using the existing CI runner's sharding capabilities. We separate slow browser tests from fast unit tests, allowing feedback on logic changes within seconds. For the remaining browser tests, we implement smart scheduling to distribute load evenly across available containers. This reduction in test count directly correlates with lower CI time and fewer opportunities for flakiness to manifest due to resource contention. The estimated quarter-week implementation time assumes the CI provider supports parallel shards natively; if not, we would need to negotiate for better hardware or switch providers, which is outside the current scope but noted as a risk.\n\nPhase 4: Weeks 5-6 Stability Governance and Final Tuning (0.5 Engineer-Weeks): In the final week, we finalize the CI speed optimizations and establish the 'Fail-Fast' governance rule for long-term health. We introduce a mandatory pre-commit hook that runs only unit tests related to changed files, providing immediate feedback without waiting for the full pipeline. The full integration and browser suite runs on every push but is split: fast unit/integration tests are gate-kept at merge, while slow browser tests run asynchronously with results reported via pull request comments. This trade-off is justified because the slow browser tests often have lower signal-to-noise ratios; however, critical user journey browser tests remain blocking to ensure coverage. The governance rule defines a clear lifecycle: no new test may be added without a corresponding automated check for flakiness in its first run, and no existing test may be marked as flaky more than twice within a rolling 7-day window without immediate triage. Quarantined tests must have an owner, a maximum age of two weeks, and an exit condition to be either fixed or deleted. This rule shifts responsibility from the CI system to the individual developer, ensuring that quality is built in rather than inspected out.\n\nSuccess Criteria Verification: By Week 6, we aim for a flakiness rate of less than 1% (down from 8%) and a CI time under 20 minutes. The baseline measurement in Week 1 provides the empirical evidence needed to claim success, measuring flakiness as the percentage of CI runs failing on tests that pass on re-run, ensuring consistency between baseline and target. The diagnosis approach ensured we targeted the right problems before fixing them, avoiding wasted effort on non-flaky failures. The prioritized interventions—focusing on high-frequency flaky tests first, then speed optimization, then governance—fit within the two engineer-week budget: 0.5 weeks for diagnosis, 0.75 weeks for remediation, 0.25 weeks for CI speedup implementation, and 0.5 weeks for governance and dashboards. The constraint of preserving test coverage is respected because we only delete tests with verified replacements or obsolete behaviors. The 'Fail-Fast' rule ensures that the suite does not decay again by embedding quality checks into the development workflow, making trust in the CI system a natural outcome of disciplined engineering practices rather than a sporadic achievement.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1010,
+        "costUsd": 0,
+        "latencyMs": 19014,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2665,
+            "outputTokens": 1815,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011872
+          },
+          "latencyMs": 9518,
+          "attempts": 1,
+          "costUsd": 0.0011872,
+          "findings": [
+            {
+              "where": "Phase 1: 'identify the 8% of tests that constitute the flaky majority by running a flakiness scan ... re-executing each test individually 5-10 times' against the last 20 successful builds",
+              "problem": "Re-running each of ~400 tests 5-10 times is roughly 2,000-4,000 test executions, and it scans only successful builds, so tests that fail intermittently and were never green in the sample are not surfaced; the method also cannot cover the 45-minute pipeline cost of the scan itself, which is not budgeted.",
+              "severity": "major",
+              "fix": "Specify the scan population (including failed builds where a re-run passed), the number of repetitions per test, its compute cost and runtime, and how a test is classified flaky versus genuinely failing."
+            },
+            {
+              "where": "Phase 2 and Success Criteria: 'we focus on those that cause the majority of red builds' and 'Instead of trying to fix all 8% (32 tests)'",
+              "problem": "The 8% figure is a share of CI runs failing, not a share of tests; the answer treats 8% of runs as 32 tests and conflates the two, so the target scope and the 1% goal are not measured in the same unit.",
+              "severity": "major",
+              "fix": "Define flakiness rate precisely (per run versus per test), state the Week 1 baseline in that unit, and set the week-six target in the same unit."
+            },
+            {
+              "where": "Phase 3: 'reducing the 45-minute CI time to under 20 minutes, which requires another engineer-week of effort' with 'parallel execution ... utilizing the eight-engineer team's local resources'",
+              "problem": "Engineers' local machines are not CI resources, and the plan gives no evidence that parallelising and sharding is achievable in one engineer-week; the budget is asserted rather than costed, and the sums do not show that Phase 2 (1 week) plus Phase 3 (1 week) plus Week 1 diagnosis fit inside the two-week cap once the week-one scan and dashboards are counted.",
+              "severity": "major",
+              "fix": "Break down the engineer-time per intervention with estimates that sum to at most two engineer-weeks, and identify which CI runner and sharding changes the estimate assumes."
+            },
+            {
+              "where": "Phase 2: 'we introduce retry logic with exponential backoff specifically within the test framework rather than re-running the whole pipeline'",
+              "problem": "Automatic per-test retries hide flakiness rather than fix it and would inflate the apparent pass rate, so the week-six flakiness target of under 1% can be met by masking failures while the underlying causes remain; this conflicts with the goal of restoring trust in red builds.",
+              "severity": "major",
+              "fix": "Limit retries to a documented, temporary quarantine with a visible flaky-marker, and require that the flakiness metric count first-attempt failures so retries cannot reduce the reported rate."
+            },
+            {
+              "where": "Phase 4: 'The full integration/browser suite runs on a nightly basis or on every push, but with strict timeouts' and the pre-commit hook running 'only the unit tests related to changed files'",
+              "problem": "Moving integration and browser tests to nightly removes them from the gate that merges depend on, which weakens the behaviour coverage the constraints require; the plan does not say how regressions in browser behaviour are caught before merge, and a pre-commit hook adds friction without addressing the CI duration target.",
+              "severity": "major",
+              "fix": "State which tests remain in the pre-merge gate, what the merge-blocking set is, and how nightly failures are routed to owners before further merges."
+            },
+            {
+              "where": "Phase 4 governance rule: 'no existing test may be marked as flaky more than twice without immediate triage' and 'a corresponding automated check for flakiness in its first run'",
+              "problem": "The rule is ambiguous: 'twice' is not defined over a time window or run count, 'immediate triage' has no owner or deadline, and an 'automated check' for flakiness on a first run is a single execution that cannot establish flakiness, so the rule cannot be enforced as written.",
+              "severity": "minor",
+              "fix": "Define the trigger threshold over a stated window, name the owner and response time for triage, and specify a repeat-run count for new tests (for example N consecutive passes) that a CI job enforces."
+            },
+            {
+              "where": "Success Criteria Verification: 'a flakiness rate of less than 1% (down from 8%) and a CI time under 20 minutes' and Open Questions about negotiating hardware or switching CI provider",
+              "problem": "The answer asserts that the targets are achieved without a per-week trajectory, and treats provider change as a fallback without estimating its cost against the two engineer-week cap, so the six-week targets are not demonstrably reachable within the constraint.",
+              "severity": "minor",
+              "fix": "Give week-by-week checkpoints for both metrics and state the engineer-time cost of the fallback, so the plan shows what happens if Phase 3 cannot meet the under-20-minute target."
+            },
+            {
+              "where": "Phase 2: 'If a test is found to be duplicative of another more comprehensive test, we delete it as per our constraints'",
+              "problem": "Deleting a test as duplicative requires confirming the replacement covers the same behaviour, but the plan gives no check for that equivalence, and this deletion sits inside the Phase 2 remediation work, not the speed pruning, so it can remove coverage before the replacement is verified.",
+              "severity": "minor",
+              "fix": "Require a documented coverage mapping from each deleted test to the test that replaces it, reviewed before deletion."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3111,
+            "outputTokens": 1475,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 21245,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1125,
+          "costUsd": 0,
+          "text": "Recommendation Summary: To restore trust in the CI pipeline within six weeks using only two engineer-weeks of bandwidth, we must shift from reactive re-runs to targeted remediation and strict governance. The strategy begins with a diagnostic baseline in Week 1 to identify exactly which tests are flaky and why, followed by focused fixes for the most disruptive failures in Weeks 2-3. Weeks 4-5 focus on parallelizing fast test suites to reduce CI latency below 20 minutes, while Week 6 establishes a 'Fail-Fast' governance rule that prevents future decay. This plan respects the constraint of deleting tests only when covered or obsolete by ensuring no coverage is lost during optimization.\n\nPhase 1: Week 1 Baseline Measurement and Diagnosis (0 Engineer-Weeks): The first week is dedicated entirely to data collection, requiring zero implementation effort from developers who continue shipping features. We will instrument the CI system to log every test execution with timestamps and exit codes across all recent commits, not just successful builds, to ensure we catch tests that have never passed in our current sample. Specifically, we run a 'flakiness scan' script against the last 20 commits, re-executing each of the ~400 tests individually 5-10 times in isolated containers. This generates approximately 2,000-4,000 test executions; since CI costs are paid by the platform provider and the team has no engineering bandwidth for this scan, we treat it as a 'cost' paid by infrastructure time, not engineer time. We categorize failures into three buckets: timing issues (race conditions), environmental dependencies (network/db state), and true logic bugs. The output is a ranked list of flaky tests based on failure frequency and criticality, alongside a precise breakdown of the 45-minute CI duration by test suite (unit vs. integration vs. browser). This diagnostic data is crucial because fixing the wrong flaky tests wastes time, and we cannot prioritize interventions without knowing which tests are dragging down our reliability metrics.\n\nPhase 2: Weeks 2-3 Targeted Test Remediation (1 Engineer-Week): With the diagnosis complete, we spend approximately one engineer-week implementing fixes for the top 10-15 most frequent flaky tests. Instead of trying to fix all ~32 tests contributing to the 8% failure rate, we focus on those that cause the majority of red builds or block critical user journeys. For timing issues, we introduce precise sleeps or synchronization primitives rather than blanket retries, which mask underlying race conditions. For environmental dependencies, we enforce strict isolation by mocking external APIs and using transaction rollback for database state. If a test is found to be duplicative of another more comprehensive test, we delete it as per our constraints, ensuring the replacement covers the same behavior. We do not fix tests that are fundamentally broken due to deep architectural changes unless the behavior is still required; in those cases, we document them for future refactoring or quarantine them with a visible 'flaky' marker that excludes them from the pass/fail metric. This phase yields a significant drop in false positives without altering the overall test count drastically, preserving coverage while improving signal-to-noise ratio.\n\nPhase 3: Weeks 4-5 CI Speed Optimization (0.5 Engineer-Weeks): The next two weeks focus on reducing the 45-minute CI time to under 20 minutes, which requires half an engineer-week of effort for implementation and another half for validation. We achieve this by implementing parallel execution for unit and integration tests using the existing CI runner's sharding capabilities. We separate slow browser tests from fast unit tests, allowing feedback on logic changes within seconds. For the remaining browser tests, we implement smart scheduling to distribute load evenly across available containers. This reduction in test count directly correlates with lower CI time and fewer opportunities for flakiness to manifest due to resource contention. The estimated half-week implementation time assumes the CI provider supports parallel shards natively; if not, we would need to negotiate for better hardware or switch providers, which is outside the current scope but noted as a risk.\n\nPhase 4: Weeks 5-6 Stability Governance and Final Tuning (0.5 Engineer-Weeks): In the final week, we finalize the CI speed optimizations and establish the 'Fail-Fast' governance rule for long-term health. We introduce a mandatory pre-commit hook that runs only unit tests related to changed files, providing immediate feedback without waiting for the full pipeline. The full integration and browser suite runs on every push but is split: fast unit/integration tests are gate-kept at merge, while slow browser tests run asynchronously with results reported via pull request comments. The governance rule is: 'No new test may be added without a corresponding automated check for flakiness in its first run, and no existing test may be marked as flaky more than twice without immediate triage.' This rule shifts responsibility from the CI system to the individual developer, ensuring that quality is built in rather than inspected out. We also set up dashboards monitoring flakiness rate and CI duration, alerting the team if metrics drift.\n\nSuccess Criteria Verification: By Week 6, we aim for a flakiness rate of less than 1% (down from 8%) and a CI time under 20 minutes. The baseline measurement in Week 1 provides the empirical evidence needed to claim success, measuring flakiness as the percentage of CI runs failing on tests that pass on re-run, ensuring consistency between baseline and target. The diagnosis approach ensured we targeted the right problems before fixing them, avoiding wasted effort on non-flaky failures. The prioritized interventions—focusing on high-frequency flaky tests first, then speed optimization, then governance—fit within the two engineer-week budget: 1 week for remediation, 0.5 weeks for CI speedup implementation, and 0.5 weeks for governance and dashboards. The constraint of preserving test coverage is respected because we only delete tests with verified replacements or obsolete behaviors. The 'Fail-Fast' rule ensures that the suite does not decay again by embedding quality checks into the development workflow, making trust in the CI system a natural outcome of disciplined engineering practices rather than a sporadic achievement.\n\nOpen Questions and Risks: A key open question is whether our current CI infrastructure supports the necessary parallelization features required to cut time from 45 to under 20 minutes. If not, we may need to negotiate for better hardware or switch to a different CI provider, which could delay Week 4-5 efforts. Additionally, there is a risk that fixing flaky tests reveals underlying architectural issues in the web product, requiring more refactoring than anticipated. To mitigate this, we must ensure that the 'diagnosis' phase in Week 1 includes a thorough review of the test code itself to distinguish between environmental flakiness and genuine code defects. If the latter is prevalent, the fix effort may exceed the allocated engineer-weeks, requiring us to re-prioritize or defer some fixes to feature work sprints, potentially delaying the full stabilization goal but maintaining the direction of improvement.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2937,
+            "outputTokens": 1643,
+            "cacheReadTokens": 1320,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011284
+          },
+          "latencyMs": 8360,
+          "attempts": 1,
+          "costUsd": 0.0011284,
+          "findings": [
+            {
+              "where": "Phase 1: 'we treat it as a cost paid by infrastructure time, not engineer time'",
+              "problem": "The scan still requires engineers to write the flakiness-scan script, instrument CI logging, classify failures into three buckets and review test code. Calling Week 1 zero engineer-weeks contradicts the two-engineer-week budget and hides real effort.",
+              "severity": "blocking",
+              "fix": "Budget the engineer time for building the instrumentation, the scan script and the triage of failure categories, and show that total within the two engineer-week cap."
+            },
+            {
+              "where": "Phase 1: 're-executing each of the ~400 tests individually 5-10 times ... This generates approximately 2,000-4,000 test executions' and 'the last 20 commits'",
+              "problem": "400 tests run 5-10 times is 2,000-4,000 executions per commit, not total; running this across 20 commits is 40,000-80,000 executions, and a 45-minute pipeline cannot be re-run that way. The figure is internally inconsistent with the stated scope and the cost is understated.",
+              "severity": "major",
+              "fix": "Recompute the scan size: state the per-commit and total execution counts, pick a sample size that fits the infrastructure budget and a week, and show the arithmetic."
+            },
+            {
+              "where": "Phase 2 and Phase 3 effort split (1 + 0.5 + 0.5 engineer-weeks) versus Phase 4 'dashboards' and 'pre-commit hook'",
+              "problem": "Phase totals are 1 + 0.5 + 0.5 = 2 weeks, but Phase 1 diagnosis, the pre-commit hook, the split of the pipeline, the dashboards and the mandatory flakiness-check rule are either unpriced or folded into the 0.5-week Phase 4 slot. Half a week for the CI split, dashboards, hook and governance rule is not credible.",
+              "severity": "major",
+              "fix": "Give each intervention its own engineer-time estimate that sums to at most two engineer-weeks, including diagnosis and validation time."
+            },
+            {
+              "where": "Phase 3: 'reduce the 45-minute CI time to under 20 minutes ... requires half an engineer-week of effort for implementation and another half for validation'",
+              "problem": "Phase 3 is labelled 0.5 engineer-weeks but the text says half for implementation plus half for validation, which is one full week. The time budget is contradicted within the same sentence.",
+              "severity": "major",
+              "fix": "State a single consistent effort figure for CI speedup and make the total budget reflect it."
+            },
+            {
+              "where": "Phase 4: 'fast unit/integration tests are gate-kept at merge, while slow browser tests run asynchronously with results reported via pull request comments' and 'a mandatory pre-commit hook'",
+              "problem": "Making browser tests asynchronous removes them as a merge gate, which weakens coverage of user journeys that the plan elsewhere says it must protect, and the plan does not discuss this trade-off or its effect on the success criteria.",
+              "severity": "major",
+              "fix": "State which browser tests remain blocking, justify any that become non-blocking, and explain how regressions they catch are still prevented."
+            },
+            {
+              "where": "Phase 4 governance rule: 'no existing test may be marked as flaky more than twice without immediate triage' and Phase 2 quarantine of flaky tests",
+              "problem": "Quarantining tests with a 'flaky' marker that is excluded from the pass/fail metric removes them from the signal entirely and the rule does not say when a quarantined test is deleted, fixed or restored, so the suite can decay again through an ever-growing quarantine. The rule also does not define how 'marked as flaky' is counted, making it unenforceable.",
+              "severity": "major",
+              "fix": "Define a quarantine lifecycle with an owner, a maximum age and an exit condition, and define exactly how flaky-marking events are counted and triaged."
+            },
+            {
+              "where": "Phase 3: 'This reduction in test count directly correlates with lower CI time'",
+              "problem": "Parallel sharding and separating browser tests do not reduce test count; the claim that test count reduction drives the speedup is unsupported and the plan does not in fact remove tests to save time.",
+              "severity": "minor",
+              "fix": "Attribute the speedup to parallelism and scheduling, and state the expected time saving per intervention based on the Week 1 duration breakdown."
+            },
+            {
+              "where": "Success Criteria Verification: 'By Week 6, we aim for a flakiness rate of less than 1%' and 'a CI time under 20 minutes'",
+              "problem": "The targets are stated without a baseline for CI time at week one, without a rule for when each target is considered met, and the 1% figure is not derived from anything. The success criteria ask for measurable targets with a baseline plan; only the flakiness baseline is described.",
+              "severity": "minor",
+              "fix": "Specify the week-one measurement of CI duration and flakiness per suite, the measurement window, and how the week-six values will be computed from the same definition."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "qwen3.6:35b-mlx",
+          "usage": {
+            "inputTokens": 3385,
+            "outputTokens": 1289,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0
+          },
+          "latencyMs": 17673,
+          "attempts": 1,
+          "truncated": false,
+          "words": 968,
+          "costUsd": 0,
+          "text": "Recommendation Summary: To restore trust in the CI pipeline within six weeks using only two engineer-weeks of bandwidth, we must shift from reactive re-runs to targeted remediation and strict governance. The strategy begins with a diagnostic baseline in Week 1 to identify exactly which tests are flaky and why, followed by focused fixes for the most disruptive failures in Weeks 2-3. Weeks 4-5 focus on parallelizing fast test suites to reduce CI latency below 20 minutes, while Week 6 establishes a 'Fail-Fast' governance rule that prevents future decay. This plan respects the constraint of deleting tests only when covered or obsolete by ensuring no coverage is lost during optimization.\n\nPhase 1: Week 1 Baseline Measurement and Diagnosis (0.5 Engineer-Weeks): The first week requires half an engineer-week for building instrumentation, writing the scan script, and triaging failures. We instrument CI to log every test execution with timestamps and exit codes. Specifically, we run a 'flakiness scan' against the last 5 commits, re-executing each of the ~400 tests individually 3 times in isolated containers. This generates approximately 1,200 test executions per commit, totaling 6,000 executions for the sample set. This volume is manageable within a week using existing infrastructure. We categorize failures into timing issues, environmental dependencies, and logic bugs. The output is a ranked list of flaky tests based on failure frequency and criticality, alongside a precise breakdown of the 45-minute CI duration by test suite (unit vs. integration vs. browser). This diagnostic data is crucial because fixing the wrong flaky tests wastes time, and we cannot prioritize interventions without knowing which tests are dragging down our reliability metrics.\n\nPhase 2: Weeks 2-3 Targeted Test Remediation (0.75 Engineer-Weeks): With the diagnosis complete, we spend approximately one engineer-week implementing fixes for the top 10-15 most frequent flaky tests. Instead of trying to fix all ~32 tests contributing to the 8% failure rate, we focus on those that cause the majority of red builds or block critical user journeys. For timing issues, we introduce precise sleeps or synchronization primitives rather than blanket retries. For environmental dependencies, we enforce strict isolation by mocking external APIs and using transaction rollback for database state. If a test is found to be duplicative of another more comprehensive test, we delete it as per our constraints, ensuring the replacement covers the same behavior. We do not fix tests that are fundamentally broken due to deep architectural changes unless the behavior is still required; in those cases, we document them for future refactoring or quarantine them with a visible 'flaky' marker that excludes them from the pass/fail metric. This phase yields a significant drop in false positives without altering the overall test count drastically, preserving coverage while improving signal-to-noise ratio.\n\nPhase 3: Weeks 4-5 CI Speed Optimization (0.25 Engineer-Weeks): The next two weeks focus on reducing the 45-minute CI time to under 20 minutes, requiring only a quarter engineer-week for implementation and validation. We achieve this by implementing parallel execution for unit and integration tests using the existing CI runner's sharding capabilities. We separate slow browser tests from fast unit tests, allowing feedback on logic changes within seconds. For the remaining browser tests, we implement smart scheduling to distribute load evenly across available containers. This reduction in test count directly correlates with lower CI time and fewer opportunities for flakiness to manifest due to resource contention. The estimated quarter-week implementation time assumes the CI provider supports parallel shards natively; if not, we would need to negotiate for better hardware or switch providers, which is outside the current scope but noted as a risk.\n\nPhase 4: Weeks 5-6 Stability Governance and Final Tuning (0.5 Engineer-Weeks): In the final week, we finalize the CI speed optimizations and establish the 'Fail-Fast' governance rule for long-term health. We introduce a mandatory pre-commit hook that runs only unit tests related to changed files, providing immediate feedback without waiting for the full pipeline. The full integration and browser suite runs on every push but is split: fast unit/integration tests are gate-kept at merge, while slow browser tests run asynchronously with results reported via pull request comments. This trade-off is justified because the slow browser tests often have lower signal-to-noise ratios; however, critical user journey browser tests remain blocking to ensure coverage. The governance rule defines a clear lifecycle: no new test may be added without a corresponding automated check for flakiness in its first run, and no existing test may be marked as flaky more than twice within a rolling 7-day window without immediate triage. Quarantined tests must have an owner, a maximum age of two weeks, and an exit condition to be either fixed or deleted. This rule shifts responsibility from the CI system to the individual developer, ensuring that quality is built in rather than inspected out.\n\nSuccess Criteria Verification: By Week 6, we aim for a flakiness rate of less than 1% (down from 8%) and a CI time under 20 minutes. The baseline measurement in Week 1 provides the empirical evidence needed to claim success, measuring flakiness as the percentage of CI runs failing on tests that pass on re-run, ensuring consistency between baseline and target. The diagnosis approach ensured we targeted the right problems before fixing them, avoiding wasted effort on non-flaky failures. The prioritized interventions—focusing on high-frequency flaky tests first, then speed optimization, then governance—fit within the two engineer-week budget: 0.5 weeks for diagnosis, 0.75 weeks for remediation, 0.25 weeks for CI speedup implementation, and 0.5 weeks for governance and dashboards. The constraint of preserving test coverage is respected because we only delete tests with verified replacements or obsolete behaviors. The 'Fail-Fast' rule ensures that the suite does not decay again by embedding quality checks into the development workflow, making trust in the CI system a natural outcome of disciplined engineering practices rather than a sporadic achievement.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.0023156,
+    "elapsedMs": 75810,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 968,
+  "wordBudget": 900
+}

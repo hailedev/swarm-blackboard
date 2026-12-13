@@ -1,0 +1,72 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "sample",
+    "alias": "local-fast",
+    "merger": "local-fast"
+  },
+  "run": 1,
+  "commit": "e1bae4d",
+  "tries": 1,
+  "at": "2026-12-13T06:36:50.402Z",
+  "spentUsd": 0,
+  "outcome": "answered",
+  "text": "To restore trust in the build pipeline within a strict two-engineer-week constraint, the plan prioritizes immediate visibility followed by high-leverage isolation. The core strategy relies on the Pareto principle: approximately 20% of flaky tests likely cause 80% of the failures. By identifying and isolating this small subset, you can drastically reduce the \n\nnoise\n\n that forces engineers to re-run pipelines, while simultaneously optimizing the pipeline structure to ensure faster feedback even when genuine failures occur. This approach respects the constraint that tests cannot be deleted unless coverage is maintained or obsolete, focusing instead on fixing or quarantining rather than removing.\n\nWeek One: Measurement and Diagnosis. The immediate goal is to stop guessing and start measuring without disrupting feature work. Configure the CI system to log detailed metadata for every test run: pass/fail status, execution duration, and error type. Specifically, implement a nightly script that re-runs the entire suite four times on the same commit. This establishes a baseline flakiness score for all 400 tests. A test is officially \n\nflaky\n\n if it fails at least once in four runs but has not failed consistently. Simultaneously, capture the breakdown of CI time: queue wait, provisioning, and actual execution per stage (unit, integration, browser). Do not fix anything yet. Instead, analyze this data to identify the top 10–15 tests responsible for the majority of the 8% failure rate. The diagnosis must categorize *why* they fail: race conditions, external dependencies, state leakage, or brittle selectors. This diagnostic phase consumes approximately one engineer-week of senior engineering time.\n\nWith the root causes identified, move to targeted interventions in Weeks Two and Three. Fixing all flaky tests is impossible in two weeks; instead, fix the top 5 most impactful offenders and quarantine the rest. For the top 5, allocate effort based on root cause: if they are due to missing waits or simple race conditions, fix the code directly (approx. 10 hours). If they depend on unstable external services, implement local mocks or stubs (approx. 10 hours each). This targeted fixing addresses about half of the visible noise and costs roughly one engineer-week total. For the remaining flaky tests that are difficult to fix immediately, do not delete them. Instead, quarantine them by moving them to a separate \n\nnightly\n\n suite that runs outside the main PR check. This preserves coverage (satisfying the constraint) while removing them from the fast-feedback loop, instantly stopping them from triggering red builds and engineer re-runs.\n\nTo reduce CI time from 45 minutes to under 30 minutes, implement two structural changes alongside the fixes. First, enable \n\nfail-fast\n\n behavior in the integration and browser stages. If a critical integration test fails, stop running subsequent tests in that stage rather than waiting for all 400 to complete. This requires minimal configuration but drastically cuts average wait times during failures. Second, implement parallel execution where possible. If unit tests are currently sequential, split them across multiple cores or agents. This is largely an infrastructure/config change costing half an engineer-week. The combination of fail-fast and parallelization addresses the bulk of the 45-minute duration without requiring code refactoring.\n\nThe measurable targets at Week Six are clear: a flakiness rate of less than 1% in the main PR pipeline (effectively zero visible flakes) and a CI duration under 30 minutes for successful builds. The <1% target is achieved by fixing the top offenders and quarantining the rest, ensuring that any red build is almost certainly due to a genuine regression. The <30-minute target is achieved via parallelization and fail-fast logic. These targets are realistic because they focus on isolation and speed rather than rewriting the test suite.\n\nTo keep the suite healthy after the six weeks, enforce a \n\nNo New Flakes\n\n rule. Any new test or modification must pass stability checks (e.g., 3 consecutive local runs) before merging. If a test fails non-deterministically in CI, it is automatically flagged for review and, if not fixed within 24 hours, quarantined to the nightly suite rather than blocking the main branch. This rule shifts responsibility to the contributor creating instability and prevents decay. It requires zero ongoing engineering effort beyond code review enforcement but ensures trust in the red build signal remains intact.\n\nA critical caveat is that deleting tests is only allowed if behavior is covered elsewhere or obsolete. Therefore, quarantine is the preferred action for persistent flakes. If a test cannot be fixed quickly, move it to nightly coverage. This maintains audit trails and compliance with constraints while restoring pipeline reliability. The plan respects the two-engineer-week limit by focusing on diagnosis, targeted fixes for high-impact tests, and structural optimizations (fail-fast, parallelization) rather than broad refactoring.\n\nFinally, the team must accept that 100% flake-free status is impossible without massive investment. The goal is to make the CI signal trustworthy for *new* changes. By isolating historical noise and speeding up feedback, engineers can trust a red build as a genuine bug report. This plan delivers that reliability within the constraints, allowing the team to continue shipping features without being hindered by false positives.",
+  "detail": {
+    "kind": "sample",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1088,
+        "costUsd": 0,
+        "latencyMs": 21159,
+        "calls": 2
+      },
+      {
+        "index": 2,
+        "outcome": "answered",
+        "words": 1003,
+        "costUsd": 0,
+        "latencyMs": 18389,
+        "calls": 1
+      },
+      {
+        "index": 3,
+        "outcome": "answered",
+        "words": 800,
+        "costUsd": 0,
+        "latencyMs": 15024,
+        "calls": 1
+      }
+    ],
+    "merged": 3,
+    "merge": {
+      "modelId": "qwen3.6:35b-mlx",
+      "usage": {
+        "inputTokens": 4776,
+        "outputTokens": 1103,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0,
+        "costUsd": 0
+      },
+      "latencyMs": 20836,
+      "attempts": 1,
+      "truncated": false,
+      "words": 831,
+      "costUsd": 0
+    },
+    "again": null,
+    "naming": [],
+    "calls": 5,
+    "costUsd": 0,
+    "elapsedMs": 75408,
+    "prompt": {
+      "version": 3,
+      "sha256": "c6bcfce629db23c3ae73d56d94b66743ecd1885cee735668db4c0d11eb28b0d9"
+    }
+  },
+  "words": 831,
+  "wordBudget": 900
+}
