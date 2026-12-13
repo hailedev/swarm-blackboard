@@ -483,6 +483,25 @@ describe('the two judges', () => {
     expect(judges.arms[0]?.gap).toMatchObject({ answers: 6 });
   });
 
+  it('say how much the second judge thought, since the model decides whether to', () => {
+    // None of these scripted calls thought: each is the first judge's call made again.
+    expect(judges.thinking).toEqual({ calls: 15, thought: 0, meanTokens: 0, roomTokens: 8_000 });
+    const some = careful.map((s, i) =>
+      i < 5 && s.outcome === 'scored' ? { ...s, usage: { ...s.usage, reasoningTokens: 3_000 } } : s,
+    );
+    const data = input({ secondScores: some });
+    const thought = summariseFollowup(data);
+    expect(thought.judges?.thinking).toEqual({
+      calls: 15,
+      thought: 5,
+      meanTokens: 1_000,
+      roomTokens: 8_000,
+    });
+    expect(renderFollowupReport(data, thought)).toContain(
+      '**How much the second judge thought:** 5 of its 15 calls thought at all, 1000 thinking tokens a call on average, of 8000 it had room for.',
+    );
+  });
+
   it('are not there until the second judge has scored', () => {
     const waiting = summariseFollowup(input({ secondScores: [] }));
     expect(waiting.judges).toBeNull();
@@ -645,6 +664,111 @@ describe('the report', () => {
       '**the server’s version or a model’s digest changed while the measurement was made**',
     );
     expect(seen([])).not.toContain('- Ollama:');
+  });
+});
+
+describe('what the account of stage 1 adds for a design', () => {
+  it('holds an answer to its arm’s own cap before it calls it over its cap', () => {
+    const costing = (spentUsd: number): FollowupSummary => {
+      const data = input({
+        own: own({ answers: problems.map((p) => ({ ...call(p.id, TOP), spentUsd })) }),
+      });
+      return summariseFollowup(data);
+    };
+    // Over the run cap of three cents, under the arm's own 23.
+    expect(costing(0.05).stageOne.overCap).toEqual([]);
+    expect(costing(0.25).stageOne.overCap).toEqual(
+      problems.map((p) => ({ id: `${p.id}/call-top`, note: '$0.2500 of a $0.2300 cap' })),
+    );
+  });
+
+  it('gives the thinking of each step of a refine arm that thinks, and the calls that wrote into the room', () => {
+    // The earlier records as a measurement of its own, with a writer that thinks: every
+    // draft thought for 3,000 tokens and every critique for 2,000; no rewrite thought, and
+    // the second rewrites wrote 3,300 tokens of text where their own allowance is 2,700.
+    const thinks = (reasoningTokens: number, outputTokens: number) => ({
+      ...usage(0.002),
+      reasoningTokens,
+      outputTokens,
+    });
+    const data: FollowupInput = {
+      own: {
+        manifest: baseManifest({
+          label: 'alone',
+          arms: [REFINE],
+          design: { ...record, beside: [], secondJudge: null, versus: [] },
+        }),
+        drafts: before.drafts.map((d) =>
+          d.outcome === 'failed'
+            ? d
+            : {
+                ...d,
+                detail: { ...d.detail, thinkingRoomTokens: 8_000, usage: thinks(3_000, 4_000) },
+              },
+        ),
+        answers: before.answers.flatMap((a): MeasuredAnswer[] => {
+          if (a.outcome !== 'answered' || a.detail.kind !== 'refine') return [];
+          return [
+            {
+              ...a,
+              detail: {
+                ...a.detail,
+                rounds: a.detail.rounds.map((round, i) => ({
+                  critique: { ...round.critique, usage: thinks(2_000, 2_500) },
+                  revision:
+                    round.revision === null
+                      ? null
+                      : { ...round.revision, usage: thinks(0, i === 0 ? 2_000 : 3_300) },
+                })),
+              },
+            },
+          ];
+        }),
+        scores: [],
+      },
+      beside: [],
+      secondScores: [],
+      problems,
+    };
+    const summary = summariseFollowup(data);
+    expect(summary.thinking).toEqual([
+      {
+        arm: REFINE,
+        step: 'draft',
+        calls: 6,
+        thinkingTokens: { min: 3_000, median: 3_000, max: 3_000, mean: 3_000 },
+        meanOutputTokens: 4_000,
+        withoutThinking: 0,
+        ownAllowance: 2_700,
+        pastOwnAllowance: 0,
+      },
+      {
+        arm: REFINE,
+        step: 'critique',
+        calls: 12,
+        thinkingTokens: { min: 2_000, median: 2_000, max: 2_000, mean: 2_000 },
+        meanOutputTokens: 2_500,
+        withoutThinking: 0,
+        ownAllowance: 2_000,
+        pastOwnAllowance: 0,
+      },
+      {
+        arm: REFINE,
+        step: 'rewrite',
+        // Six first rewrites and five second ones: run 2 on p1 kept one only.
+        calls: 11,
+        thinkingTokens: { min: 0, median: 0, max: 0, mean: 0 },
+        meanOutputTokens: expect.closeTo((6 * 2_000 + 5 * 3_300) / 11, 6) as number,
+        withoutThinking: 11,
+        ownAllowance: 2_700,
+        pastOwnAllowance: 5,
+      },
+    ]);
+    const text = renderFollowupReport(data, summary);
+    expect(text).toContain('| `refine:w` | rewrite | 11 | 0 / 0 / 0 | 0 | 2591 | 11 | 2700 | 5 |');
+    expect(text).toContain(
+      '| `refine:w` | critique | 12 | 2000 / 2000 / 2000 | 2000 | 2500 | 0 | 2000 | 0 |',
+    );
   });
 });
 

@@ -30,7 +30,7 @@ import {
   type VersusSpec,
 } from './measure-store';
 import type { Problem } from './problems';
-import { firstRewriteAnswer, scoredAs } from './strategies';
+import { CRITIQUE_MAX_OUTPUT_TOKENS, firstRewriteAnswer, scoredAs } from './strategies';
 import {
   compareArms,
   CORRECTNESS,
@@ -139,6 +139,8 @@ export interface JudgedAnswer {
 
 export interface TwoJudges {
   alias: string;
+  /** The second judge's calls: how many there were, how many thought at all, and how much. */
+  thinking: { calls: number; thought: number; meanTokens: number | null; roomTokens: number };
   arms: JudgedArm[];
   pairs: JudgedPair[];
   gap: JudgeGap;
@@ -166,6 +168,15 @@ export interface StepThinking {
   calls: number;
   thinkingTokens: { min: number; median: number; max: number; mean: number } | null;
   meanOutputTokens: number | null;
+  /** Calls that did not think at all. */
+  withoutThinking: number;
+  /** The step's own allowance, without the room for thinking. */
+  ownAllowance: number | null;
+  /**
+   * Calls whose text alone (output less thinking) is longer than that allowance: the room
+   * is one allowance with the call's own, so a call that thinks little can write into it.
+   */
+  pastOwnAllowance: number;
 }
 
 export interface CeilingRow {
@@ -594,8 +605,15 @@ export const summariseFollowup = (input: FollowupInput): FollowupSummary => {
         verdict: 'unknown',
       };
       const inPanel = (arm: Arm): boolean => panel.some((e) => sameArm(e.arm, arm));
+      const judged = input.secondScores.flatMap((s) => (s.outcome === 'scored' ? [s.usage] : []));
       judges = {
         alias: spec.secondJudge.alias,
+        thinking: {
+          calls: judged.length,
+          thought: judged.filter((u) => u.reasoningTokens > 0).length,
+          meanTokens: mean(judged.map((u) => u.reasoningTokens)),
+          roomTokens: spec.secondJudge.thinkingRoomTokens,
+        },
         arms: panel.flatMap((entry): JudgedArm[] => {
           const a = first.summaries.get(armRef(entry.arm));
           const b = other.summaries.get(armRef(entry.arm));
@@ -669,17 +687,32 @@ export const summariseFollowup = (input: FollowupInput): FollowupSummary => {
     const rewrites = details.flatMap((d) =>
       d.rounds.flatMap((r) => (r.revision === null ? [] : [r.revision.usage])),
     );
+    const answerAllowance =
+      input.own.drafts.flatMap((d) =>
+        d.alias === arm.writer && d.outcome !== 'failed' ? [d.detail.maxOutputTokens] : [],
+      )[0] ?? null;
     const step = (
       name: StepThinking['step'],
       usages: readonly { outputTokens: number; reasoningTokens: number }[],
+      ownAllowance: number | null,
     ): StepThinking => ({
       arm,
       step: name,
       calls: usages.length,
       thinkingTokens: stats(usages.map((u) => u.reasoningTokens)),
       meanOutputTokens: mean(usages.map((u) => u.outputTokens)),
+      withoutThinking: usages.filter((u) => u.reasoningTokens === 0).length,
+      ownAllowance,
+      pastOwnAllowance:
+        ownAllowance === null
+          ? 0
+          : usages.filter((u) => u.outputTokens - u.reasoningTokens > ownAllowance).length,
     });
-    const steps = [step('draft', drafts), step('critique', critiques), step('rewrite', rewrites)];
+    const steps = [
+      step('draft', drafts, answerAllowance),
+      step('critique', critiques, CRITIQUE_MAX_OUTPUT_TOKENS),
+      step('rewrite', rewrites, answerAllowance),
+    ];
     return steps.some((s) => (s.thinkingTokens?.max ?? 0) > 0) ? steps : [];
   });
 
@@ -888,7 +921,7 @@ export const renderFollowupReport = (input: FollowupInput, summary: FollowupSumm
   }
   if (summary.thinking.length > 0) {
     lines.push(
-      'Thinking tokens of the refine arms whose model thinks, call by call. Thinking is billed as output, so each call has room for it on top of its own allowance.',
+      'Thinking tokens of the refine arms whose model thinks, call by call. Thinking is billed as output, so each call has room for it on top of its own allowance. The model decides how much to think, and may not think at all. The room and the call’s own allowance are one allowance to the model: a call that thinks little can write a longer text than its own allowance would have let it, and the last column counts those.',
       '',
     );
     lines.push(
@@ -900,6 +933,9 @@ export const renderFollowupReport = (input: FollowupInput, summary: FollowupSumm
           'Thinking tokens: min / median / max',
           'mean',
           'Mean output tokens billed',
+          'Calls that did not think',
+          'Own allowance',
+          'Calls whose text alone ran past it',
         ],
         summary.thinking.map((t) => [
           ref(t.arm),
@@ -910,6 +946,9 @@ export const renderFollowupReport = (input: FollowupInput, summary: FollowupSumm
             : `${String(t.thinkingTokens.min)} / ${num(t.thinkingTokens.median, 0)} / ${String(t.thinkingTokens.max)}`,
           num(t.thinkingTokens?.mean ?? null, 0),
           num(t.meanOutputTokens, 0),
+          String(t.withoutThinking),
+          t.ownAllowance === null ? '—' : String(t.ownAllowance),
+          String(t.pastOwnAllowance),
         ]),
       ),
       '',
@@ -1126,6 +1165,12 @@ export const renderFollowupReport = (input: FollowupInput, summary: FollowupSumm
           num(a.gap.largest),
         ]),
       ),
+      '',
+    );
+    lines.push(
+      j.thinking.roomTokens === 0
+        ? `\`${j.alias}\` was given no room to think.`
+        : `**How much the second judge thought:** ${String(j.thinking.thought)} of its ${String(j.thinking.calls)} calls thought at all, ${num(j.thinking.meanTokens, 0)} thinking tokens a call on average, of ${String(j.thinking.roomTokens)} it had room for. The model decides whether to think; a call that did not is the first judge’s call made again.`,
       '',
     );
     lines.push(

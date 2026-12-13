@@ -792,8 +792,10 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
     if (a.outcome === 'failed') return [];
     const cost =
       a.detail.kind === 'sample' || a.detail.kind === 'refine' ? a.detail.costUsd : a.spentUsd;
-    return cost > manifest.runCapUsd + 1e-9
-      ? [{ id: answerId(a), note: `${usd(cost)} of a ${usd(manifest.runCapUsd)} cap` }]
+    // An arm may have a cap of its own on one answer (ADR-0020).
+    const cap = manifest.design?.answerCaps[armRef(a.arm)] ?? manifest.runCapUsd;
+    return cost > cap + 1e-9
+      ? [{ id: answerId(a), note: `${usd(cost)} of a ${usd(cap)} cap` }]
       : [];
   });
   const truncated = input.answers.flatMap((a) => {
