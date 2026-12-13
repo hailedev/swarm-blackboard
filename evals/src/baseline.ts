@@ -124,6 +124,12 @@ export interface BaselineRequest {
   /** The most the call may cost; the output allowance shrinks to fit it. */
   capUsd: number;
   maxOutputTokens: number;
+  /**
+   * Output tokens the model's adapter allows on top of `maxOutputTokens` and reports in
+   * the same count: the thinking room of a local model that thinks (ADR-0020). Only the
+   * check for a cut-off answer reads it, so such an answer is not flagged for thinking.
+   */
+  uncountedOutputTokens?: number;
 }
 
 export interface SizedBaseline {
@@ -195,6 +201,7 @@ export const generateBaseline = async (
   const sized = sizeBaseline(request);
   const fit = sized.fit;
   if (!fit.fits) return err({ kind: 'does_not_fit', fit });
+  const stopsAt = fit.maxOutputTokens + (request.uncountedOutputTokens ?? 0);
   const response = await request.model.generateObject({
     schema: BaselineAnswerSchema,
     system: BASELINE_SYSTEM,
@@ -226,10 +233,7 @@ export const generateBaseline = async (
   });
   if (!response.ok) {
     const error = response.error;
-    if (
-      error.kind === 'invalid_output' &&
-      hitAllowance(error.usage.outputTokens, fit.maxOutputTokens)
-    ) {
+    if (error.kind === 'invalid_output' && hitAllowance(error.usage.outputTokens, stopsAt)) {
       // Cut off before the JSON closed: judge what finished, flagged, rather than nothing.
       const salvaged = salvageParagraphs(error.raw);
       if (salvaged.length > 0) return ok(record(salvaged, error.usage, 0, true));
@@ -242,7 +246,7 @@ export const generateBaseline = async (
       response.value.object.paragraphs,
       response.value.usage,
       response.value.latencyMs,
-      hitAllowance(response.value.usage.outputTokens, fit.maxOutputTokens),
+      hitAllowance(response.value.usage.outputTokens, stopsAt),
     ),
   );
 };

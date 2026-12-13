@@ -38,9 +38,14 @@ import {
   createModelFactory,
   createProfileModels,
   describeFactoryError,
+  describeOllamaPreflightError,
   describeProfileModelsError,
+  listOllamaModels,
+  OLLAMA_THINK_TOKENS,
+  patientFetch,
   PRICE_TABLE,
   traceModel,
+  type Fetch,
 } from '@team/providers';
 
 import {
@@ -60,6 +65,12 @@ import {
 } from './cli';
 import { createFakeBaseline, createFakeJudge, createFakeStep } from './fake';
 import {
+  renderFollowupReport,
+  followupSpotChecks,
+  summariseFollowup,
+  type FollowupInput,
+} from './followup-report';
+import {
   answerKeys,
   armsToScore,
   describeArms,
@@ -67,21 +78,35 @@ import {
   generateSpentUsd,
   runGenerate,
   runScore,
-  scoreKeys,
   sizeAnswers,
   sizeProblems,
+  targetKeys,
+  type ScoreTarget,
   type StrategyDeps,
   type SwarmArm,
 } from './measure';
+import { loadDesign } from './measure-design';
 import { renderMeasureReport, spotChecks, summarise } from './measure-report';
 import {
+  designProblems,
+  firstRewriteArms,
+  scoreTargetOf,
+  type LoadedMeasurement,
+  type Measurement,
+} from './measure-sources';
+import {
   armRef,
+  besideLabels,
   fileMeasureStore,
+  parseAnyArm,
   parseArm,
+  runsFor,
   sameArm,
   type Arm,
+  type DesignRecord,
   type Manifest,
   type MeasureStore,
+  type OllamaSighting,
 } from './measure-store';
 import type { MonthGuard } from './pass';
 import type { Problem } from './problems';
@@ -114,12 +139,18 @@ const JUDGE_MAX_OUTPUT_TOKENS = 4_096;
 // read more or write more than a single call does: 60 seconds is short for a reply of
 // 10,700 tokens. Drafts keep the defaults, so they are made exactly as a call arm's are.
 const STEP_TIMEOUTS = { anthropicMs: 180_000, ollamaMs: 300_000 };
+// A screen arm's call (ADR-0020) may be a 42 GB model writing at a few tokens a second, or
+// one that thinks first: it is given this long, over a fetch that has no five-minute limit
+// of its own, and a call that times out is not made again by itself.
+const SCREEN_TIMEOUT_MS = 20 * 60_000;
 
 export const MEASURE_USAGE = [
   'Usage: pnpm eval:measure generate --label <name> --arms <arm>[,…] [--profile <name>] [--runs N]',
   '                                  [--beside <label>] [--max-cost <usd>] [--run-cap <usd>]',
   '                                  [--problems a,b] [--yes]',
+  '       pnpm eval:measure generate --label <name> --design <file> [--runs N] [--only <arm>,…] …',
   '       pnpm eval:measure score    --label <name> [--scores N] [--max-cost <usd>] [--problems a,b] [--yes]',
+  '       pnpm eval:measure score    --label <name> --judge <alias> [--max-cost <usd>] [--only <arm>,…] [--yes]',
   '       pnpm eval:measure report   --label <name>',
   '',
   '  generate   make the answers: every arm on every problem; a swarm, sample or refine arm',
@@ -136,6 +167,14 @@ export const MEASURE_USAGE = [
   '                     refine:<writer>[+<critic>] is one such call, critiqued and rewritten,',
   '                     twice at most. Worked through in this order. Fixed when the',
   '                     measurement is first generated',
+  '  --design <file>    a new measurement from a design file instead of --arms, --beside and',
+  '                     --profile: its arms (draft:<alias> is a screen arm, the first draw that is',
+  '                     not void), arms with a cap of their own, the refine arms whose first',
+  '                     rewrite is scored, a second judge and its arms, and the comparisons of',
+  '                     the report (measure-design.ts)',
+  '  --only <arm>,…     only these arms in this invocation; the measurement is of them all',
+  '  --judge <alias>    score with the second judge of the design: only the arms it names, its',
+  '                     scores in a folder of their own, under a cap of its own',
   '  --beside <label>   show the arms of that earlier measurement of the same problems in this',
   "                     one's report, from its records; it is never written to. Fixed with the arms",
   "  --profile <name>   the profile whose judge scores and whose baseline model sizes every arm's",
@@ -161,6 +200,9 @@ const options = {
   arms: { type: 'string' },
   profile: { type: 'string' },
   beside: { type: 'string' },
+  design: { type: 'string' },
+  only: { type: 'string' },
+  judge: { type: 'string' },
   runs: { type: 'string' },
   scores: { type: 'string' },
   'max-cost': { type: 'string' },
@@ -238,6 +280,7 @@ const aliasesOf = (arm: Arm): string[] => {
     case 'refine':
       return [arm.writer, arm.critic];
     case 'swarm':
+    case 'rewrite1':
       return [];
   }
 };
@@ -297,12 +340,16 @@ const describeModels = (
         second === undefined || second.alias === first.alias
           ? 'the same model'
           : describeModel(second);
+      const room = `with ${String(THINKING_ROOM_TOKENS)} output tokens of room for it on top of its own allowance`;
       if (arm.kind === 'sample') {
         models[armRef(arm)] =
           `three calls of ${describeModel(first)}, each as \`call:${first.alias}\` makes it, merged into one answer by ${other}`;
       } else if (arm.kind === 'refine') {
         models[armRef(arm)] =
-          `one call of ${describeModel(first)} as \`call:${first.alias}\` makes it, critiqued by ${other} and rewritten by its writer, twice at most`;
+          `one call of ${describeModel(first)} as \`call:${first.alias}\` makes it, critiqued by ${other} and rewritten by its writer, twice at most${resolved.some((m) => thinksOnAnthropic(roster, m.alias)) ? `; every call of a model that thinks is made thinking, ${room}` : ''}`;
+      } else if (arm.kind === 'draft') {
+        models[armRef(arm)] =
+          `a screen arm: the first draw of ${describeModel(first)} that is not void, each draw one call as \`call:${first.alias}\` makes it${first.think === true ? ', thinking' : ''}, eight draws at most; one answer per problem`;
       } else {
         models[armRef(arm)] =
           `one call of ${describeModel(first)}${thinksOnAnthropic(roster, first.alias) ? `, thinking, with ${String(THINKING_ROOM_TOKENS)} output tokens of room for it on top of the answer's` : ''}`;
@@ -326,17 +373,47 @@ const describeModels = (
 const readMeasurement = async (
   root: string,
   label: string,
-): Promise<MeasurementRecords | undefined> => {
+): Promise<(LoadedMeasurement & { store: MeasureStore }) | undefined> => {
   const dir = await findMeasurementDir(root, label);
   if (dir === undefined) return undefined;
   const store = fileMeasureStore(dir);
   const manifest = await store.readManifest();
   if (manifest === undefined) return undefined;
-  return { manifest, answers: await store.listAnswers(), scores: await store.listScores() };
+  return {
+    manifest,
+    store,
+    answers: await store.listAnswers(),
+    scores: await store.listScores(),
+    drafts: await store.listDrafts(),
+  };
+};
+
+/** The measurements a design is shown beside, oldest first, or why one cannot be. */
+const readBeside = async (
+  root: string,
+  manifest: Pick<Manifest, 'label' | 'problemIds'>,
+  labels: readonly string[],
+): Promise<Result<(LoadedMeasurement & { store: MeasureStore })[], string>> => {
+  const found: (LoadedMeasurement & { store: MeasureStore })[] = [];
+  for (const label of labels) {
+    const other = await readMeasurement(root, label);
+    if (other === undefined) {
+      return err(
+        `no measurement labelled "${label}" under ${root}: "${manifest.label}" is shown beside it`,
+      );
+    }
+    const problem = besideProblem(manifest, other.manifest);
+    if (problem !== null) return err(problem);
+    found.push(other);
+  }
+  return ok(found);
 };
 
 /** Why another measurement cannot be shown beside this one, or null: it must be of the same problems. */
-const besideProblem = (manifest: Manifest, other: Manifest): string | null =>
+const besideProblem = (
+  manifest: Pick<Manifest, 'label' | 'problemIds'>,
+  other: Manifest,
+): string | null =>
   [...manifest.problemIds].sort().join(',') === [...other.problemIds].sort().join(',')
     ? null
     : `the measurement "${other.label}" is of other problems (${other.problemIds.join(', ')}) than "${manifest.label}" (${manifest.problemIds.join(', ')}): they cannot be shown side by side`;
@@ -351,6 +428,34 @@ const writeReport = async (
 ): Promise<Result<string, string>> => {
   const answers = await store.listAnswers();
   const scores = await store.listScores();
+  // A measurement made from a design file (ADR-0020) has the report that answers its
+  // questions (followup-report.ts).
+  if (manifest.design !== null) {
+    const beside = await readBeside(outRoot, manifest, manifest.design.beside);
+    if (!beside.ok) return beside;
+    const second = manifest.design.secondJudge;
+    const input: FollowupInput = {
+      own: { manifest, answers, scores, drafts: await store.listDrafts() },
+      beside: beside.value,
+      secondScores: second === null ? [] : await store.scoresOf(second.alias).listScores(),
+      problems,
+    };
+    const summary = summariseFollowup(input);
+    const text = renderFollowupReport(input, summary);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'report.md'), text, 'utf8');
+    await writeFile(
+      join(dir, 'report.json'),
+      `${JSON.stringify({ manifest, summary }, null, 2)}\n`,
+      'utf8',
+    );
+    const checks = followupSpotChecks(input, summary);
+    if (checks.length > 0) await mkdir(join(dir, 'spot-check'), { recursive: true });
+    for (const check of checks) {
+      await writeFile(join(dir, 'spot-check', `${check.name}.md`), check.markdown, 'utf8');
+    }
+    return ok(text);
+  }
   // A measurement of the trial strategies, or one shown beside another, has a report of
   // its own (strategies-report.ts); every other measurement is reported as it always was.
   if (
@@ -411,6 +516,69 @@ const writeReport = async (
   return ok(markdown);
 };
 
+/**
+ * What the Ollama server said of the models the local arms call (ADR-0020): its version,
+ * the digest behind each alias's tag, and the aliases whose tag it does not list.
+ */
+export const ollamaSighting = (
+  listing: {
+    version: string;
+    models: readonly {
+      name: string;
+      digest: string;
+      sizeBytes: number | null;
+      parameterSize: string | null;
+      quantization: string | null;
+      format: string | null;
+    }[];
+  },
+  wanted: readonly { alias: string; model: string }[],
+  at: string,
+): OllamaSighting => {
+  const models: OllamaSighting['models'] = {};
+  const missing: OllamaSighting['missing'] = [];
+  for (const { alias, model } of wanted) {
+    const found = listing.models.find((m) => m.name === model);
+    if (found === undefined) missing.push({ alias, model });
+    else {
+      models[alias] = {
+        model,
+        digest: found.digest,
+        sizeBytes: found.sizeBytes,
+        parameterSize: found.parameterSize,
+        quantization: found.quantization,
+        format: found.format,
+      };
+    }
+  }
+  return { at, version: listing.version, models, missing };
+};
+
+/** A sighting with what the one before it said of other aliases, so the last one is the whole picture. */
+const mergedSighting = (
+  before: OllamaSighting | undefined,
+  now: OllamaSighting,
+): OllamaSighting => {
+  if (before === undefined) return now;
+  const seen = new Set([...Object.keys(now.models), ...now.missing.map((m) => m.alias)]);
+  return {
+    ...now,
+    models: {
+      ...Object.fromEntries(Object.entries(before.models).filter(([alias]) => !seen.has(alias))),
+      ...now.models,
+    },
+    missing: [...before.missing.filter((m) => !seen.has(m.alias)), ...now.missing],
+  };
+};
+
+const sameSighting = (a: OllamaSighting | undefined, b: OllamaSighting): boolean =>
+  a !== undefined &&
+  a.version === b.version &&
+  JSON.stringify(Object.entries(a.models).sort()) ===
+    JSON.stringify(Object.entries(b.models).sort()) &&
+  JSON.stringify([...a.missing].sort((x, y) => x.alias.localeCompare(y.alias))) ===
+    JSON.stringify([...b.missing].sort((x, y) => x.alias.localeCompare(y.alias)));
+
 /** The part of the report that accounts for stage 1: what a `generate` prints when it ends. */
 const stageOne = (markdown: string): string[] => {
   const lines = markdown.split('\n');
@@ -424,6 +592,8 @@ export const measureMain = async (
   io: EvalIo,
   env: Env = {},
   clock: Clock = systemClock,
+  /** Test seam: the fetch the Ollama server is asked with for what it has pulled. */
+  seams: { fetch?: Fetch } = {},
 ): Promise<number> => {
   const usage = (message?: string): number => {
     if (message !== undefined) io.write(message);
@@ -541,14 +711,122 @@ export const measureMain = async (
       );
       return 2;
     }
+    if (values.design !== undefined) {
+      const again = await loadDesign(values.design, stored.runs);
+      if (!again.ok || again.value.record.sha256 !== stored.design?.sha256) {
+        io.write(
+          `the measurement "${label}" ${stored.design === null ? 'was not made from a design file' : `was made from ${stored.design.file} as it then was (${stored.design.sha256.slice(0, 8)})`}; that cannot be changed (leave --design out, or use another label)`,
+        );
+        return 2;
+      }
+    }
+    const judging = stage === 'score' && values.judge !== undefined;
+    const design: DesignRecord | null =
+      stored.design === null || stored.design.secondJudge === null || !judging
+        ? stored.design
+        : {
+            ...stored.design,
+            secondJudge: { ...stored.design.secondJudge, capUsd: cap.value },
+          };
     manifest = {
       ...stored,
+      design,
       scoresPerAnswer:
-        stage === 'score' && values.scores !== undefined ? scores.value : stored.scoresPerAnswer,
+        stage === 'score' && !judging && values.scores !== undefined
+          ? scores.value
+          : stored.scoresPerAnswer,
       caps: {
         generateUsd: stage === 'generate' ? cap.value : stored.caps.generateUsd,
-        scoreUsd: stage === 'score' ? cap.value : stored.caps.scoreUsd,
+        scoreUsd: stage === 'score' && !judging ? cap.value : stored.caps.scoreUsd,
       },
+    };
+  } else if (values.design !== undefined) {
+    // A new measurement from a design file (ADR-0020).
+    for (const flag of ['arms', 'beside', 'profile'] as const) {
+      if (values[flag] !== undefined) {
+        io.write(`--design says what --${flag} would: give one or the other`);
+        return 2;
+      }
+    }
+    const loadedDesign = await loadDesign(
+      values.design,
+      values.runs === undefined ? undefined : runs.value,
+    );
+    if (!loadedDesign.ok) {
+      loadedDesign.error.forEach((line) => {
+        io.write(line);
+      });
+      return 2;
+    }
+    const design = loadedDesign.value;
+    const profile = resolveProfile(roster.value, design.profile);
+    if (!profile.ok) {
+      io.write(describeRosterError(profile.error));
+      return 2;
+    }
+    const models = describeModels(roster.value, design.arms, profile.value.name);
+    if (!models.ok) {
+      io.write(models.error);
+      return 2;
+    }
+    const comparisons = comparisonsOf(roster.value, design.arms);
+    if (!comparisons.ok) {
+      io.write(comparisons.error);
+      return 2;
+    }
+    const second = design.record.secondJudge;
+    if (second !== null) {
+      const judge = baselineStandIn(roster.value, second.alias);
+      if (!judge.ok || judge.value === null) {
+        io.write(`${design.record.file}: secondJudge: unknown model alias "${second.alias}"`);
+        return 2;
+      }
+      models.value[`second judge`] =
+        `${describeModel(judge.value)}${second.thinkingRoomTokens > 0 ? `, with ${String(second.thinkingRoomTokens)} output tokens of room for its thinking on top of the judge's allowance` : ''}`;
+    }
+    const problemIds = loaded.value.map((p) => p.id);
+    const beside = await readBeside(outRoot, { label, problemIds }, design.record.beside);
+    if (!beside.ok) {
+      io.write(`${design.record.file}: beside: ${beside.error}`);
+      return 2;
+    }
+    const wrong = designProblems({ arms: design.arms }, design.record, beside.value);
+    if (wrong.length > 0) {
+      wrong.forEach((line) => {
+        io.write(`${design.record.file}: ${line}`);
+      });
+      return 2;
+    }
+    let prompts: Manifest['prompts'] = null;
+    if (design.arms.some(isStrategy)) {
+      const loadedPrompts = await loadStrategyPrompts(values['prompts-dir']);
+      if (!loadedPrompts.ok) {
+        io.write(loadedPrompts.error);
+        return 2;
+      }
+      prompts = promptRefs(loadedPrompts.value);
+    }
+    manifest = {
+      label,
+      createdAt: new Date(clock.nowMs()).toISOString(),
+      commit: await gitCommit(),
+      profile: profile.value.name,
+      arms: design.arms,
+      runs: design.runs,
+      scoresPerAnswer: scores.value,
+      problemIds,
+      wordBudget: wordBudgetFor(answerTokens),
+      runCapUsd:
+        values['run-cap'] === undefined ? (design.runCapUsd ?? runCap.value) : runCap.value,
+      comparisons: comparisons.value,
+      beside: null,
+      prompts,
+      references: {},
+      design: design.record,
+      ollama: [],
+      models: models.value,
+      caps: { generateUsd: cap.value, scoreUsd: null },
+      fake: values.fake,
     };
   } else {
     const arms: Arm[] = [];
@@ -619,6 +897,8 @@ export const measureMain = async (
       beside: values.beside ?? null,
       prompts,
       references: referencesOf(roster.value, arms),
+      design: null,
+      ollama: [],
       models: models.value,
       caps: { generateUsd: cap.value, scoreUsd: null },
       fake: values.fake,
@@ -642,6 +922,41 @@ export const measureMain = async (
   const problems = all.filter((p) => wanted === null || wanted.includes(p.id));
   if (problems.length === 0) {
     io.write('no problems to work on');
+    return 2;
+  }
+
+  // An invocation may work on some of the arms, as on some of the problems.
+  let only: Arm[] | null = null;
+  if (values.only !== undefined) {
+    only = [];
+    for (const item of list(values.only)) {
+      const arm = parseAnyArm(item);
+      if (!arm.ok) {
+        io.write(`--only: ${arm.error}`);
+        return 2;
+      }
+      only.push(arm.value);
+    }
+  }
+  const onlyArms = only;
+  const wantedArm = (arm: Arm): boolean =>
+    onlyArms === null || onlyArms.some((o) => sameArm(o, arm));
+  /** The arms `--only` names that are not among those the stage works on, as one line. */
+  const strangers = (among: readonly Arm[]): string | null => {
+    const unknown = (onlyArms ?? []).filter((o) => !among.some((a) => sameArm(a, o)));
+    return unknown.length === 0
+      ? null
+      : `--only names ${describeArms(unknown)}, not among the arms this stage works on (${describeArms(among)})`;
+  };
+  // The second judge of a design (ADR-0020): only at `score --judge <its alias>`.
+  const second =
+    stage === 'score' && values.judge !== undefined ? (manifest.design?.secondJudge ?? null) : null;
+  if (values.judge !== undefined && (second === null || second.alias !== values.judge)) {
+    io.write(
+      stage !== 'score'
+        ? '--judge goes with score'
+        : `the measurement "${label}" has ${manifest.design?.secondJudge == null ? 'no second judge' : `the second judge "${manifest.design.secondJudge.alias}"`}, not "${values.judge}"`,
+    );
     return 2;
   }
 
@@ -682,10 +997,19 @@ export const measureMain = async (
       swarmProfiles.set(arm.profile, profile);
     }
   }
+  let secondJudgeModel: ResolvedModel | null = null;
+  if (second !== null) {
+    const resolved = baselineStandIn(roster.value, second.alias);
+    if (!resolved.ok || resolved.value === null) {
+      io.write(`unknown model alias "${second.alias}" for the second judge`);
+      return 2;
+    }
+    secondJudgeModel = resolved.value;
+  }
   const paid =
     !values.fake &&
     (stage === 'score'
-      ? isPaidProvider(evalModels.value.judge.provider)
+      ? isPaidProvider((secondJudgeModel ?? evalModels.value.judge).provider)
       : [...callAliases.values()].some((m) => isPaidProvider(m.provider)) ||
         [...swarmProfiles.values()].some((p) => p.value.paid));
 
@@ -729,10 +1053,11 @@ export const measureMain = async (
     const month: MonthGuard | null = paid
       ? { spentUsd: () => ledger.spentUsd(period.value), limitUsd: settings.value.limitUsd }
       : null;
+    const scoreStore = second === null ? store : store.scoresOf(second.alias);
     const stageSpentUsd =
       stage === 'generate'
         ? await generateSpentUsd(store)
-        : (await store.listScores()).reduce((sum, s) => sum + s.spentUsd, 0);
+        : (await scoreStore.listScores()).reduce((sum, s) => sum + s.spentUsd, 0);
     const stageLeftUsd = Math.max(0, cap.value - stageSpentUsd);
 
     io.write(`== Measurement "${label}": ${stage} ==`);
@@ -744,7 +1069,12 @@ export const measureMain = async (
     io.write(
       `  problems      ${String(problems.length)} of ${String(manifest.problemIds.length)}; ${String(manifest.runs)} runs per swarm, sample or refine arm, ${String(manifest.scoresPerAnswer)} scores per answer`,
     );
-    if (manifest.beside !== null) io.write(`  beside        ${manifest.beside} (read only)`);
+    if (besideLabels(manifest).length > 0) {
+      io.write(`  beside        ${besideLabels(manifest).join(', ')} (read only)`);
+    }
+    if (manifest.design !== null) {
+      io.write(`  design        ${manifest.design.file} (${manifest.design.sha256.slice(0, 8)})`);
+    }
     io.write(
       `  stage cap     $${cap.value.toFixed(4)}, of which $${stageSpentUsd.toFixed(4)} spent by earlier invocations`,
     );
@@ -808,12 +1138,58 @@ export const measureMain = async (
         });
         return 2;
       }
+      const unknownArms = strangers(manifest.arms);
+      if (unknownArms !== null) {
+        io.write(unknownArms);
+        return 2;
+      }
+      let working = manifest.arms.filter(wantedArm);
+      // The local arms: what the Ollama server runs and has pulled, before anything is asked
+      // of it (ADR-0020). An arm whose model it does not list is left out; nothing is pulled.
+      const localAliases = [...new Set(working.flatMap(aliasesOf))].flatMap((alias) => {
+        const resolved = callAliases.get(alias);
+        return resolved?.provider === 'ollama' ? [{ alias, model: resolved.model }] : [];
+      });
+      if (localAliases.length > 0 && (!values.fake || seams.fetch !== undefined)) {
+        const listed = await listOllamaModels({
+          baseUrl: env['OLLAMA_BASE_URL'] ?? DEFAULT_OLLAMA_BASE_URL,
+          ...(seams.fetch === undefined ? {} : { fetch: seams.fetch }),
+        });
+        if (!listed.ok) {
+          io.write(describeOllamaPreflightError(listed.error));
+          return 2;
+        }
+        const last = manifest.ollama[manifest.ollama.length - 1];
+        const sighting = mergedSighting(
+          last,
+          ollamaSighting(listed.value, localAliases, new Date(clock.nowMs()).toISOString()),
+        );
+        io.write(
+          `  ollama        ${sighting.version}; ${localAliases.map(({ alias }) => `${alias} ${sighting.models[alias]?.digest.slice(0, 12) ?? 'NOT LISTED'}`).join(', ')}`,
+        );
+        const absent = new Set(
+          localAliases.flatMap(({ alias }) =>
+            sighting.models[alias] === undefined ? [alias] : [],
+          ),
+        );
+        for (const arm of working) {
+          if (aliasesOf(arm).some((alias) => absent.has(alias))) {
+            io.write(
+              `  left out      ${armRef(arm)}: the server does not list its model, and nothing is pulled`,
+            );
+          }
+        }
+        working = working.filter((arm) => !aliasesOf(arm).some((alias) => absent.has(alias)));
+        if (!sameSighting(last, sighting)) {
+          manifest = { ...manifest, ollama: [...manifest.ollama, sighting] };
+        }
+      }
       const todo: string[] = [];
-      for (const arm of manifest.arms) {
-        const keys = answerKeys(problemIds, [arm], manifest.runs);
+      for (const arm of working) {
+        const keys = answerKeys(problemIds, [arm], (a) => runsFor(manifest, a));
         let onDisk = 0;
         for (const key of keys) {
-          const record = await store.readAnswer(key);
+          const record = await readAnyAnswer(store, key);
           if (record !== undefined && record.outcome !== 'failed') onDisk += 1;
         }
         todo.push(`${armRef(arm)} ${String(keys.length - onDisk)} of ${String(keys.length)}`);
@@ -879,6 +1255,16 @@ export const measureMain = async (
           thinks: (alias) => thinksOnAnthropic(roster.value, alias),
         };
       }
+      // A screen arm's model: a long timeout, a fetch without a limit of its own, no retry.
+      const screenAliases = new Set(
+        manifest.arms.flatMap((arm) => (arm.kind === 'draft' ? [arm.alias] : [])),
+      );
+      const screenFactory = createModelFactory({
+        ...factoryOptions,
+        timeouts: { ollamaMs: SCREEN_TIMEOUT_MS },
+        ollamaFetch: patientFetch,
+        retry: { attempts: 1 },
+      });
       const callModels = new Map<string, Result<Model, string>>();
       const callModel = (alias: string): Result<Model, string> => {
         const known = callModels.get(alias);
@@ -889,7 +1275,11 @@ export const measureMain = async (
             ? err(`unknown model alias "${alias}"`)
             : values.fake
               ? ok(traceModel(createFakeBaseline(SCENARIO_PRICING), sink, now))
-              : modelFor(resolved);
+              : screenAliases.has(alias)
+                ? ((made) => (made.ok ? made : err(describeFactoryError(made.error))))(
+                    screenFactory.modelFor(resolved),
+                  )
+                : modelFor(resolved);
         callModels.set(alias, built);
         return built;
       };
@@ -956,12 +1346,15 @@ export const measureMain = async (
         {
           sessionId,
           problems,
-          arms: manifest.arms,
+          arms: working,
           runs: manifest.runs,
           capUsd: cap.value,
           runCapUsd: manifest.runCapUsd,
           wordBudget: manifest.wordBudget,
           maxOutputTokens: answerTokens,
+          ...(manifest.design === null
+            ? {}
+            : { runsBy: manifest.design.runsBy, answerCaps: manifest.design.answerCaps }),
         },
         {
           store,
@@ -975,6 +1368,12 @@ export const measureMain = async (
             io.write(line);
           },
           ...(strategies === undefined ? {} : { strategies }),
+          uncountedOutputTokens: (alias) => {
+            const resolved = callAliases.get(alias);
+            return resolved?.provider === 'ollama' && resolved.think === true
+              ? OLLAMA_THINK_TOKENS
+              : 0;
+          },
         },
       );
       if (!tally.ok) {
@@ -999,10 +1398,28 @@ export const measureMain = async (
       return 0;
     }
 
-    // Stage 2.
+    // Stage 2. The first judge scores this measurement's arms and their starting drafts,
+    // and with a design the first rewrites it names; a second judge scores only the arms
+    // the design gives it. Either reads an answer from wherever it was made (ADR-0020).
     let judgeModel: Model;
     if (values.fake) {
-      judgeModel = traceModel(createFakeJudge(SCENARIO_PRICING), sink, now);
+      judgeModel = traceModel(
+        createFakeJudge(
+          SCENARIO_PRICING,
+          second === null ? null : { id: 'fake-judge-2', salt: 'second:' },
+        ),
+        sink,
+        now,
+      );
+    } else if (secondJudgeModel !== null) {
+      // A judge that thinks writes several times what the first judge does: the step
+      // models' longer timeout, not the default.
+      const judge = stepFactory.modelFor(secondJudgeModel);
+      if (!judge.ok) {
+        io.write(describeFactoryError(judge.error));
+        return 2;
+      }
+      judgeModel = judge.value;
     } else {
       const judge = modelFor(evalModels.value.judge);
       if (!judge.ok) {
@@ -1011,18 +1428,48 @@ export const measureMain = async (
       }
       judgeModel = judge.value;
     }
+    const ownMeasurement: Measurement = { manifest, store };
+    let besideMeasurements: Measurement[] = [];
+    if (manifest.design !== null) {
+      const beside = await readBeside(outRoot, manifest, manifest.design.beside);
+      if (!beside.ok) {
+        io.write(beside.error);
+        return 2;
+      }
+      besideMeasurements = beside.value;
+    }
+    const toScore =
+      second !== null
+        ? second.arms
+        : [
+            ...armsToScore(manifest.arms),
+            ...(manifest.design === null ? [] : firstRewriteArms(manifest.design)),
+          ];
+    const unknownTargets = strangers(toScore);
+    if (unknownTargets !== null) {
+      io.write(unknownTargets);
+      return 2;
+    }
+    const targets: ScoreTarget[] = [];
+    for (const arm of toScore.filter(wantedArm)) {
+      const target = scoreTargetOf(ownMeasurement, besideMeasurements, arm);
+      if (target === undefined) {
+        io.write(`no measurement here or beside has the arm ${armRef(arm)}`);
+        return 2;
+      }
+      targets.push(target);
+    }
+    const scoresEach = second?.scores ?? manifest.scoresPerAnswer;
+    io.write(
+      `  ${second === null ? 'judge       ' : 'second judge'}  ${second === null ? evalModels.value.judge.alias : second.alias}; ${String(scoresEach)} score(s) for each answer of ${describeArms(targets.map((t) => t.arm))}`,
+    );
     let toGive = 0;
     let onDisk = 0;
-    for (const key of scoreKeys(
-      problemIds,
-      armsToScore(manifest.arms),
-      manifest.runs,
-      manifest.scoresPerAnswer,
-    )) {
-      const answer = await readAnyAnswer(store, key);
-      // As the stage does: only an answer is scored, and one that is its draft is not scored twice.
+    for (const { key, target } of targetKeys(problemIds, targets, scoresEach)) {
+      const answer = await target.read(key);
+      // As the stage does: only an answer is scored, and one that takes another's scores is not.
       if (answer?.outcome !== 'answered' || scoredAs(answer) !== null) continue;
-      if ((await store.readScore(key))?.outcome === 'scored') onDisk += 1;
+      if ((await scoreStore.readScore(key))?.outcome === 'scored') onDisk += 1;
       else toGive += 1;
     }
     io.write(`  to give       ${String(toGive)} scores; ${String(onDisk)} already on disk`);
@@ -1057,12 +1504,15 @@ export const measureMain = async (
         problems,
         arms: manifest.arms,
         runs: manifest.runs,
-        scores: manifest.scoresPerAnswer,
+        scores: scoresEach,
         capUsd: cap.value,
-        judgeMaxOutputTokens: JUDGE_MAX_OUTPUT_TOKENS,
+        judgeMaxOutputTokens: JUDGE_MAX_OUTPUT_TOKENS + (second?.thinkingRoomTokens ?? 0),
+        targets,
+        ...(second === null ? {} : { judge: second.alias }),
       },
       {
         store,
+        scores: scoreStore,
         judgeModel,
         month,
         now,
@@ -1073,7 +1523,13 @@ export const measureMain = async (
     );
     const written = await writeReport(dir, store, manifest, all, outRoot);
     io.write('');
-    io.write(describeTally('Stage 2', tally, 'scores'));
+    io.write(
+      describeTally(
+        second === null ? 'Stage 2' : `Stage 2, second judge ${second.alias}`,
+        tally,
+        'scores',
+      ),
+    );
     if (!written.ok) {
       io.write(`No report: ${written.error}`);
       return 2;

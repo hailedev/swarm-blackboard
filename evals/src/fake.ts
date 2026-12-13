@@ -20,6 +20,17 @@ export const FAKE_THINKING_USAGE = {
   outputTokens: 1_450,
   reasoningTokens: 1_000,
 };
+/** A scripted critique by a model that thinks. */
+export const FAKE_THINKING_CRITIQUE_USAGE = {
+  inputTokens: 1_400,
+  outputTokens: 1_100,
+  reasoningTokens: 800,
+};
+/**
+ * An allowance this large has room to think in it (ADR-0017 gives 8,000 tokens of room on
+ * top of the call's own): the scripted model then answers as one that thought.
+ */
+const ROOM_TO_THINK = 8_000;
 
 /** The words the prompt's length instruction asks for (core, `lengthInstruction`); 0 when it names none. */
 const wordsAskedFor = (prompt: string): number => {
@@ -133,9 +144,13 @@ export const createFakeStep = (pricing: ModelPricing | null): FakeModel =>
     id: 'fake-step',
     pricing,
     script: (request): FakeResponse => {
+      const thinks = (request.maxOutputTokens ?? 0) >= ROOM_TO_THINK;
       if (asksForFindings(request)) {
         const findings = FAKE_FINDINGS[hash(reviewedAnswerIn(request.prompt)) % 3] ?? [];
-        return { object: { findings }, usage: FAKE_CRITIQUE_USAGE };
+        return {
+          object: { findings },
+          usage: thinks ? FAKE_THINKING_CRITIQUE_USAGE : FAKE_CRITIQUE_USAGE,
+        };
       }
       const answer = fakeAnswer(request.prompt);
       const draw = hash(request.prompt);
@@ -157,7 +172,8 @@ export const createFakeStep = (pricing: ModelPricing | null): FakeModel =>
       }
       return {
         object: answer,
-        usage: request.tags.role === 'eval-think' ? FAKE_THINKING_USAGE : FAKE_BASELINE_USAGE,
+        usage:
+          request.tags.role === 'eval-think' || thinks ? FAKE_THINKING_USAGE : FAKE_BASELINE_USAGE,
       };
     },
   });
@@ -183,9 +199,13 @@ const criteriaOf = (schema: z.ZodType): { ids: string[]; solo: boolean } => {
  * judged in the other order gets the same scores: no position bias, perfect consistency.
  * Answers the solo schema too (one answer, no comparison).
  */
-export const createFakeJudge = (pricing: ModelPricing | null): FakeModel =>
+export const createFakeJudge = (
+  pricing: ModelPricing | null,
+  /** A second scripted judge (ADR-0020) scores from another hash, so the two differ. */
+  second: { id: string; salt: string } | null = null,
+): FakeModel =>
   createFakeModel({
-    id: 'fake-judge',
+    id: second?.id ?? 'fake-judge',
     pricing,
     script: (request) => {
       const answers = answersIn(request.prompt);
@@ -194,7 +214,10 @@ export const createFakeJudge = (pricing: ModelPricing | null): FakeModel =>
         Object.fromEntries(
           criteria.map((id) => [
             id,
-            { score: 1 + (hash(`${id}:${text}`) % 3), reason: `Scripted score for ${id}.` },
+            {
+              score: 1 + (hash(`${second?.salt ?? ''}${id}:${text}`) % 3),
+              reason: `Scripted score for ${id}.`,
+            },
           ]),
         );
       // One answer alone: the same score its text gets in a pair, so the scripted judge

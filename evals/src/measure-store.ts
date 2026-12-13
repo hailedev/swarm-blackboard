@@ -46,6 +46,11 @@ export const ArmSchema = z.discriminatedUnion('kind', [
   /** `critic` is `writer` unless another model was named. */
   z.object({ kind: z.literal('refine'), writer: z.string().min(1), critic: z.string().min(1) }),
   z.object({ kind: z.literal('draft'), alias: z.string().min(1) }),
+  /**
+   * Derived like `draft`, never generated (ADR-0020): the first rewrite of each run of
+   * `refine:<writer>[+<critic>]`, which is the answer as it stood after one round.
+   */
+  z.object({ kind: z.literal('rewrite1'), writer: z.string().min(1), critic: z.string().min(1) }),
 ]);
 export type Arm = z.infer<typeof ArmSchema>;
 
@@ -64,6 +69,10 @@ export const armRef = (arm: Arm): string => {
         : `refine:${arm.writer}+${arm.critic}`;
     case 'draft':
       return `draft:${arm.alias}`;
+    case 'rewrite1':
+      return arm.critic === arm.writer
+        ? `rewrite1:${arm.writer}`
+        : `rewrite1:${arm.writer}+${arm.critic}`;
   }
 };
 
@@ -93,6 +102,35 @@ export const parseArm = (text: string): Result<Arm, string> => {
       : { kind, writer: first, critic: second ?? first },
   );
 };
+
+/**
+ * Any arm by its name, the derived ones included: what a design file (measure-design.ts)
+ * may name, where `draft:<alias>` can be asked for as a screen arm and a comparison can
+ * point at `rewrite1:<writer>`. A command line's `--arms` still goes through `parseArm`.
+ */
+export const parseAnyArm = (text: string): Result<Arm, string> => {
+  const [kind, name, ...rest] = text.split(':');
+  if (rest.length === 0 && name !== undefined && name !== '') {
+    if (kind === 'draft' && !name.includes('+')) return ok({ kind, alias: name });
+    if (kind === 'rewrite1') {
+      const [writer, critic, ...more] = name.split('+');
+      if (more.length === 0 && writer !== undefined && writer !== '' && critic !== '') {
+        return ok({ kind, writer, critic: critic ?? writer });
+      }
+    }
+  }
+  const asked = parseArm(text);
+  return asked.ok
+    ? asked
+    : err(`${asked.error}, nor draft:<alias> or rewrite1:<writer>[+<critic>]`);
+};
+
+/** The refine arm a `rewrite1` arm is the first rewrite of. */
+export const refineArmOf = (arm: Extract<Arm, { kind: 'rewrite1' }>): Arm => ({
+  kind: 'refine',
+  writer: arm.writer,
+  critic: arm.critic,
+});
 
 // ── Answers ──────────────────────────────────────────────────────────────────────────────
 
@@ -372,6 +410,11 @@ const DraftBase = {
 };
 
 const DraftMade = {
+  /**
+   * The draw from start to end by the clock, every attempt and a model's loading included
+   * (ADR-0020); 0 in records made before, where only the kept attempt's latency is known.
+   */
+  elapsedMs: z.number().nonnegative().default(0),
   text: z.string().min(1),
   words: z.int().positive(),
   wordBudget: z.int().positive(),
@@ -386,7 +429,16 @@ const DraftMade = {
  */
 export const DraftRecordSchema = z.discriminatedUnion('outcome', [
   z.object({ ...DraftBase, ...DraftMade, outcome: z.literal('answered') }),
-  z.object({ ...DraftBase, ...DraftMade, outcome: z.literal('void'), why: z.string().min(1) }),
+  // A void draw of a model that thinks may have no text at all: it ran out of its room
+  // twice before the answer was written (ADR-0020).
+  z.object({
+    ...DraftBase,
+    ...DraftMade,
+    text: z.string().min(1).nullable(),
+    words: z.int().nonnegative(),
+    outcome: z.literal('void'),
+    why: z.string().min(1),
+  }),
   z.object({ ...DraftBase, outcome: z.literal('failed'), why: z.string().min(1) }),
 ]);
 export type DraftRecord = z.infer<typeof DraftRecordSchema>;
@@ -408,6 +460,11 @@ const ScoreBase = {
   score: z.int().min(1),
   at: z.string().min(1),
   judgeModelId: z.string().min(1),
+  /**
+   * The roster alias of a further judge (ADR-0020), whose scores are kept in a folder of
+   * their own; null for the measurement's first judge, and in every record made before.
+   */
+  judge: z.string().min(1).nullable().default(null),
   spentUsd: z.number().nonnegative(),
   tries: z.int().min(1),
 };
@@ -429,6 +486,73 @@ export type ScoreRecord = z.infer<typeof ScoreRecordSchema>;
 export type ScoredRecord = Extract<ScoreRecord, { outcome: 'scored' }>;
 
 // ── Manifest ─────────────────────────────────────────────────────────────────────────────
+
+/** One comparison the report makes: the first arm minus the second. */
+export const VersusSpecSchema = z.object({
+  /** Which of the measurement's questions it belongs to: a heading of the report. */
+  group: z.string().min(1),
+  arm: ArmSchema,
+  against: ArmSchema,
+  /** `run`: run r against run r, for an arm and what it started from; `problem`: mean against mean. */
+  pairing: z.enum(['run', 'problem']),
+});
+export type VersusSpec = z.infer<typeof VersusSpecSchema>;
+
+/** A further judge: the arms named, wherever their answers were made, and nothing else. */
+export const SecondJudgeSchema = z.object({
+  /** A roster alias. */
+  alias: z.string().min(1),
+  /** How many times it scores each answer. */
+  scores: z.int().min(1),
+  /** Room on top of the judge's allowance for a judge that thinks. */
+  thinkingRoomTokens: z.int().nonnegative(),
+  arms: z.array(ArmSchema).min(1),
+  /** Its stage cap as last given. */
+  capUsd: z.number().nullable().default(null),
+});
+export type SecondJudge = z.infer<typeof SecondJudgeSchema>;
+
+/**
+ * What a design file adds to a measurement (measure-design.ts, ADR-0020): fixed, like the
+ * rest of the manifest, when the measurement is first generated.
+ */
+export const DesignRecordSchema = z.object({
+  /** The file it was read from, and the hash of its bytes. */
+  file: z.string().min(1),
+  sha256: z.string().min(1),
+  /** Earlier measurements of the same problems shown beside this one, oldest first; never written to. */
+  beside: z.array(z.string().min(1)),
+  /** Runs per problem of the arms that do not take the measurement's `runs`, by arm name. */
+  runsBy: z.record(z.string(), z.int().min(1)),
+  /** The cap on one answer of the arms that do not take the run cap, by arm name. */
+  answerCaps: z.record(z.string(), z.number().positive()),
+  /** Refine arms, of this measurement or of one beside it, whose first rewrite is scored here. */
+  firstRewrites: z.array(ArmSchema),
+  secondJudge: SecondJudgeSchema.nullable(),
+  versus: z.array(VersusSpecSchema),
+});
+export type DesignRecord = z.infer<typeof DesignRecordSchema>;
+
+/** What an Ollama server said when a `generate` reached it for a local arm. */
+export const OllamaSightingSchema = z.object({
+  at: z.string().min(1),
+  version: z.string().min(1),
+  /** By roster alias: the tag it names and the digest behind that tag. */
+  models: z.record(
+    z.string(),
+    z.object({
+      model: z.string().min(1),
+      digest: z.string().min(1),
+      sizeBytes: z.number().nullable(),
+      parameterSize: z.string().nullable(),
+      quantization: z.string().nullable(),
+      format: z.string().nullable(),
+    }),
+  ),
+  /** Roster aliases whose tag the server did not list: their arms were left out, nothing was pulled. */
+  missing: z.array(z.object({ alias: z.string().min(1), model: z.string().min(1) })),
+});
+export type OllamaSighting = z.infer<typeof OllamaSightingSchema>;
 
 /** What the measurement is: fixed when it is first generated, read by every later stage. */
 export const ManifestSchema = z.object({
@@ -465,6 +589,10 @@ export const ManifestSchema = z.object({
    * it uses. A call that thinks names the same model not thinking. Empty for other arms.
    */
   references: z.record(z.string(), z.array(z.string().min(1))).default({}),
+  /** Null for a measurement made from the command line's flags alone, as every one before ADR-0020. */
+  design: DesignRecordSchema.nullable().default(null),
+  /** One entry each time the server's version or a digest differs from the entry before. */
+  ollama: z.array(OllamaSightingSchema).default([]),
   /** What stands behind each arm, the judge and the sizing model, for the report's header. */
   models: z.record(z.string(), z.string()),
   /** The stage caps as last given: dollars over the whole stage, across invocations. */
@@ -473,9 +601,36 @@ export const ManifestSchema = z.object({
 });
 export type Manifest = z.infer<typeof ManifestSchema>;
 
+/** The measurements shown beside this one, oldest first. */
+export const besideLabels = (manifest: Pick<Manifest, 'beside' | 'design'>): string[] =>
+  manifest.design !== null
+    ? manifest.design.beside
+    : manifest.beside === null
+      ? []
+      : [manifest.beside];
+
+/**
+ * How many answers an arm has per problem: one for a call arm, the measurement's `runs`
+ * for the others, unless its design says otherwise (a screen arm has one).
+ */
+export const runsFor = (manifest: Pick<Manifest, 'runs' | 'design'>, arm: Arm): number =>
+  arm.kind === 'call' ? 1 : (manifest.design?.runsBy[armRef(arm)] ?? manifest.runs);
+
 // ── The store ────────────────────────────────────────────────────────────────────────────
 
+/** The scores one judge gave. */
+export interface ScoreStore {
+  readScore(key: ScoreKey): Promise<ScoreRecord | undefined>;
+  writeScore(record: ScoreRecord): Promise<void>;
+  listScores(): Promise<ScoreRecord[]>;
+}
+
 export interface MeasureStore {
+  /**
+   * The scores of a further judge (ADR-0020), in a folder of their own: nothing that reads
+   * the first judge's scores ever sees them.
+   */
+  scoresOf(judge: string): ScoreStore;
   readManifest(): Promise<Manifest | undefined>;
   writeManifest(manifest: Manifest): Promise<void>;
   readAnswer(key: AnswerKey): Promise<MeasuredAnswer | undefined>;
@@ -538,7 +693,19 @@ export const fileMeasureStore = (dir: string): MeasureStore => {
   const answers = join(dir, 'answers');
   const scores = join(dir, 'scores');
   const drafts = join(dir, 'drafts');
+  const scoreStore = (root: string): ScoreStore => ({
+    async readScore(key) {
+      const parsed = ScoreRecordSchema.safeParse(
+        await readJson(join(root, key.problemId, `${scoreSlug(key)}.json`)),
+      );
+      return parsed.success ? parsed.data : undefined;
+    },
+    writeScore: (record) =>
+      writeJson(join(root, record.problemId), `${scoreSlug(record)}.json`, record),
+    listScores: () => readAll(root, ScoreRecordSchema),
+  });
   return {
+    scoresOf: (judge) => scoreStore(join(dir, `scores-${judge.replace(/[^a-z0-9.-]/gi, '_')}`)),
     async readManifest() {
       const parsed = ManifestSchema.safeParse(await readJson(join(dir, 'manifest.json')));
       return parsed.success ? parsed.data : undefined;
@@ -553,15 +720,7 @@ export const fileMeasureStore = (dir: string): MeasureStore => {
     writeAnswer: (record) =>
       writeJson(join(answers, record.problemId), `${answerSlug(record)}.json`, record),
     listAnswers: () => readAll(answers, MeasuredAnswerSchema),
-    async readScore(key) {
-      const parsed = ScoreRecordSchema.safeParse(
-        await readJson(join(scores, key.problemId, `${scoreSlug(key)}.json`)),
-      );
-      return parsed.success ? parsed.data : undefined;
-    },
-    writeScore: (record) =>
-      writeJson(join(scores, record.problemId), `${scoreSlug(record)}.json`, record),
-    listScores: () => readAll(scores, ScoreRecordSchema),
+    ...scoreStore(scores),
     async readDraft(key) {
       const parsed = DraftRecordSchema.safeParse(
         await readJson(join(drafts, key.problemId, `${draftSlug(key)}.json`)),
@@ -584,7 +743,21 @@ export const memoryMeasureStore = (): MeasureStore => {
   const scoreId = (key: ScoreKey): string => `${key.problemId}/${scoreSlug(key)}`;
   const sorted = <T>(map: Map<string, T>): T[] =>
     [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, value]) => value);
+  const others = new Map<string, Map<string, ScoreRecord>>();
+  const scoreStore = (held: Map<string, ScoreRecord>): ScoreStore => ({
+    readScore: (key) => Promise.resolve(held.get(scoreId(key))),
+    writeScore: (record) => {
+      held.set(scoreId(record), record);
+      return Promise.resolve();
+    },
+    listScores: () => Promise.resolve(sorted(held)),
+  });
   return {
+    scoresOf: (judge) => {
+      const held = others.get(judge) ?? new Map<string, ScoreRecord>();
+      others.set(judge, held);
+      return scoreStore(held);
+    },
     readManifest: () => Promise.resolve(manifest),
     writeManifest: (next) => {
       manifest = next;
@@ -596,12 +769,7 @@ export const memoryMeasureStore = (): MeasureStore => {
       return Promise.resolve();
     },
     listAnswers: () => Promise.resolve(sorted(answers)),
-    readScore: (key) => Promise.resolve(scores.get(scoreId(key))),
-    writeScore: (record) => {
-      scores.set(scoreId(record), record);
-      return Promise.resolve();
-    },
-    listScores: () => Promise.resolve(sorted(scores)),
+    ...scoreStore(scores),
     readDraft: (key) => Promise.resolve(drafts.get(draftKey(key))),
     writeDraft: (record) => {
       drafts.set(draftKey(record), record);

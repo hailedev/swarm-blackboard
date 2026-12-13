@@ -10,6 +10,7 @@ import { judgeSolo } from './judging';
 import {
   answerId,
   armRef,
+  MAX_DRAWS_PER_RUN,
   type AnswerDetail,
   type AnswerKey,
   type Arm,
@@ -17,6 +18,7 @@ import {
   type MeasureStore,
   type ScoreKey,
   type ScoreRecord,
+  type ScoreStore,
 } from './measure-store';
 import { describeVoid, PassBudget, type MonthGuard, type SwarmOutcome } from './pass';
 import type { Problem } from './problems';
@@ -25,10 +27,13 @@ import {
   createDraftPool,
   draftArms,
   readAnyAnswer,
+  readRunDrafts,
   runRefine,
   runSample,
   runThinkingCall,
   scoredAs,
+  startingDraft,
+  THINKING_ROOM_TOKENS,
   type StrategyContext,
   type StrategyOutcome,
 } from './strategies';
@@ -88,6 +93,13 @@ const emptyTally = (capUsd: number, stageSpentUsd: number): StageTally => ({
 
 // ── What to do, in what order ────────────────────────────────────────────────────────────
 
+/** How many answers an arm has per problem (`runsFor` in measure-store.ts, for a manifest). */
+export type RunsOf = (arm: Arm) => number;
+
+/** A plain number of runs is the old rule: one answer for a call arm, that many for the others. */
+const asRunsOf = (runs: number | RunsOf): RunsOf =>
+  typeof runs === 'number' ? (arm) => (arm.kind === 'call' ? 1 : runs) : runs;
+
 /**
  * Every answer of the measurement, in the order they are made: arm by arm as given, so a
  * local model is loaded once for all the work that needs it; within a swarm arm run 1 of
@@ -97,15 +109,15 @@ const emptyTally = (capUsd: number, stageSpentUsd: number): StageTally => ({
 export const answerKeys = (
   problemIds: readonly string[],
   arms: readonly Arm[],
-  runs: number,
-): AnswerKey[] =>
-  arms.flatMap((arm): AnswerKey[] =>
-    arm.kind === 'call'
-      ? problemIds.map((problemId) => ({ problemId, arm, run: 1 }))
-      : Array.from({ length: runs }, (_, i) => i + 1).flatMap((run) =>
-          problemIds.map((problemId) => ({ problemId, arm, run })),
-        ),
+  runs: number | RunsOf,
+): AnswerKey[] => {
+  const runsOf = asRunsOf(runs);
+  return arms.flatMap((arm): AnswerKey[] =>
+    Array.from({ length: runsOf(arm) }, (_, i) => i + 1).flatMap((run) =>
+      problemIds.map((problemId) => ({ problemId, arm, run })),
+    ),
   );
+};
 
 /**
  * Every score, in the order they are given: the first score of every answer, then the
@@ -115,13 +127,14 @@ export const answerKeys = (
 export const scoreKeys = (
   problemIds: readonly string[],
   arms: readonly Arm[],
-  runs: number,
+  runs: number | RunsOf,
   scores: number,
-): ScoreKey[] =>
-  Array.from({ length: scores }, (_, i) => i + 1).flatMap((score) =>
+): ScoreKey[] => {
+  const runsOf = asRunsOf(runs);
+  return Array.from({ length: scores }, (_, i) => i + 1).flatMap((score) =>
     problemIds.flatMap((problemId) =>
       arms.flatMap((arm) =>
-        Array.from({ length: arm.kind === 'call' ? 1 : runs }, (_, i) => i + 1).map((run) => ({
+        Array.from({ length: runsOf(arm) }, (_, i) => i + 1).map((run) => ({
           problemId,
           arm,
           run,
@@ -130,6 +143,7 @@ export const scoreKeys = (
       ),
     ),
   );
+};
 
 // ── Sizing: the same length for every arm ────────────────────────────────────────────────
 
@@ -187,6 +201,10 @@ export interface GenerateOptions {
   wordBudget: number;
   /** The most output an answer may be allowed, before the run cap shrinks it. */
   maxOutputTokens: number;
+  /** Runs per problem of the arms that do not take `runs`, by arm name (a screen arm has one). */
+  runsBy?: Readonly<Record<string, number>>;
+  /** The cap on one answer of the arms that do not take the run cap, by arm name. */
+  answerCaps?: Readonly<Record<string, number>>;
 }
 
 export interface SwarmArm {
@@ -204,6 +222,10 @@ export interface StrategyDeps {
   thinks(alias: string): boolean;
 }
 
+/** The room a step by this alias gets on top of its own allowance: the thinking call's, or none. */
+const roomOf = (strategies: StrategyDeps | undefined, alias: string): number =>
+  strategies?.thinks(alias) === true ? THINKING_ROOM_TOKENS : 0;
+
 export interface GenerateDeps {
   store: MeasureStore;
   /** Sizes every answer's allowance; no call is made to it unless it is also an arm. */
@@ -219,6 +241,11 @@ export interface GenerateDeps {
   log(line: string): void;
   /** Present when the measurement has a strategy arm; without it such an arm fails. */
   strategies?: StrategyDeps;
+  /**
+   * Output tokens the adapter of a local model that thinks allows on top of the answer's
+   * allowance and reports in the same count; 0, or absent, for every other alias.
+   */
+  uncountedOutputTokens?(alias: string): number;
 }
 
 const swarmDetail = (outcome: SwarmOutcome): AnswerDetail => ({
@@ -305,17 +332,72 @@ export const runGenerate = async (
     log: (line) => {
       deps.log(line);
     },
+    // A draw of a model that thinks is made as its call arm is: the same model, the same room.
+    thinking: (alias) =>
+      deps.strategies?.thinks(alias) === true
+        ? { model: deps.strategies.stepModel(alias), roomTokens: THINKING_ROOM_TOKENS }
+        : null,
+    uncountedOutputTokens: (alias) => deps.uncountedOutputTokens?.(alias) ?? 0,
   });
 
+  const runsOf: RunsOf = (arm) =>
+    arm.kind === 'call' ? 1 : (options.runsBy?.[armRef(arm)] ?? options.runs);
+  const answerCapOf = (arm: Arm): number => options.answerCaps?.[armRef(arm)] ?? options.runCapUsd;
   const keys = answerKeys(
     options.problems.map((p) => p.id),
     options.arms,
-    options.runs,
+    runsOf,
   );
   for (const key of keys) {
     const arm = key.arm;
-    // A draft arm is derived from the pool: it has no answer of its own to make.
-    if (arm.kind === 'draft') continue;
+    // The first rewrite is read off a refine answer: it has no answer of its own to make.
+    if (arm.kind === 'rewrite1') continue;
+    // A screen arm (ADR-0020): `draft:<alias>` asked for by name. Its answer on a problem is
+    // the pool's first draw that is not void, so the draws are its record: it has no other.
+    if (arm.kind === 'draft') {
+      tally.items += 1;
+      const screened = problemOf.get(key.problemId);
+      const room = allowanceOf.get(key.problemId);
+      if (screened === undefined || room == null) continue;
+      const known = startingDraft(
+        await readRunDrafts(deps.store, key.problemId, arm.alias, key.run),
+      );
+      if (known !== undefined) {
+        tally.onDisk += 1;
+        continue;
+      }
+      let voids = 0;
+      let drawsUsd = 0;
+      let ended = `all ${String(MAX_DRAWS_PER_RUN)} draws are void`;
+      let outcome: 'answered' | 'void' | 'failed' | 'not_run' = 'void';
+      for (let index = 1; index <= MAX_DRAWS_PER_RUN; index += 1) {
+        // A further draw only while the draws so far leave something of the answer's cap.
+        if (index > 1 && drawsUsd >= answerCapOf(arm)) {
+          ended = `${String(voids)} void draws used the answer's cap`;
+          break;
+        }
+        const pooled = await pool.draft(screened, arm.alias, key.run, index, room);
+        if (pooled.kind !== 'draft') {
+          outcome = pooled.kind;
+          ended = pooled.why;
+          break;
+        }
+        drawsUsd += pooled.record.spentUsd;
+        if (pooled.record.outcome === 'answered') {
+          outcome = 'answered';
+          ended = `draw ${String(index)}, ${String(pooled.record.words)} words`;
+          break;
+        }
+        voids += 1;
+      }
+      if (outcome === 'failed') tally.failed += 1;
+      else if (outcome === 'not_run') tally.notRun += 1;
+      else tally.done += 1;
+      deps.log(
+        `   ${answerId(key)}: ${outcome === 'answered' ? ended : `${outcome === 'void' ? 'VOID' : outcome === 'failed' ? 'FAILED' : 'not run'} (${ended})`}${voids > 0 && outcome === 'answered' ? `, after ${String(voids)} void` : ''}`,
+      );
+      continue;
+    }
     tally.items += 1;
     const problem = problemOf.get(key.problemId);
     const allowance = allowanceOf.get(key.problemId);
@@ -410,7 +492,7 @@ export const runGenerate = async (
         run: key.run,
         allowance,
         wordBudget: options.wordBudget,
-        answerCapUsd: options.runCapUsd,
+        answerCapUsd: answerCapOf(arm),
         budget: {
           get remainingUsd() {
             return budget.remainingUsd;
@@ -422,6 +504,7 @@ export const runGenerate = async (
         pool,
         stepModel: (alias) => strategies.stepModel(alias),
         tags,
+        thinkingRoom: (alias) => roomOf(strategies, alias),
       };
       let outcome: StrategyOutcome;
       if (arm.kind === 'sample') outcome = await runSample(arm, context);
@@ -466,11 +549,13 @@ export const runGenerate = async (
         notRun(stop);
         continue;
       }
+      const uncounted = deps.uncountedOutputTokens?.(arm.alias) ?? 0;
       const request = {
         model: model.value,
         problem,
         capUsd: paid ? Math.min(options.runCapUsd, budget.remainingUsd) : options.runCapUsd,
         maxOutputTokens: allowance,
+        ...(uncounted > 0 ? { uncountedOutputTokens: uncounted } : {}),
       };
       // The call is made only at its whole allowance: one shrunk to fit what the stage has
       // left would be asked for fewer words than every other answer.
@@ -500,7 +585,7 @@ export const runGenerate = async (
         latencyMs: made.latencyMs,
         attempts: made.attempts,
         truncated: made.truncated,
-        thinkingRoomTokens: 0,
+        thinkingRoomTokens: uncounted,
       };
       await keep(
         made.void
@@ -625,11 +710,50 @@ export interface ScoreOptions {
   scores: number;
   /** Hard cap on the whole stage, across every invocation of it. */
   capUsd: number;
+  /** The judge call's whole allowance: its answer's, and on top the room of a judge that thinks. */
   judgeMaxOutputTokens: number;
+  /** Runs per problem of the arms that do not take `runs`, by arm name. */
+  runsBy?: Readonly<Record<string, number>>;
+  /**
+   * What to score, when it is not simply this measurement's arms and their starting drafts
+   * (ADR-0020): answers read from wherever they were made.
+   */
+  targets?: readonly ScoreTarget[];
+  /** The roster alias of a further judge, for its records; absent for the first judge. */
+  judge?: string;
 }
+
+/** One arm to score: how many answers it has per problem, and where to read them. */
+export interface ScoreTarget {
+  arm: Arm;
+  runs: number;
+  read(key: AnswerKey): Promise<MeasuredAnswer | undefined>;
+}
+
+/**
+ * Every score to give to the targets, in the order of `scoreKeys`: the first score of every
+ * answer before any second, and within a sweep problem by problem.
+ */
+export const targetKeys = (
+  problemIds: readonly string[],
+  targets: readonly ScoreTarget[],
+  scores: number,
+): { key: ScoreKey; target: ScoreTarget }[] =>
+  Array.from({ length: scores }, (_, i) => i + 1).flatMap((score) =>
+    problemIds.flatMap((problemId) =>
+      targets.flatMap((target) =>
+        Array.from({ length: target.runs }, (_, i) => i + 1).map((run) => ({
+          key: { problemId, arm: target.arm, run, score },
+          target,
+        })),
+      ),
+    ),
+  );
 
 export interface ScoreDeps {
   store: MeasureStore;
+  /** Where this judge's scores are kept; the store's own scores when absent. */
+  scores?: ScoreStore;
   judgeModel: Model;
   month: MonthGuard | null;
   now(): number;
@@ -637,28 +761,39 @@ export interface ScoreDeps {
 }
 
 export const runScore = async (options: ScoreOptions, deps: ScoreDeps): Promise<StageTally> => {
-  const before = (await deps.store.listScores()).reduce((sum, s) => sum + s.spentUsd, 0);
+  const scoreStore: ScoreStore = deps.scores ?? deps.store;
+  const before = (await scoreStore.listScores()).reduce((sum, s) => sum + s.spentUsd, 0);
   const budget = new PassBudget(options.capUsd);
   budget.charge(before);
   const tally = emptyTally(options.capUsd, before);
   const problemOf = new Map(options.problems.map((p) => [p.id, p]));
-  const tags = { role: 'eval-judge-solo', runId: `eval:${options.sessionId}`, round: 0 };
+  const tags = {
+    role: options.judge === undefined ? 'eval-judge-solo' : 'eval-judge-second',
+    runId: `eval:${options.sessionId}`,
+    round: 0,
+  };
 
-  const keys = scoreKeys(
+  const targets: readonly ScoreTarget[] =
+    options.targets ??
+    armsToScore(options.arms).map((arm) => ({
+      arm,
+      runs: arm.kind === 'call' ? 1 : (options.runsBy?.[armRef(arm)] ?? options.runs),
+      read: (key: AnswerKey) => readAnyAnswer(deps.store, key),
+    }));
+  const keys = targetKeys(
     options.problems.map((p) => p.id),
-    armsToScore(options.arms),
-    options.runs,
+    targets,
     options.scores,
   );
-  for (const key of keys) {
+  for (const { key, target } of keys) {
     const problem = problemOf.get(key.problemId);
-    const answer = await readAnyAnswer(deps.store, key);
+    const answer = await target.read(key);
     // Only an answer is scored: a void one is left out of the means, a failed one is not there.
     if (problem === undefined || answer?.outcome !== 'answered') continue;
     // A refine answer no rewrite changed is its starting draft: it takes that draft's scores.
     if (scoredAs(answer) !== null) continue;
     tally.items += 1;
-    const prior = await deps.store.readScore(key);
+    const prior = await scoreStore.readScore(key);
     if (prior?.outcome === 'scored') {
       tally.onDisk += 1;
       continue;
@@ -698,6 +833,7 @@ export const runScore = async (options: ScoreOptions, deps: ScoreDeps): Promise<
       score: key.score,
       at: isoFromMs(deps.now()),
       judgeModelId: deps.judgeModel.id,
+      judge: options.judge ?? null,
       spentUsd: (prior?.spentUsd ?? 0) + judged.usage.costUsd,
       tries: (prior?.tries ?? 0) + 1,
     };
@@ -721,7 +857,7 @@ export const runScore = async (options: ScoreOptions, deps: ScoreDeps): Promise<
         `   ${name}: ${record.percent.toFixed(1)}%; $${judged.usage.costUsd.toFixed(4)}, $${budget.remainingUsd.toFixed(4)} left`,
       );
     }
-    await deps.store.writeScore(record);
+    await scoreStore.writeScore(record);
   }
 
   tally.spentUsd = budget.spentUsd - before;

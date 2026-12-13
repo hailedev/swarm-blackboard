@@ -1,6 +1,7 @@
 import {
   answerId,
   armRef,
+  runsFor,
   sameArm,
   type AnswerKey,
   type AnsweredAnswer,
@@ -217,6 +218,7 @@ export const summarise = (
   answers: readonly MeasuredAnswer[],
   scores: readonly ScoreRecord[],
 ): MeasureSummary => {
+  const runsOf = (arm: Arm): number => runsFor(manifest, arm);
   const answerOf = new Map(answers.map((a) => [answerId(a), a]));
   const scoresOf = new Map<string, ScoredRecord[]>();
   for (const score of scoredOf(scores)) {
@@ -233,7 +235,7 @@ export const summarise = (
   };
 
   const arms = manifest.arms.map((arm): ArmSummary => {
-    const keys = answerKeys(manifest.problemIds, [arm], manifest.runs);
+    const keys = answerKeys(manifest.problemIds, [arm], runsOf);
     const records = keys.map((key) => answerOf.get(answerId(key)));
     const answered = records.filter((r): r is AnsweredAnswer => r?.outcome === 'answered');
     const words = answered.map((r) => r.words);
@@ -274,7 +276,7 @@ export const summarise = (
     }
 
     const cells = manifest.problemIds.map((problemId): ArmCell => {
-      const scored = answerKeys([problemId], [arm], manifest.runs)
+      const scored = answerKeys([problemId], [arm], runsOf)
         .map(scoredAnswer)
         .filter((a): a is ScoredAnswer => a !== null);
       const means = scored.map((a) => a.mean);
@@ -379,7 +381,7 @@ export const summarise = (
     ];
   });
 
-  const expectedKeys = answerKeys(manifest.problemIds, manifest.arms, manifest.runs);
+  const expectedKeys = answerKeys(manifest.problemIds, manifest.arms, runsOf);
   const expected = expectedKeys.map((key) => ({ key, record: answerOf.get(answerId(key)) }));
   const answered = expected.flatMap(({ record }) =>
     record?.outcome === 'answered' ? [record] : [],

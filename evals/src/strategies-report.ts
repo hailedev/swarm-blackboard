@@ -20,6 +20,7 @@ import {
   armSlug,
   DRAFTS_PER_RUN,
   MAX_DRAWS_PER_RUN,
+  runsFor,
   sameArm,
   SEVERITIES,
   type AnswerKey,
@@ -137,7 +138,7 @@ export const verdictOf = (meanDelta: number | null, seDelta: number | null): Ver
   return meanDelta > 0 ? 'ahead' : 'behind';
 };
 
-const VERDICT_WORDS: Record<Verdict, string> = {
+export const VERDICT_WORDS: Record<Verdict, string> = {
   inside: 'inside two standard errors: not established',
   ahead: 'ahead by more than two standard errors',
   behind: 'behind by more than two standard errors',
@@ -159,9 +160,14 @@ export interface PoolCounts {
   retried: number;
   costUsd: number;
   words: { min: number; median: number; max: number } | null;
-  /** Runs that drew more than three times, because a draw was void. */
+  /**
+   * The draws that are not void a run wants: three where a sample arm merges them, one
+   * where the pool only gives a starting draft (ADR-0020).
+   */
+  wanted: number;
+  /** Runs that drew more than that, because a draw was void. */
   drewAgain: number;
-  /** Runs left with fewer than three draws that are not void. */
+  /** Runs left with fewer than that many draws that are not void. */
   short: number;
   /** Which draw each run starts from; `none` when every one of its eight is void. */
   start: { first: number; later: number; none: number; unknown: number };
@@ -272,13 +278,13 @@ export interface StrategySummary {
 
 // ── Records, indexed ─────────────────────────────────────────────────────────────────────
 
-interface Indexed {
+export interface Indexed {
   manifest: Manifest;
   answerOf: Map<string, MeasuredAnswer>;
   scoresOf: Map<string, ScoredRecord[]>;
 }
 
-const indexed = (
+export const indexed = (
   manifest: Manifest,
   answers: readonly MeasuredAnswer[],
   scores: readonly ScoreRecord[],
@@ -310,7 +316,12 @@ export const withDerived = (
       .map((score) => ({ ...score, arm: answer.arm, spentUsd: 0 }));
   });
   return {
-    manifest: { ...input.manifest, arms: [...derived, ...input.manifest.arms] },
+    manifest: {
+      ...input.manifest,
+      arms: [...derived, ...input.manifest.arms].filter(
+        (arm, i, all) => all.findIndex((a) => sameArm(a, arm)) === i,
+      ),
+    },
     answers: [...draftAnswers(input.drafts), ...input.answers],
     scores: [...input.scores, ...taken],
   };
@@ -324,22 +335,22 @@ const keptMerge = (
 ): AnswerStep | null => (detail.again?.kept === true ? detail.again.step : detail.merge);
 
 const perAnswerOf = (records: Indexed, arm: Arm): PerAnswer => {
-  const took = answerKeys(records.manifest.problemIds, [arm], records.manifest.runs).flatMap(
-    (key) => {
-      const answer = records.answerOf.get(answerId(key));
-      if (answer === undefined || answer.outcome === 'failed') return [];
-      const detail = answer.detail;
-      switch (detail.kind) {
-        case 'call':
-          return [{ costUsd: answer.spentUsd, calls: detail.attempts, ms: detail.latencyMs }];
-        case 'swarm':
-          return [{ costUsd: answer.spentUsd, calls: detail.calls.made, ms: detail.elapsedMs }];
-        case 'sample':
-        case 'refine':
-          return [{ costUsd: detail.costUsd, calls: detail.calls, ms: detail.elapsedMs }];
-      }
-    },
-  );
+  const took = answerKeys(records.manifest.problemIds, [arm], (a) =>
+    runsFor(records.manifest, a),
+  ).flatMap((key) => {
+    const answer = records.answerOf.get(answerId(key));
+    if (answer === undefined || answer.outcome === 'failed') return [];
+    const detail = answer.detail;
+    switch (detail.kind) {
+      case 'call':
+        return [{ costUsd: answer.spentUsd, calls: detail.attempts, ms: detail.latencyMs }];
+      case 'swarm':
+        return [{ costUsd: answer.spentUsd, calls: detail.calls.made, ms: detail.elapsedMs }];
+      case 'sample':
+      case 'refine':
+        return [{ costUsd: detail.costUsd, calls: detail.calls, ms: detail.elapsedMs }];
+    }
+  });
   const minutes = mean(took.map((t) => t.ms));
   return {
     answers: took.length,
@@ -363,7 +374,7 @@ export const pointsPercent = (
   return (got / available) * 100;
 };
 
-const criteriaOf = (
+export const criteriaOf = (
   records: Indexed,
   arm: Arm,
   problemOf: ReadonlyMap<string, Problem>,
@@ -375,13 +386,15 @@ const criteriaOf = (
     // columns so they are read on the same problems.
     if (only.length === 0) return [];
     const rest = rubric.filter((c) => c.id !== CORRECTNESS);
-    const perAnswer = answerKeys([problemId], [arm], records.manifest.runs).flatMap((key) => {
-      if (records.answerOf.get(answerId(key))?.outcome !== 'answered') return [];
-      const given = records.scoresOf.get(answerId(key)) ?? [];
-      const correctness = mean(given.flatMap((s) => pointsPercent(only, s.scores) ?? []));
-      const others = mean(given.flatMap((s) => pointsPercent(rest, s.scores) ?? []));
-      return correctness === null || others === null ? [] : [{ correctness, others }];
-    });
+    const perAnswer = answerKeys([problemId], [arm], (a) => runsFor(records.manifest, a)).flatMap(
+      (key) => {
+        if (records.answerOf.get(answerId(key))?.outcome !== 'answered') return [];
+        const given = records.scoresOf.get(answerId(key)) ?? [];
+        const correctness = mean(given.flatMap((s) => pointsPercent(only, s.scores) ?? []));
+        const others = mean(given.flatMap((s) => pointsPercent(rest, s.scores) ?? []));
+        return correctness === null || others === null ? [] : [{ correctness, others }];
+      },
+    );
     const correctness = mean(perAnswer.map((a) => a.correctness));
     const others = mean(perAnswer.map((a) => a.others));
     return correctness === null || others === null ? [] : [{ correctness, others }];
@@ -393,6 +406,9 @@ const criteriaOf = (
   };
 };
 
+/** A comparison without the heading it is filed under: what any report can make of two arms. */
+export type ArmComparison = Omit<Versus, 'group'>;
+
 const versus = (
   arm: ArmSummary,
   against: ArmSummary,
@@ -400,6 +416,20 @@ const versus = (
   pairing: Versus['pairing'],
   problemIds: readonly string[],
 ): Versus => {
+  const { arm: first, against: second, ...rest } = compareArms(arm, against, pairing, problemIds);
+  return { arm: first, against: second, group, ...rest };
+};
+
+/**
+ * The first arm minus the second, problem by problem, with the mean difference and its
+ * standard error over problems. By run, run r of the one is set against run r of the other.
+ */
+export const compareArms = (
+  arm: ArmSummary,
+  against: ArmSummary,
+  pairing: Versus['pairing'],
+  problemIds: readonly string[],
+): ArmComparison => {
   const rows = problemIds.map((problemId): VersusRow => {
     const mine = arm.cells.find((c) => c.problemId === problemId)?.answers ?? [];
     const theirs = against.cells.find((c) => c.problemId === problemId)?.answers ?? [];
@@ -429,7 +459,6 @@ const versus = (
   return {
     arm: arm.arm,
     against: against.arm,
-    group,
     pairing,
     rows,
     n: deltas.length,
@@ -451,6 +480,48 @@ const wordsOf = (values: readonly number[]): PoolCounts['words'] =>
   values.length === 0
     ? null
     : { min: Math.min(...values), median: median(values) ?? 0, max: Math.max(...values) };
+
+/** What the pool drew for one model: `runs` runs on each problem. */
+export const poolCountsOf = (
+  problemIds: readonly string[],
+  runs: number,
+  drafts: readonly DraftRecord[],
+  alias: string,
+  wanted: number = DRAFTS_PER_RUN,
+): PoolCounts => {
+  const pooled = drafts.filter((d) => d.alias === alias);
+  const usable = pooled.flatMap((d) => (d.outcome === 'failed' ? [] : [d]));
+  const start = { first: 0, later: 0, none: 0, unknown: 0 };
+  let drewAgain = 0;
+  let short = 0;
+  for (const problemId of problemIds) {
+    for (let run = 1; run <= runs; run += 1) {
+      const ofRun = pooled.filter((d) => d.problemId === problemId && d.run === run);
+      if (ofRun.length > wanted) drewAgain += 1;
+      if (ofRun.filter((d) => d.outcome === 'answered').length < wanted) short += 1;
+      const found = startingDraft(ofRun);
+      if (found === undefined) start.unknown += 1;
+      else if (found === null) start.none += 1;
+      else if (found.index === 1) start.first += 1;
+      else start.later += 1;
+    }
+  }
+  return {
+    alias,
+    runs: problemIds.length * runs,
+    wanted,
+    drawn: usable.length,
+    drewAgain,
+    short,
+    answered: pooled.filter((d) => d.outcome === 'answered').length,
+    void: pooled.filter((d) => d.outcome === 'void').length,
+    failed: pooled.filter((d) => d.outcome === 'failed').length,
+    retried: usable.filter((d) => d.detail.attempts > 1).length,
+    costUsd: pooled.reduce((sum, d) => sum + d.spentUsd, 0),
+    words: wordsOf(usable.flatMap((d) => (d.outcome === 'answered' ? [d.words] : []))),
+    start,
+  };
+};
 
 // ── The summary ──────────────────────────────────────────────────────────────────────────
 
@@ -536,43 +607,21 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
   const versusList = order.flatMap((group) => list.filter((v) => v.group === group));
 
   // Stage 1, strategy by strategy.
-  const runs = manifest.problemIds.length * manifest.runs;
-  const pools = derived.flatMap((arm): PoolCounts[] => {
-    if (arm.kind !== 'draft') return [];
-    const pooled = input.drafts.filter((d) => d.alias === arm.alias);
-    const usable = pooled.flatMap((d) => (d.outcome === 'failed' ? [] : [d]));
-    const start = { first: 0, later: 0, none: 0, unknown: 0 };
-    let drewAgain = 0;
-    let short = 0;
-    for (const problemId of manifest.problemIds) {
-      for (let run = 1; run <= manifest.runs; run += 1) {
-        const ofRun = pooled.filter((d) => d.problemId === problemId && d.run === run);
-        if (ofRun.length > DRAFTS_PER_RUN) drewAgain += 1;
-        if (ofRun.filter((d) => d.outcome === 'answered').length < DRAFTS_PER_RUN) short += 1;
-        const found = startingDraft(ofRun);
-        if (found === undefined) start.unknown += 1;
-        else if (found === null) start.none += 1;
-        else if (found.index === 1) start.first += 1;
-        else start.later += 1;
-      }
-    }
-    return [
-      {
-        alias: arm.alias,
-        runs,
-        drawn: usable.length,
-        drewAgain,
-        short,
-        answered: pooled.filter((d) => d.outcome === 'answered').length,
-        void: pooled.filter((d) => d.outcome === 'void').length,
-        failed: pooled.filter((d) => d.outcome === 'failed').length,
-        retried: usable.filter((d) => d.detail.attempts > 1).length,
-        costUsd: pooled.reduce((sum, d) => sum + d.spentUsd, 0),
-        words: wordsOf(usable.flatMap((d) => (d.outcome === 'answered' ? [d.words] : []))),
-        start,
-      },
-    ];
-  });
+  const pools = derived.flatMap((arm): PoolCounts[] =>
+    arm.kind === 'draft'
+      ? [
+          poolCountsOf(
+            manifest.problemIds,
+            runsFor(manifest, arm),
+            input.drafts,
+            arm.alias,
+            manifest.arms.some((a) => a.kind === 'sample' && a.alias === arm.alias)
+              ? DRAFTS_PER_RUN
+              : 1,
+          ),
+        ]
+      : [],
+  );
 
   const made = (arm: Arm): Exclude<MeasuredAnswer, { outcome: 'failed' }>[] =>
     input.answers.flatMap((a) => (sameArm(a.arm, arm) && a.outcome !== 'failed' ? [a] : []));
@@ -725,12 +774,12 @@ export const summariseStrategies = (input: StrategiesInput): StrategySummary => 
   const asked = own.arms.filter((a) => a.arm.kind !== 'draft');
   const total = (pick: (a: ArmSummary) => number): number =>
     asked.reduce((sum, a) => sum + pick(a), 0);
-  const judged = answerKeys(whole.manifest.problemIds, whole.manifest.arms, manifest.runs).flatMap(
-    (key) => {
-      const answer = ownRecords.answerOf.get(answerId(key));
-      return answer?.outcome === 'answered' && scoredAs(answer) === null ? [answerId(key)] : [];
-    },
-  );
+  const judged = answerKeys(whole.manifest.problemIds, whole.manifest.arms, (a) =>
+    runsFor(manifest, a),
+  ).flatMap((key) => {
+    const answer = ownRecords.answerOf.get(answerId(key));
+    return answer?.outcome === 'answered' && scoredAs(answer) === null ? [answerId(key)] : [];
+  });
   const wanted = new Set(judged);
   const given = input.scores.filter(
     (s) => wanted.has(answerId(s)) && s.score <= manifest.scoresPerAnswer,
@@ -861,10 +910,8 @@ export const renderStrategiesReport = (
   summary: StrategySummary,
 ): string => {
   const { manifest } = input;
-  const label = input.beside?.manifest.label ?? null;
   const lines: string[] = [];
   const derived = summary.rows.filter((r) => r.from === 'draft');
-  const ownRows = summary.rows.filter((r) => r.from === 'own');
   const flagged = (title: string, items: readonly Flagged[]): void => {
     if (items.length === 0) return;
     lines.push(`**${title}**`, '');
@@ -913,7 +960,40 @@ export const renderStrategiesReport = (
   }
   lines.push('');
 
-  // Stage 1.
+  lines.push(...renderStageOne(manifest, summary));
+
+  // Stage 2.
+  lines.push('## Stage 2: the scores', '');
+  lines.push(
+    `${String(summary.scores.scored)} of ${String(summary.scores.expected)} scores given (${String(manifest.scoresPerAnswer)} for each answer that is judged, the starting drafts included); ${String(summary.scores.failed)} failed, ${String(summary.scores.missing)} not yet given. ${String(summary.scores.taken)} refine answer(s) are their starting draft word for word: they take that draft’s scores and were not judged again.`,
+    '',
+  );
+  flagged('Failed scores', summary.own.scoreFailures);
+  if (summary.scores.scored === 0) {
+    lines.push(
+      'No answer has been scored yet: the sections below appear once stage 2 has run.',
+      '',
+    );
+    return lines.join('\n');
+  }
+  lines.push(...renderScored(input, summary));
+  return lines.join('\n');
+};
+
+/**
+ * The account of stage 1: answers made, the draft pool, what each sample and refine arm did,
+ * thinking tokens, void and failed answers. Shared with the report of a measurement made
+ * from a design file (followup-report.ts).
+ */
+export const renderStageOne = (manifest: Manifest, summary: StrategySummary): string[] => {
+  const lines: string[] = [];
+  const ownRows = summary.rows.filter((r) => r.from === 'own');
+  const flagged = (title: string, items: readonly Flagged[]): void => {
+    if (items.length === 0) return;
+    lines.push(`**${title}**`, '');
+    for (const item of items) lines.push(`- \`${item.id}\`: ${cell(item.note)}`);
+    lines.push('');
+  };
   lines.push('## Stage 1: the answers', '');
   lines.push(
     `${String(summary.answers.answered)} of ${String(summary.answers.expected)} answers made; ${String(summary.answers.void)} void, ${String(summary.answers.failed)} failed, ${String(summary.answers.missing)} not yet made. Void: no answer, or under half its word budget after its one retry; not scored, and left out of every mean. Failed: nothing came of the attempt for a reason outside the arm; tried again by the next invocation.`,
@@ -984,8 +1064,8 @@ export const renderStrategiesReport = (
           p.words === null
             ? '—'
             : `${String(p.words.min)} / ${num(p.words.median, 0)} / ${String(p.words.max)}`,
-          String(p.drewAgain),
-          String(p.short),
+          p.wanted === DRAFTS_PER_RUN ? String(p.drewAgain) : '—',
+          p.wanted === DRAFTS_PER_RUN ? String(p.short) : '—',
           String(p.start.first),
           String(p.start.later),
           String(p.start.none),
@@ -1192,21 +1272,17 @@ export const renderStrategiesReport = (
   }
   flagged('Answers asked for another length', summary.own.offBudget);
   flagged('Answers that took more than one invocation', summary.own.retried);
+  return lines;
+};
 
-  // Stage 2.
-  lines.push('## Stage 2: the scores', '');
-  lines.push(
-    `${String(summary.scores.scored)} of ${String(summary.scores.expected)} scores given (${String(manifest.scoresPerAnswer)} for each answer that is judged, the starting drafts included); ${String(summary.scores.failed)} failed, ${String(summary.scores.missing)} not yet given. ${String(summary.scores.taken)} refine answer(s) are their starting draft word for word: they take that draft’s scores and were not judged again.`,
-    '',
-  );
-  flagged('Failed scores', summary.own.scoreFailures);
-  if (summary.scores.scored === 0) {
-    lines.push(
-      'No answer has been scored yet: the sections below appear once stage 2 has run.',
-      '',
-    );
-    return lines.join('\n');
-  }
+/** Everything after the counts of stage 2: the tables that need scores. */
+const renderScored = (
+  input: Pick<StrategiesInput, 'manifest' | 'beside'>,
+  summary: StrategySummary,
+): string[] => {
+  const { manifest } = input;
+  const label = input.beside?.manifest.label ?? null;
+  const lines: string[] = [];
 
   lines.push('## Per arm', '');
   lines.push(
@@ -1407,7 +1483,7 @@ export const renderStrategiesReport = (
     '- A merge that names its drafts is found by a list of English phrases. It misses one worded another way, and it can take an honest sentence for one; the sentences it flagged are listed above for that reason.',
     '',
   );
-  return lines.join('\n');
+  return lines;
 };
 
 // ── Spot checks ──────────────────────────────────────────────────────────────────────────

@@ -1,0 +1,124 @@
+# The `followup` measurement (ADR-0020; asked for by Hai on 2026-12-13, after `strategies`).
+# Five questions, answered beside `closing` and `strategies`, before deciding what the app
+# uses to make answers. `pnpm eval:measure generate --label followup --design <this file>`
+# reads it once and copies it into the manifest; the comparisons are here so that they are
+# fixed before any result exists. The format is described in evals/src/measure-design.ts.
+
+profile: cheap # the first judge and the model that sizes every answer: sonnet
+runs: 2 # of the refine arm per problem; a call arm and a screen arm have one answer
+beside: [closing, strategies] # read from their records, never written to
+
+arms: # worked through in this order: the two API arms, then the local screen
+  - refine:haiku-think # question 1: draft, critiques and rewrites all by haiku-think
+  - call:sonnet-think # question 2: the top of the range
+  # Question 5, the screen: `draft:<alias>` is the first draw of the pool that is not void,
+  # each draw the call arm's call with its one retry, eight draws at most.
+  - draft:local
+  - draft:local-think
+  - draft:local-fast-think
+  - draft:qwen3.8-27b
+  - draft:qwen3.8-27b-think
+  - draft:qwen3.8-27b-mlx
+  - draft:llama3.3-70b
+
+# One thinking call at its whole allowance is 10,696 output tokens: $0.107 on Sonnet, plus
+# the prompt. $0.23 covers that call and its one retry; the words asked for do not move.
+answerCaps:
+  call:sonnet-think: 0.23
+
+# Question 3: the first rewrite of every run of these refine arms is scored as `rewrite1:`.
+# `refine:haiku` is of `strategies`: its text is read there and its scores are written here.
+firstRewrites:
+  - refine:haiku
+  - refine:haiku-think
+
+# Question 4: a more careful judge, on four arms that exist already. One score per answer,
+# the first judge's prompt and schema, 8,000 output tokens of room for its thinking.
+secondJudge:
+  alias: sonnet-think
+  scores: 1
+  arms:
+    - draft:haiku
+    - refine:haiku
+    - call:haiku-think
+    - call:sonnet
+
+comparisons:
+  - group: '1. Do thinking and refining stack?'
+    arm: refine:haiku-think
+    against: draft:haiku-think
+    pairing: run # the main comparison: the arm against the draft its run started from
+  - group: '1. Do thinking and refining stack?'
+    arm: refine:haiku-think
+    against: [refine:haiku, call:haiku-think]
+  - group: '1. Do thinking and refining stack?'
+    arm: draft:haiku-think # the thinking call made again: how far it moves on its own
+    against: call:haiku-think
+
+  - group: '2. The top of the range'
+    arm: call:sonnet-think
+    against: [call:sonnet, call:haiku-think, sample:haiku, refine:haiku, refine:haiku-think]
+
+  - group: '3. Does the second round earn its cost?'
+    arm: rewrite1:haiku
+    against: draft:haiku
+    pairing: run
+  - group: '3. Does the second round earn its cost?'
+    arm: refine:haiku
+    against: rewrite1:haiku
+    pairing: run
+  - group: '3. Does the second round earn its cost?'
+    arm: rewrite1:haiku-think
+    against: draft:haiku-think
+    pairing: run
+  - group: '3. Does the second round earn its cost?'
+    arm: refine:haiku-think
+    against: rewrite1:haiku-think
+    pairing: run
+
+  # The six pairs among the second judge's four arms. The report gives each under both
+  # judges, on every criterion and on `correctness` alone.
+  - group: '4. Does the gain hold under a more careful judge?'
+    arm: refine:haiku
+    against: draft:haiku
+    pairing: run
+  - group: '4. Does the gain hold under a more careful judge?'
+    arm: call:haiku-think
+    against: draft:haiku
+  - group: '4. Does the gain hold under a more careful judge?'
+    arm: refine:haiku
+    against: call:haiku-think
+  - group: '4. Does the gain hold under a more careful judge?'
+    arm: call:sonnet
+    against: [draft:haiku, refine:haiku, call:haiku-think]
+
+  - group: '5. A better local writer?'
+    arm: draft:local
+    against: [draft:local-fast, draft:haiku]
+  - group: '5. A better local writer?'
+    arm: draft:local-think
+    against: [draft:local-fast, draft:haiku]
+  - group: '5. A better local writer?'
+    arm: draft:local-fast-think
+    against: [draft:local-fast, draft:haiku]
+  - group: '5. A better local writer?'
+    arm: draft:qwen3.8-27b
+    against: [draft:local-fast, draft:haiku]
+  - group: '5. A better local writer?'
+    arm: draft:qwen3.8-27b-think
+    against: [draft:local-fast, draft:haiku]
+  - group: '5. A better local writer?'
+    arm: draft:qwen3.8-27b-mlx
+    against: [draft:local-fast, draft:haiku]
+  - group: '5. A better local writer?'
+    arm: draft:llama3.3-70b
+    against: [draft:local-fast, draft:haiku]
+
+  # The remaining pairs among the six leading arms, so that "cannot be told apart" is said
+  # from figures and not from two means side by side.
+  - group: 'Beside: the leading arms against each other'
+    arm: sample:haiku
+    against: [refine:haiku, call:haiku-think, call:sonnet]
+  - group: 'Beside: the leading arms against each other'
+    arm: refine:haiku-think
+    against: [sample:haiku, call:sonnet]

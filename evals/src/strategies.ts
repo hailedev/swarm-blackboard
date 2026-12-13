@@ -19,6 +19,7 @@ import {
   generateGuardedBaseline,
   hitAllowance,
   sizeBaseline,
+  wordBudgetFor,
   type BaselineError,
 } from './baseline';
 import { findDraftMentions } from './draft-mentions';
@@ -37,6 +38,7 @@ import {
   type DraftUse,
   type Finding,
   type MeasuredAnswer,
+  refineArmOf,
   type MeasureStore,
   type UsableDraft,
 } from './measure-store';
@@ -124,6 +126,17 @@ export interface DraftPoolDeps {
   now(): number;
   tags: ModelCallTags;
   log(line: string): void;
+  /**
+   * For an alias whose call arm is the thinking call of ADR-0017, the model that call
+   * uses and its room; null for every other alias. A draw of such an alias is made as
+   * that call is, so a draft stays exactly what `call:<alias>` makes (ADR-0020).
+   */
+  thinking?(alias: string): { model: Result<Model, string>; roomTokens: number } | null;
+  /**
+   * Output tokens the adapter of a local model that thinks allows on top of the answer's
+   * allowance and counts with it; 0 for every other alias.
+   */
+  uncountedOutputTokens?(alias: string): number;
 }
 
 const REFUSALS: readonly string[] = ['billing', 'auth'];
@@ -138,11 +151,58 @@ export const costOfBaselineError = (error: BaselineError): number => {
 export const draftId = (key: DraftKey): string =>
   `${key.problemId}/${key.alias} run ${String(key.run)} draft ${String(key.index)}`;
 
+/**
+ * The call arm's request to a model that thinks (ADR-0017): its system prompt and prompt,
+ * word for word, with room for the thinking on top of the answer's allowance. One function
+ * for the `call:` arm and for a draw of the pool, so a draft of such a model is that call.
+ */
+export const askThinkingCall = (
+  model: Model,
+  request: {
+    problem: Problem;
+    allowance: number;
+    wordBudget: number;
+    roomTokens: number;
+    capUsd: number;
+    tags: ModelCallTags;
+  },
+): Promise<GuardedAnswer> =>
+  askForAnswer(
+    {
+      model,
+      system: BASELINE_SYSTEM,
+      body: problemText(request.problem),
+      wordBudget: request.wordBudget,
+      maxOutputTokens: request.allowance,
+      thinkingRoomTokens: request.roomTokens,
+      capUsd: request.capUsd,
+    },
+    request.tags,
+  );
+
+/** What a thinking call's record says of it: the kept reply's usage, every attempt's time. */
+export const thinkingDetail = (
+  model: Model,
+  answer: Extract<GuardedAnswer, { outcome: 'answered' | 'void' }>,
+  allowance: number,
+  roomTokens: number,
+): Extract<AnswerDetail, { kind: 'call' }> => ({
+  kind: 'call',
+  modelId: answer.reply?.modelId ?? model.id,
+  maxOutputTokens: allowance,
+  usage: answer.reply?.usage ?? zeroUsage(),
+  latencyMs: answer.latencyMs,
+  attempts: Math.max(1, answer.calls),
+  truncated: false,
+  thinkingRoomTokens: roomTokens,
+});
+
 export const createDraftPool = (deps: DraftPoolDeps): DraftPool => ({
   async draft(problem, alias, run, index, allowance) {
     const key: DraftKey = { problemId: problem.id, alias, run, index };
     const prior = await deps.store.readDraft(key);
     if (prior !== undefined && prior.outcome !== 'failed') return { kind: 'draft', record: prior };
+    const startedMs = deps.now();
     const base = {
       ...key,
       commit: deps.commit,
@@ -160,18 +220,62 @@ export const createDraftPool = (deps: DraftPoolDeps): DraftPool => ({
       deps.log(`   ${draftId(key)}: FAILED (${why}); $${costUsd.toFixed(4)}`);
       return { kind: 'failed', why };
     };
-    const model = deps.callModel(alias);
+    const thinking = deps.thinking?.(alias) ?? null;
+    const model = thinking === null ? deps.callModel(alias) : thinking.model;
     if (!model.ok) return fail(model.error, 0);
     const paid = model.value.pricing !== null;
     if (paid) {
       const stop = await deps.paidStop();
       if (stop !== null) return { kind: 'not_run', why: stop };
     }
+    const capUsd = paid ? Math.min(deps.runCapUsd, deps.budget.remainingUsd) : deps.runCapUsd;
+    if (thinking !== null) {
+      // The thinking call, as `call:<alias>` makes it: the same request and the same guard.
+      const answer = await askThinkingCall(model.value, {
+        problem,
+        allowance,
+        wordBudget: wordBudgetFor(allowance),
+        roomTokens: thinking.roomTokens,
+        capUsd,
+        tags: deps.tags,
+      });
+      deps.budget.charge(answer.costUsd);
+      if (answer.outcome === 'not_run') return { kind: 'not_run', why: answer.why };
+      if (answer.outcome === 'failed') {
+        if (REFUSALS.includes(answer.errorKind)) deps.onRefusal(answer.errorKind);
+        return fail(answer.why, answer.costUsd);
+      }
+      const common = {
+        ...base,
+        at: isoFromMs(deps.now()),
+        elapsedMs: Math.max(0, deps.now() - startedMs),
+        spentUsd: carried + answer.costUsd,
+        wordBudget: wordBudgetFor(allowance),
+        detail: thinkingDetail(model.value, answer, allowance, thinking.roomTokens),
+      };
+      const record: UsableDraft =
+        answer.outcome === 'void'
+          ? {
+              ...common,
+              outcome: 'void',
+              why: answer.why,
+              text: answer.reply?.text ?? null,
+              words: answer.reply?.words ?? 0,
+            }
+          : { ...common, outcome: 'answered', text: answer.reply.text, words: answer.reply.words };
+      await deps.store.writeDraft(record);
+      deps.log(
+        `   ${draftId(key)}: ${record.outcome === 'void' ? `VOID (${record.why})` : `${String(record.words)} words`}, ${String(record.detail.usage.reasoningTokens)} thinking tokens; $${answer.costUsd.toFixed(4)}`,
+      );
+      return { kind: 'draft', record };
+    }
+    const uncounted = deps.uncountedOutputTokens?.(alias) ?? 0;
     const request = {
       model: model.value,
       problem,
-      capUsd: paid ? Math.min(deps.runCapUsd, deps.budget.remainingUsd) : deps.runCapUsd,
+      capUsd,
       maxOutputTokens: allowance,
+      ...(uncounted > 0 ? { uncountedOutputTokens: uncounted } : {}),
     };
     // Only at its whole allowance, as a call arm's call is.
     const fit = sizeBaseline(request).fit;
@@ -194,6 +298,7 @@ export const createDraftPool = (deps: DraftPoolDeps): DraftPool => ({
     const common = {
       ...base,
       at: isoFromMs(deps.now()),
+      elapsedMs: Math.max(0, deps.now() - startedMs),
       spentUsd: carried + generated.value.costUsd,
       text: made.answer,
       words,
@@ -206,7 +311,7 @@ export const createDraftPool = (deps: DraftPoolDeps): DraftPool => ({
         latencyMs: made.latencyMs,
         attempts: made.attempts,
         truncated: made.truncated,
-        thinkingRoomTokens: 0,
+        thinkingRoomTokens: uncounted,
       },
     };
     const record: UsableDraft = made.void
@@ -331,7 +436,9 @@ export const readAnyAnswer = async (
 ): Promise<MeasuredAnswer | undefined> =>
   key.arm.kind === 'draft'
     ? draftAnswer(key, await readRunDrafts(store, key.problemId, key.arm.alias, key.run))
-    : store.readAnswer(key);
+    : key.arm.kind === 'rewrite1'
+      ? firstRewriteAnswer(key, await store.readAnswer({ ...key, arm: refineArmOf(key.arm) }))
+      : store.readAnswer(key);
 
 /** Every answer the pool gives the draft arms: one per problem, model and run it knows. */
 export const draftAnswers = (drafts: readonly DraftRecord[]): MeasuredAnswer[] => {
@@ -357,17 +464,48 @@ export const draftAnswers = (drafts: readonly DraftRecord[]): MeasuredAnswer[] =
  * is its starting draft, word for word: scoring the same text again would only add the
  * judge's noise to a difference that is exactly zero.
  */
-export const scoredAs = (answer: MeasuredAnswer): AnswerKey | null =>
-  answer.outcome === 'answered' &&
-  answer.arm.kind === 'refine' &&
-  answer.detail.kind === 'refine' &&
-  answer.detail.revisions === 0
-    ? {
-        problemId: answer.problemId,
-        arm: { kind: 'draft', alias: answer.arm.writer },
-        run: answer.run,
-      }
-    : null;
+export const scoredAs = (answer: MeasuredAnswer): AnswerKey | null => {
+  if (answer.outcome !== 'answered' || answer.detail.kind !== 'refine') return null;
+  const arm = answer.arm;
+  if (arm.kind !== 'refine' && arm.kind !== 'rewrite1') return null;
+  const draft: AnswerKey = {
+    problemId: answer.problemId,
+    arm: { kind: 'draft', alias: arm.writer },
+    run: answer.run,
+  };
+  if (answer.detail.revisions === 0) return draft;
+  // One rewrite was kept and no second: the first rewrite is the final answer, and takes
+  // the scores that answer was given (ADR-0020).
+  if (arm.kind === 'rewrite1' && answer.detail.revisions === 1) {
+    return { problemId: answer.problemId, arm: refineArmOf(arm), run: answer.run };
+  }
+  return null;
+};
+
+/**
+ * The answer of a `rewrite1:` arm on a run, from that run's refine answer (ADR-0020): the
+ * answer as it stood after one round of critique and rewrite. That is the first rewrite
+ * when it was kept; otherwise nothing was rewritten and it is the refine answer itself,
+ * which is then the starting draft word for word. It carries the refine answer's detail,
+ * so `scoredAs` can tell whose scores it takes, and it cost nothing of its own.
+ */
+export const firstRewriteAnswer = (
+  key: AnswerKey,
+  refined: MeasuredAnswer | undefined,
+): MeasuredAnswer | undefined => {
+  if (refined === undefined || refined.outcome === 'failed') return undefined;
+  if (refined.outcome === 'void') return { ...refined, arm: key.arm, spentUsd: 0 };
+  if (refined.detail.kind !== 'refine') return undefined;
+  const first = refined.detail.rounds[0]?.revision ?? null;
+  const kept = first !== null && first.kept && first.text.length > 0;
+  return {
+    ...refined,
+    arm: key.arm,
+    spentUsd: 0,
+    text: kept ? first.text : refined.text,
+    words: kept ? Math.max(1, first.words) : refined.words,
+  };
+};
 
 // ── What a strategy comes to ─────────────────────────────────────────────────────────────
 
@@ -398,6 +536,11 @@ export interface StrategyContext {
   /** The model behind an alias, for the calls that are not drafts. */
   stepModel(alias: string): Result<Model, string>;
   tags(role: string): ModelCallTags;
+  /**
+   * Room on top of a call's own allowance when the model behind the alias thinks, for the
+   * merge, the critiques and the rewrites (ADR-0020); 0, or absent, for one that does not.
+   */
+  thinkingRoom?(alias: string): number;
 }
 
 const failed = (why: string, errorKind: ModelErrorKind | null = null): StrategyOutcome => ({
@@ -447,31 +590,23 @@ export const runThinkingCall = async (
     'problem' | 'allowance' | 'wordBudget' | 'answerCapUsd' | 'budget' | 'tags'
   >,
 ): Promise<StrategyOutcome> => {
-  const answer = await askForAnswer(
-    {
-      model,
-      system: BASELINE_SYSTEM,
-      body: problemText(context.problem),
-      wordBudget: context.wordBudget,
-      maxOutputTokens: context.allowance,
-      thinkingRoomTokens: THINKING_ROOM_TOKENS,
-      capUsd: capFor(model, context.answerCapUsd, context.budget),
-    },
-    context.tags('eval-think'),
-  );
+  const answer = await askThinkingCall(model, {
+    problem: context.problem,
+    allowance: context.allowance,
+    wordBudget: context.wordBudget,
+    roomTokens: THINKING_ROOM_TOKENS,
+    capUsd: capFor(model, context.answerCapUsd, context.budget),
+    tags: context.tags('eval-think'),
+  });
   context.budget.charge(answer.costUsd);
   if (answer.outcome === 'not_run') return { outcome: 'not_run', why: answer.why };
   if (answer.outcome === 'failed') return failed(answer.why, answer.errorKind);
-  const detail: StrategyDetail = {
-    kind: 'call',
-    modelId: answer.reply?.modelId ?? model.id,
-    maxOutputTokens: context.allowance,
-    usage: answer.reply?.usage ?? zeroUsage(),
-    latencyMs: answer.latencyMs,
-    attempts: Math.max(1, answer.calls),
-    truncated: false,
-    thinkingRoomTokens: THINKING_ROOM_TOKENS,
-  };
+  const detail: StrategyDetail = thinkingDetail(
+    model,
+    answer,
+    context.allowance,
+    THINKING_ROOM_TOKENS,
+  );
   return answer.outcome === 'void'
     ? { outcome: 'void', why: answer.why, text: answer.reply?.text ?? null, detail }
     : { outcome: 'answered', text: answer.reply.text, detail };
@@ -584,7 +719,7 @@ export const runSample = async (
     system: context.prompts.merger.text,
     wordBudget: context.wordBudget,
     maxOutputTokens: context.allowance,
-    thinkingRoomTokens: 0,
+    thinkingRoomTokens: context.thinkingRoom?.(arm.merger) ?? 0,
   };
   const merged = await askForAnswer(
     {
@@ -769,10 +904,19 @@ export type CritiqueOutcome =
  * eight findings is trimmed; one cut off at its allowance keeps the findings it finished.
  */
 export const askForCritique = async (
-  request: { model: Model; system: string; problem: Problem; answer: string; capUsd: number },
+  request: {
+    model: Model;
+    system: string;
+    problem: Problem;
+    answer: string;
+    capUsd: number;
+    /** Room on top of the critique's allowance for a critic that thinks; 0 when absent. */
+    thinkingRoomTokens?: number;
+  },
   tags: ModelCallTags,
 ): Promise<CritiqueOutcome> => {
   const prompt = renderCritiquePrompt(request.problem, request.answer);
+  const allowance = CRITIQUE_MAX_OUTPUT_TOKENS + (request.thinkingRoomTokens ?? 0);
   let usage: Usage = zeroUsage();
   let latencyMs = 0;
   let attempts = 0;
@@ -805,7 +949,7 @@ export const askForCritique = async (
     const fit = fitCall({
       pricing: request.model.pricing,
       inputTokens: estimate.tokens,
-      maxOutputTokens: CRITIQUE_MAX_OUTPUT_TOKENS,
+      maxOutputTokens: allowance,
       remainingUsd: Math.max(0, request.capUsd - usage.costUsd),
     });
     if (!fit.fits || fit.shrunk) {
@@ -816,7 +960,7 @@ export const askForCritique = async (
       schema: CritiqueReplySchema,
       system: request.system,
       prompt,
-      maxOutputTokens: CRITIQUE_MAX_OUTPUT_TOKENS,
+      maxOutputTokens: allowance,
       tags,
     });
     attempts += 1;
@@ -838,7 +982,7 @@ export const askForCritique = async (
       };
     }
     usage = addUsage(usage, error.usage);
-    if (hitAllowance(error.usage.outputTokens, CRITIQUE_MAX_OUTPUT_TOKENS)) {
+    if (hitAllowance(error.usage.outputTokens, allowance)) {
       const salvaged = salvageFindings(error.raw);
       if (salvaged.length > 0) return reviewed(salvaged, true, false);
     }
@@ -929,6 +1073,7 @@ export const runRefine = async (
         problem: context.problem,
         answer,
         capUsd: capFor(critic.value, critiqueLeft, context.budget),
+        thinkingRoomTokens: context.thinkingRoom?.(arm.critic) ?? 0,
       },
       context.tags('eval-critique'),
     );
@@ -956,7 +1101,7 @@ export const runRefine = async (
         body: renderReviseBody(context.problem, answer, toFix),
         wordBudget: context.wordBudget,
         maxOutputTokens: context.allowance,
-        thinkingRoomTokens: 0,
+        thinkingRoomTokens: context.thinkingRoom?.(arm.writer) ?? 0,
         capUsd: capFor(writer.value, reviseLeft, context.budget),
       },
       context.tags('eval-revise'),

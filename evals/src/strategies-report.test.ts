@@ -68,6 +68,8 @@ const manifest = (overrides: Partial<Manifest> = {}): Manifest => ({
     reviser: { version: 1, sha256: 'c'.repeat(64) },
   },
   references: { 'sample:w': ['w'], 'refine:w+c': ['w', 'c'] },
+  design: null,
+  ollama: [],
   models: {
     'sample:w': 'three calls of `w`, merged',
     'refine:w+c': 'one call of `w`, critiqued by `c`',
@@ -116,6 +118,7 @@ const draft = (
   const made = {
     ...common,
     spentUsd: 0.001,
+    elapsedMs: 0,
     text: `Draft ${String(index)} of run ${String(run)} on ${problemId}.`,
     words: outcome === 'void' ? 200 : 600,
     wordBudget: 900,
@@ -276,6 +279,7 @@ const scored = (
       score: i + 1,
       at: '2026-12-13T02:00:00.000Z',
       judgeModelId: 'claude-sonnet-5-5',
+      judge: null,
       spentUsd: 0.014,
       tries: 1,
       outcome: 'scored',
@@ -647,6 +651,8 @@ describe('summariseStrategies', () => {
       {
         alias: 'w',
         runs: 6,
+        // A sample arm merges this model's drafts: a run wants three.
+        wanted: 3,
         // Eight draws, one of them void; the failed one is no draw yet.
         drawn: 8,
         answered: 7,

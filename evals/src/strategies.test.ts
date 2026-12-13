@@ -309,6 +309,7 @@ describe('the starting draft of a run', () => {
     if (outcome === 'failed') return { ...base, outcome, why: 'overloaded' };
     const made = {
       ...base,
+      elapsedMs: 0,
       text: `Draft ${String(index)}.`,
       words: outcome === 'void' ? 2 : 600,
       wordBudget: WORDS,
