@@ -20,7 +20,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BASELINE_SYSTEM, baselinePrompt } from './baseline';
 import { createFakeBaseline, createFakeJudge, createFakeStep } from './fake';
 import { runGenerate, runScore, type GenerateDeps, type GenerateOptions } from './measure';
-import { ollamaSighting } from './measure-cli';
+import { ollamaSighting, recordSighting, sightingChanged } from './measure-cli';
 import { armsReferred, loadDesign, parseDesign } from './measure-design';
 import {
   designProblems,
@@ -1383,5 +1383,42 @@ describe('what the Ollama server said', () => {
       },
       missing: [{ alias: 'qwen3.8-27b', model: 'qwen3.8:27b' }],
     });
+  });
+
+  it('is on record once per change of the server, not once per look at it', () => {
+    const model = (digest: string) => ({
+      model: 'tag',
+      digest,
+      sizeBytes: null,
+      parameterSize: null,
+      quantization: null,
+      format: null,
+    });
+    const first = {
+      at: '2026-12-13T11:00:00.000Z',
+      version: '0.40.16',
+      models: { a: model('d1') },
+      missing: [],
+    };
+    // The same server, asked about another model: the entry grows, and keeps its time.
+    const more = { ...first, at: '2026-12-13T12:00:00.000Z', models: { b: model('d2') } };
+    expect(sightingChanged(first, more)).toBe(false);
+    expect(recordSighting([first], more)).toEqual([
+      { ...first, models: { a: model('d1'), b: model('d2') } },
+    ]);
+    // The same again changes nothing.
+    expect(recordSighting([first], { ...first, at: '2026-12-13T13:00:00.000Z' })).toEqual([first]);
+    // Another version, or another digest behind a tag, is a second entry.
+    const updated = { ...first, at: '2026-12-14T07:00:00.000Z', version: '0.40.22' };
+    expect(sightingChanged(first, updated)).toBe(true);
+    expect(recordSighting([first], updated)).toEqual([first, updated]);
+    const rebuilt = { ...first, at: '2026-12-14T07:00:00.000Z', models: { a: model('d9') } };
+    expect(sightingChanged(first, rebuilt)).toBe(true);
+    expect(recordSighting([first], rebuilt)).toHaveLength(2);
+    // So is a model that was listed and is gone, or was missing and has come.
+    const gone = { ...first, models: {}, missing: [{ alias: 'a', model: 'tag' }] };
+    expect(sightingChanged(first, gone)).toBe(true);
+    expect(sightingChanged(gone, first)).toBe(true);
+    expect(recordSighting([], first)).toEqual([first]);
   });
 });

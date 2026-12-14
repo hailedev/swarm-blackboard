@@ -851,11 +851,25 @@ const SHORT_VERDICT: Record<ArmComparison['verdict'], string> = {
   unknown: 'too few',
 };
 
+/** Whether the record holds a change of server: another version, or another digest behind a tag. */
+const serverChanged = (sightings: readonly OllamaSighting[]): boolean =>
+  sightings.some((later, i) =>
+    sightings.slice(0, i).some(
+      (earlier) =>
+        earlier.version !== later.version ||
+        Object.entries(earlier.models).some(([alias, model]) => {
+          const now = later.models[alias];
+          return now !== undefined && now.digest !== model.digest;
+        }),
+    ),
+  );
+
 const sightingLines = (sightings: readonly OllamaSighting[]): string[] => {
   const last = sightings[sightings.length - 1];
   if (last === undefined) return [];
+  const changed = serverChanged(sightings);
   const lines = [
-    `- Ollama: version ${last.version}, seen ${last.at}${sightings.length > 1 ? `; **the server’s version or a model’s digest changed while the measurement was made** (${sightings.map((s) => `${s.version} at ${s.at}`).join(', ')})` : ''}`,
+    `- Ollama: version ${last.version}, seen ${last.at}${changed ? `; **the server’s version or a model’s digest changed while the measurement was made** (${sightings.map((s) => `${s.version} at ${s.at}`).join(', ')})` : ''}`,
   ];
   for (const [alias, model] of Object.entries(last.models)) {
     lines.push(

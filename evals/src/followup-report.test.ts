@@ -670,6 +670,14 @@ describe('the report', () => {
     expect(twice).toContain(
       '**the server’s version or a model’s digest changed while the measurement was made**',
     );
+    // Two entries with one version and the same digests are no change, whatever the times.
+    const same = seen([sighting, { ...sighting, at: '2026-12-14T10:00:00.000Z' }]);
+    expect(same).not.toContain('changed while the measurement was made');
+    const rebuilt = seen([
+      sighting,
+      { ...sighting, models: { local: { ...sighting.models.local, digest: 'ffff00000000' } } },
+    ]);
+    expect(rebuilt).toContain('changed while the measurement was made');
     expect(seen([])).not.toContain('- Ollama:');
   });
 });

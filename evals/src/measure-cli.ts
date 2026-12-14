@@ -579,13 +579,37 @@ const mergedSighting = (
   };
 };
 
-const sameSighting = (a: OllamaSighting | undefined, b: OllamaSighting): boolean =>
-  a !== undefined &&
-  a.version === b.version &&
-  JSON.stringify(Object.entries(a.models).sort()) ===
-    JSON.stringify(Object.entries(b.models).sort()) &&
-  JSON.stringify([...a.missing].sort((x, y) => x.alias.localeCompare(y.alias))) ===
-    JSON.stringify([...b.missing].sort((x, y) => x.alias.localeCompare(y.alias)));
+/**
+ * Whether the server changed between two sightings: another version, or another digest
+ * behind a tag both saw, or a model one listed and the other did not. A sighting that
+ * only knows of more models than the one before is not a change.
+ */
+export const sightingChanged = (before: OllamaSighting, now: OllamaSighting): boolean => {
+  if (before.version !== now.version) return true;
+  for (const [alias, model] of Object.entries(before.models)) {
+    const later = now.models[alias];
+    if (later !== undefined && later.digest !== model.digest) return true;
+    if (now.missing.some((m) => m.alias === alias)) return true;
+  }
+  return before.missing.some((m) => now.models[m.alias] !== undefined);
+};
+
+/**
+ * The manifest's record after one more look at the server: a new entry when the server
+ * changed since the last, so the record is one entry per change; otherwise the last entry,
+ * grown by whatever models this look was the first to ask about.
+ */
+export const recordSighting = (
+  sightings: readonly OllamaSighting[],
+  seen: OllamaSighting,
+): OllamaSighting[] => {
+  const last = sightings[sightings.length - 1];
+  if (last === undefined) return [seen];
+  const merged = mergedSighting(last, seen);
+  return sightingChanged(last, seen)
+    ? [...sightings, merged]
+    : [...sightings.slice(0, -1), { ...merged, at: last.at }];
+};
 
 /** The part of the report that accounts for stage 1: what a `generate` prints when it ends. */
 const stageOne = (markdown: string): string[] => {
@@ -1172,10 +1196,10 @@ export const measureMain = async (
           io.write(describeOllamaPreflightError(listed.error));
           return 2;
         }
-        const last = manifest.ollama[manifest.ollama.length - 1];
-        const sighting = mergedSighting(
-          last,
-          ollamaSighting(listed.value, localAliases, new Date(clock.nowMs()).toISOString()),
+        const sighting = ollamaSighting(
+          listed.value,
+          localAliases,
+          new Date(clock.nowMs()).toISOString(),
         );
         io.write(
           `  ollama        ${sighting.version}; ${localAliases.map(({ alias }) => `${alias} ${sighting.models[alias]?.digest.slice(0, 12) ?? 'NOT LISTED'}`).join(', ')}`,
@@ -1193,9 +1217,7 @@ export const measureMain = async (
           }
         }
         working = working.filter((arm) => !aliasesOf(arm).some((alias) => absent.has(alias)));
-        if (!sameSighting(last, sighting)) {
-          manifest = { ...manifest, ollama: [...manifest.ollama, sighting] };
-        }
+        manifest = { ...manifest, ollama: recordSighting(manifest.ollama, sighting) };
       }
       const todo: string[] = [];
       for (const arm of working) {
