@@ -6,10 +6,13 @@ import { PriceTableSchema, type ModelPricing, type PriceTable } from '@team/core
 // together. Hosts warn when the table is older than PRICE_TABLE_STALE_AFTER_DAYS.
 //
 // Haiku 5.5 bills by prompt length: one rate card up to 100K prompt tokens and a
-// five-times-dearer one above. Cache reads are a tenth of the input rate on Haiku and
-// Sonnet-class models; five-minute cache writes are 1.25x input everywhere.
+// five-times-dearer one above. Cache reads are a tenth of the input rate on Haiku and a
+// twentieth on Opus 5.5 and Sonnet 5.5; five-minute cache writes are 1.25x input
+// everywhere. Checked on 2026-12-14, when Sonnet 5.5's cache read was found at $0.10 where
+// this table had $0.20 since it was written: until then the ledger overstated Sonnet's
+// cache reads by that much (about six cents over 611,000 tokens).
 export const PRICE_TABLE: PriceTable = PriceTableSchema.parse({
-  asOf: '2026-11-09',
+  asOf: '2026-12-14',
   models: {
     'claude-opus-5-5': {
       tiers: [
@@ -28,7 +31,7 @@ export const PRICE_TABLE: PriceTable = PriceTableSchema.parse({
           upToPromptTokens: null,
           inputPerMTok: 2,
           outputPerMTok: 10,
-          cacheReadPerMTok: 0.2,
+          cacheReadPerMTok: 0.1,
           cacheWritePerMTok: 2.5,
         },
       ],

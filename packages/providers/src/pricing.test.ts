@@ -13,6 +13,7 @@ const tokens = (inputTokens: number, outputTokens: number, cacheReadTokens = 0) 
 
 describe('PRICE_TABLE', () => {
   it('prices the models agents.yaml can name', () => {
+    expect(pricingFor('claude-opus-5-5')).toBeDefined();
     expect(pricingFor('claude-sonnet-5-5')).toBeDefined();
     expect(pricingFor('claude-haiku-5-5')).toBeDefined();
     expect(pricingFor('qwen3.6:35b-mlx')).toBeUndefined();
@@ -21,7 +22,20 @@ describe('PRICE_TABLE', () => {
   it('charges Sonnet one rate at any prompt length', () => {
     const sonnet = pricingFor('claude-sonnet-5-5') ?? null;
     expect(costOf(tokens(1_000_000, 1_000_000), sonnet)).toBeCloseTo(2 + 10, 10);
-    expect(costOf(tokens(1_000_000, 1_000_000, 1_000_000), sonnet)).toBeCloseTo(2 + 10 + 0.2, 10);
+    // A cache read is a twentieth of the input rate on Sonnet 5.5, not a tenth.
+    expect(costOf(tokens(1_000_000, 1_000_000, 1_000_000), sonnet)).toBeCloseTo(2 + 10 + 0.1, 10);
+  });
+
+  it('charges Opus 5.5 four dollars in and twenty out, thinking included in the output', () => {
+    const opus = pricingFor('claude-opus-5-5') ?? null;
+    expect(costOf(tokens(1_000_000, 1_000_000), opus)).toBeCloseTo(4 + 20, 10);
+    expect(costOf(tokens(0, 0, 1_000_000), opus)).toBeCloseTo(0.2, 10);
+    expect(costOf({ ...tokens(0, 0), cacheWriteTokens: 1_000_000 }, opus)).toBeCloseTo(5, 10);
+    // A judge call at its whole allowance with room to think: 12,096 output tokens.
+    expect(costOf({ ...tokens(3_400, 12_096), reasoningTokens: 8_000 }, opus)).toBeCloseTo(
+      (3_400 * 4 + 12_096 * 20) / 1e6,
+      10,
+    );
   });
 
   it('charges Haiku five times more once the prompt passes 100K tokens', () => {
