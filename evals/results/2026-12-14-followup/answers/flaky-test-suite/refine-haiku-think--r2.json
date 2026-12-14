@@ -1,0 +1,110 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:21:38.200Z",
+  "spentUsd": 0.0032223800000000004,
+  "outcome": "answered",
+  "text": "Recommendation: spend the two engineer-weeks (10 engineer-days) in a fixed order: measure and diagnose first, quarantine known flaky tests second, fix root causes by category third, then split the pipeline so pull requests get a fast gate and the slow browser suite runs separately. Deletion comes last and only with proof of replacement coverage. Targets at week six: the share of runs failing on tests that pass on re-run falls from about 8% to under 2%; whole-pipeline re-runs drop to near zero, with only failed jobs re-run and each re-run logged with a reason; pull-request gate median time falls from 45 minutes to 15 or less (p90 at 20 or less); the full suite including browser tests finishes in 25 minutes or less on a nightly or merge-to-main run; no more than five tests are quarantined at any time and none is older than 14 days.\n\nWeek one is measurement, and it must come before any fix. Pull 6 to 8 weeks of CI history and compute: the share of runs that failed and then passed on re-run at the same commit SHA (the true flake signal, distinct from real failures, which stay red on re-run); the count of failed-then-passed pairs per test, so you can rank the worst offenders; the duration of each stage (install, build, unit, integration, browser) and queue time; cache hit rates; and how many whole-pipeline re-runs engineers performed. Also tag a sample of about 30 failures by hand as flake, real bug, or infrastructure (runner out of memory, registry timeout, external service down). Hand tagging matters because CI history alone cannot separate an infrastructure outage from a test that is genuinely unreliable, and that distinction changes which fix you make. This takes about one engineer-day and produces the baseline the week-six targets are measured against.\n\nDiagnosis finds which tests are flaky and why, before anyone edits a test. Take the top 20 to 30 flaky tests by re-run pair count and run each repeatedly (for example 50 to 100 times) on an isolated runner, both alone and inside the full suite on the same commit. A test that fails alone is usually timing or environment; a test that passes alone but fails in the suite usually shares state, depends on order, or competes for resources under parallelism. Read the failure artifacts (logs, screenshots, browser traces) and assign each test one primary cause from a short list: fixed sleeps or races on asynchronous UI, shared database or global state, order dependence, real network or third-party calls, time or date sensitivity, unseeded randomness, or resource contention. Record the cause in a shared sheet. Some flakes will turn out to be product bugs (a real race condition in the application); report those as bugs against the product, not as test problems, because fixing the test would hide a user-facing defect. This step costs about half an engineer-day on top of the measurement day.\n\nInterventions in priority order, with engineer-time cost. First, automatic quarantine (about 0.5 engineer-days): a mechanism that keeps a flaky test running and reporting but non-blocking, with an owner and a ticket attached. This stops the red-build problem immediately and costs little. Second, fix root causes by category (about 3 engineer-days): replace fixed sleeps with explicit waits on conditions, give each test its own data or database reset, stub third-party services at the boundary, inject clocks and seeds, and fix order dependence. Work through the causes that account for the most re-run pairs first. Third, parallelise and cache (about 2 engineer-days): shard the browser tests across runners, cache dependencies, and build the application artifact once and reuse it across stages instead of rebuilding per job. Fourth, split the pipeline (about 1 engineer-day): keep unit and integration tests plus a small browser smoke set on every pull request, and move the full browser suite to nightly and merge-to-main runs. Fifth, remove redundant tests (about 1 engineer-day): where a browser test duplicates behaviour already covered by an integration test, delete it only after mapping the coverage and confirming the replacement exercises the same behaviour; tests for behaviour that no longer exists may also be deleted. Sixth, re-run policy and reporting (about 0.5 engineer-days): re-run failed jobs only, never the whole pipeline, and record every automatic retry as a flake event rather than letting it pass silently. The remaining 0.5 engineer-days is buffer for the inevitable overrun. Sequence these across the six weeks: measurement and diagnosis in week one, quarantine in week two while fixes begin, fixes and parallelisation in weeks three and four, the pipeline split and deletions in week five, and verification against targets in week six.\n\nThe rule that keeps the suite healthy after week six: every test has a named owner, and any test that fails and then passes on re-run is quarantined within one working day, with a ticket that must be closed within 10 working days. A test cannot remain quarantined for more than 14 days; at that point it is either fixed or deleted with coverage evidence. If the quarantine count exceeds five, or the weekly flake rate measured from CI history exceeds 2% for two consecutive weeks, the next sprint's first day goes to flake work before any feature work starts. New browser tests need a stated reason why an integration test cannot cover the behaviour, and the full browser suite stays off the pull-request path. Red builds block merges, and a re-run is allowed only for a named failed job with a logged reason. A weekly 15-minute review of the flake dashboard keeps the metrics visible; without a visible number the suite decays again within a quarter.\n\nCaveats and open questions. The 8% figure may include infrastructure failures that are not test flakiness, so the week-one hand tagging is what makes the baseline trustworthy; if infrastructure dominates, the fix belongs to whoever runs the runners. Some quarantined tests will hide real product races, so the diagnosis step must route those to product bugs and not treat quarantine as a permanent answer. The 45-minute figure may be dominated by one browser stage, in which case the pipeline split delivers most of the time saving and the caching work matters less; confirm the stage breakdown in week one before committing the time. Deletion reviews can consume more time than estimated if coverage is poorly documented, so cap that item and defer anything not clearly covered. The two engineer-weeks assume the team can protect that time from feature pressure; if it cannot, the quarantine and pipeline split should be done first because they give the largest return for the least effort. Open questions to resolve in week one: who owns the CI runners, whether the team's test framework supports repeat runs and quarantine tagging natively, and whether any tests depend on a shared staging environment, since those are a common hidden source of flakiness.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1141,
+        "costUsd": 0.0023294,
+        "latencyMs": 23297,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2750,
+            "outputTokens": 2426,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1474,
+            "costUsd": 0.00150121
+          },
+          "latencyMs": 11954,
+          "attempts": 1,
+          "costUsd": 0.00150121,
+          "findings": [
+            {
+              "where": "Interventions, first item: \"automatic quarantine\", and the week-six target \"no more than five tests are quarantined at any time\"",
+              "problem": "The plan quarantines the known flaky tests from the diagnosis step, which covers the top 20 to 30 tests, in week two. That puts the quarantine count well above the five-test cap the answer sets as a week-six target and as the trigger for flake-first sprints. The cap is contradicted by the answer's own intervention sequence.",
+              "severity": "major",
+              "fix": "Reconcile the quarantine cap with the expected starting count. State how many tests will be quarantined at week two, how that count falls as root-cause fixes land, and what the cap means during weeks two to four, or else change the cap and the trigger rule so they fit the plan."
+            },
+            {
+              "where": "Targets at week six: \"pull-request gate median time falls from 45 minutes to 15 or less (p90 at 20 or less)\"",
+              "problem": "The 15-minute PR target is stated as firm before the stage breakdown is measured. The caveats admit the 45 minutes may be dominated by one browser stage, and the plan only confirms this in week one. Without the breakdown, the target has no stated basis, and the answer does not say what happens if the unit and integration stages alone take more than 15 minutes.",
+              "severity": "major",
+              "fix": "Make the PR gate target conditional on the week-one stage durations, or state the target as a range derived from them. Say what the gate would contain and what time it would then take, and give a fallback target if the measured non-browser stages already exceed 15 minutes."
+            },
+            {
+              "where": "Diagnosis: \"run each repeatedly (for example 50 to 100 times) on an isolated runner ... This step costs about half an engineer-day\"",
+              "problem": "Running 20 to 30 tests 50 to 100 times each, both alone and inside the full suite, means up to several thousand test executions, including browser tests of the full suite. Reading artifacts for each test is also included. The half-day estimate does not fit that load unless runs are heavily parallelised, and the answer does not say how.",
+              "severity": "minor",
+              "fix": "State the total run volume, the runner count and wall-clock time the repeat runs need, and either raise the diagnosis cost estimate or reduce the repeat count or test set so the half-day figure holds."
+            },
+            {
+              "where": "Sequencing: \"verification against targets in week six\" and the re-run policy costed at 0.5 engineer-days",
+              "problem": "The re-run policy and reporting item (0.5 engineer-days) is not placed in any week of the sequence. The week-by-week schedule accounts for the other items, so this cost is unscheduled, even though the buffer is described as the only slack.",
+              "severity": "minor",
+              "fix": "Assign the re-run policy and flake-event logging to a specific week, and show that the weekly schedule still totals 10 engineer-days including the buffer."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3344,
+            "outputTokens": 2752,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0017211700000000002
+          },
+          "latencyMs": 10219,
+          "attempts": 1,
+          "truncated": true,
+          "words": 1441,
+          "costUsd": 0.0017211700000000002,
+          "text": "Recommendation: spend the two engineer-weeks (10 engineer-days) in a fixed order: measure and diagnose first, quarantine known flaky tests second, fix root causes by category third, then split the pipeline so pull requests get a fast gate and the slow browser suite runs separately. Deletion comes last and only with proof of replacement coverage. Targets at week six: the share of runs failing on tests that pass on re-run falls from about 8% to under 2%; whole-pipeline re-runs drop to near zero, with only failed jobs re-run and each re-run logged with a reason; the full suite including browser tests finishes in 25 minutes or less on a nightly or merge-to-main run; no more than five tests are quarantined at week six and none is older than 14 days. The pull-request gate target is conditional on the week-one stage breakdown, as set out below.\n\nWeek one is measurement, and it must come before any fix. Pull 6 to 8 weeks of CI history and compute: the share of runs that failed and then passed on re-run at the same commit SHA (the true flake signal, distinct from real failures, which stay red on re-run); the count of failed-then-passed pairs per test, so you can rank the worst offenders; the duration of each stage (install, build, unit, integration, browser) and queue time; cache hit rates; and how many whole-pipeline re-runs engineers performed. Also tag a sample of about 30 failures by hand as flake, real bug, or infrastructure (runner out of memory, registry timeout, external service down). Hand tagging matters because CI history alone cannot separate an infrastructure outage from a test that is genuinely unreliable, and that distinction changes which fix you make. This takes about one engineer-day and produces the baseline the week-six targets are measured against.\n\nStage durations decide the PR target. If the unit and integration stages together take T minutes on a warm cache, the pull-request gate will take roughly T plus install and build time, plus a browser smoke set of a few minutes. If that sum is 15 minutes or less, the target stands at a median of 15 and p90 of 20. If the non-browser stages already exceed 15 minutes, the gate target becomes that measured figure minus the savings from caching and parallel sharding, and the fallback target is a median of 20 minutes with p90 of 25 minutes, with the unit and integration split into parallel shards as the next lever. Either way the week-one breakdown fixes the number before any pipeline change is committed, so the team never chases a 15-minute target that the non-browser tests cannot reach.\n\nDiagnosis finds which tests are flaky and why, before anyone edits a test. Take the top 20 to 30 flaky tests by re-run pair count and run each repeatedly (for example 50 to 100 times) on an isolated runner, both alone and inside the full suite on the same commit. A test that fails alone is usually timing or environment; a test that passes alone but fails in the suite usually shares state, depends on order, or competes for resources under parallelism. Read the failure artifacts (logs, screenshots, browser traces) and assign each test one primary cause from a short list: fixed sleeps or races on asynchronous UI, shared database or global state, order dependence, real network or third-party calls, time or date sensitivity, unseeded randomness, or resource contention. Record the cause in a shared sheet. Some flakes will turn out to be product bugs (a real race condition in the application); report those as bugs against the product, not as test problems, because fixing the test would hide a user-facing defect. This step costs about half an engineer-day on top of the measurement day.\n\nInterventions in priority order, with engineer-time cost. First, automatic quarantine (about 0.5 engineer-days): a mechanism that keeps a flaky test running and reporting but non-blocking, with an owner and a ticket attached. This stops the red-build problem immediately and costs little. Quarantine is the largest source of count pressure, so the cap is handled explicitly. At the end of week two the quarantined count will be roughly the number of diagnosed flaky tests, perhaps 20 to 30, because the top offenders are all quarantined at once to stop red builds. The cap of five applies from week five onward, not during the fix period. Quarantine count then falls as root-cause fixes land in weeks three and four, and the team should aim for no more than 15 at the end of week four and no more than five by week six. During weeks two to four the flake-first trigger is replaced by a weekly check that the count is falling, so the cap does not force a sprint-wide stop while fixes are already in progress.\n\nSecond, fix root causes by category (about 3 engineer-days): replace fixed sleeps with explicit waits on conditions, give each test its own data or database reset, stub third-party services at the boundary, inject clocks and seeds, and fix order dependence. Work through the causes that account for the most re-run pairs first. Each fixed test is removed from quarantine once it passes 100 consecutive repeat runs in the full suite.\n\nThird, parallelise and cache (about 2 engineer-days): shard the browser tests across runners, cache dependencies, and build the application artifact once and reuse it across stages instead of rebuilding per job. Sharding and caching are sized against the week-one breakdown; if the browser stage is most of the 45 minutes, this item delivers most of the saving for the nightly run.\n\nFourth, split the pipeline (about 1 engineer-day): keep unit and integration tests plus a small browser smoke set on every pull request, and move the full browser suite to nightly and merge-to-main runs. Fifth, remove redundant tests (about 1 engineer-day): where a browser test duplicates behaviour already covered by an integration test, delete it only after mapping the coverage and confirming the replacement exercises the same behaviour; tests for behaviour that no longer exists may also be deleted. Cap this item at one engineer-day and defer anything not clearly covered. Sixth, re-run policy and reporting (about 0.5 engineer-days): re-run failed jobs only, never the whole pipeline, and record every automatic retry as a flake event rather than letting it pass silently. The remaining 0.5 engineer-days is buffer for the inevitable overrun.\n\nSequence these across the six weeks: measurement and diagnosis in week one, quarantine in week two while fixes begin, fixes and parallelisation in weeks three and four, the pipeline split and deletions in week five, and verification against targets in week six. Verification compares the week-six numbers with the week-one baseline using the same CI-history query, and reports the PR gate median and p90 against the target chosen from the week-one breakdown.\n\nThe rule that keeps the suite healthy after week six: every test has a named owner, and any test that fails and then passes on re-run is quarantined within one working day, with a ticket that must be closed within 10 working days. A test cannot remain quarantined for more than 14 days; at that point it is either fixed or deleted with coverage evidence. If the quarantine count exceeds five, or the weekly flake rate measured from CI history exceeds 2% for two consecutive weeks, the next sprint's first day goes to flake work before any feature work starts. New browser tests need a stated reason why an integration test cannot cover the behaviour, and the full browser suite stays off the pull-request path. Red builds block merges, and a re-run is allowed only for a named failed job with a logged reason. A weekly 15-minute review of the flake dashboard keeps the metrics visible; without a visible number the suite decays again within a quarter.\n\nCaveats and open questions. The 8% figure may include infrastructure failures that are not test flakiness, so the week-one hand tagging is what makes the baseline trustworthy; if infrastructure dominates, the fix belongs to whoever runs the runners. Some quarantined tests will hide real product races, so the diagnosis step must route those to product bugs and not treat quarantine as a permanent answer. The two engineer-weeks assume the team can protect that time from feature pressure; if it cannot, the quarantine and pipeline split should be done first because they give the largest return for the least effort. Open questions to resolve in week one: who owns the CI runners, whether the team's test framework supports repeat runs and quarantine tagging natively, and whether any tests depend on a shared staging environment, since those are a common hidden source of flakiness.",
+          "kept": false
+        }
+      }
+    ],
+    "revisions": 0,
+    "stopped": "rewrite_cut_off",
+    "calls": 3,
+    "costUsd": 0.00555178,
+    "elapsedMs": 45470,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1141,
+  "wordBudget": 900
+}

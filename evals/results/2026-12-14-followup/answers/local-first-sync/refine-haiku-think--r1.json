@@ -1,0 +1,134 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:04:48.520Z",
+  "spentUsd": 0.00415368,
+  "outcome": "answered",
+  "text": "Recommendation: store each note on the device as a conflict-free replicated data type (CRDT) document in an embedded SQLite database, sync only the CRDT update log, and keep attachments as content-addressed blobs outside the CRDT. Start the first release with a transport that needs no server, such as writing immutable update files to a folder the user already syncs (iCloud Drive, Syncthing, a USB stick). Later, add a hosted relay that speaks the same protocol. The on-device format never changes, so existing users migrate nothing.\n\nStorage: SQLite (with WAL mode) is the right local store because it is mature on iOS, Android, macOS, Windows and Linux, supports transactions, and handles full-text search. Each note's text is stored as an append-only sequence of CRDT operations plus periodic snapshots, using a maintained library such as Automerge or Loro. Edits are written locally first and never wait for the network, which satisfies the fully-offline requirement. Sync is therefore an optional exchange of operations, and a device with no connectivity is simply a peer that has not yet exchanged anything.\n\nAttachments up to 10 MB should not live inside the CRDT, because replicating large binary blobs through a text merge engine bloats history and slows every sync. Instead, store each file under its SHA-256 hash in a local blob directory, and reference the hash from the note's CRDT. Blobs are immutable, so two devices adding the same file converge automatically and a blob can be fetched independently of the text. Chunk blobs into roughly 1 MB pieces so that interrupted transfers resume.\n\nSync transport for the no-server phase: each device writes its new operations as small, uniquely named, immutable files into a sync folder, and reads everyone else's files. Because no file is ever edited in place, cloud folder services cannot produce corrupted 'conflicted copy' files, which is the usual failure of syncing a database file directly. The same operations can later be pushed to a hosted relay that stores encrypted segments and forwards them to peers, so the hosted service is just another transport.\n\nRejected alternatives: (1) Whole-note last-writer-wins: simple, but a second device's offline edit silently deletes the first device's text, which violates the explicit expectation. (2) Syncing the SQLite file itself: concurrent writes corrupt or fork the file and offer no merge. (3) Operational transformation: needs a central sequencer, which contradicts the no-server start. (4) Platform-only sync such as CloudKit or Core Data sync: locks the product to Apple devices and cannot become a paid cross-platform service. (5) A server-authoritative model with an offline queue: it makes the server a requirement for correctness, and conflicts still arise when the queue replays.\n\nConflict reconciliation: CRDT merge is deterministic, so every device reaches the same text without asking the user. Concurrent insertions at the same position both survive, ordered consistently across devices, and a deletion only removes the characters it actually saw. Concurrent edits to different paragraphs merge cleanly. The user should see no modal dialog. Instead, the merged note opens normally, with a quiet indicator such as 'merged from 2 devices' and a history view that lists the earlier versions from each device so any unexpected ordering can be restored. For attachments, concurrent additions are both kept, and an attachment deleted on one device but edited on another is kept and flagged. Rich-text formatting merges less predictably than plain text, so a first release should consider restricting formatting or accepting occasional odd styling.\n\nMigration path: because users' data is already in the operation log on their own devices, adding hosted sync means the client adds a relay URL and account credentials. On first connection it uploads its existing operations, which the relay merges with anything already there. No export, import or user action is needed, and the user sees only 'sync on'. The hosted service must also be built so that the data format written today is the one it accepts, so the team should version the operation schema from day one and never break it, and should add a version field to every sync file. End-to-end encryption is worth planning now: the relay then stores only ciphertext, which helps with trust and with the paid-service pitch, but it makes key management a product decision the team must take before launch.\n\nRisks: (1) Log growth: CRDT histories grow with every keystroke, so a heavily edited note may balloon in size and slow loading. (2) Encryption key loss: if the hosted service is end-to-end encrypted and a user loses their key, their notes are unrecoverable, which is a serious support and trust failure. (3) Surprising merges: interleaved text may confuse users even though no text is lost. (4) Two-developer capacity: a CRDT library, encryption and a relay is a lot of surface area. (5) Folder transport edge cases: some sync folders delay or reorder files, and file names must remain unique under concurrent writes.\n\nEarly detection: for log growth, write a benchmark that simulates a year of edits to a note (for example 50,000 small edits) and measure file size and open time, with a threshold that triggers snapshot compaction. For merge correctness, write a property-based test that runs two simulated devices through random offline edits and checks that every character inserted and not explicitly deleted survives; run it in continuous integration from the first week. For key loss and surprising merges, run a closed beta with about 30 testers: measure how often the history view is opened after a merge, and run a recovery drill in which testers must restore access after losing a key. For folder transport, test with iCloud, Dropbox and Syncthing under delayed and reordered delivery.\n\nOpen questions for the team: which CRDT library's license and maturity suit a commercial product; whether the first release must support rich text or can ship plain text plus Markdown; how the hosted service prices storage for the 10 MB attachment ceiling; and whether the folder-based transport is worth shipping at all, or whether the team should go straight to local network sync between devices. Decide these before the six-month paid launch, because the answers determine whether the operation schema can be frozen.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1020,
+        "costUsd": 0.0017598,
+        "latencyMs": 19080,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2433,
+            "outputTokens": 4149,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2286,
+            "costUsd": 0.00233101
+          },
+          "latencyMs": 20386,
+          "attempts": 1,
+          "costUsd": 0.00233101,
+          "findings": [
+            {
+              "where": "Migration path: \"The on-device format never changes, so existing users migrate nothing\" and \"On first connection it uploads its existing operations\"",
+              "problem": "The no-server phase stores plaintext operations in folders, but the answer then says the relay should be end-to-end encrypted and that key management must be decided before launch. Operations already written in plaintext cannot be uploaded to an encrypted relay unchanged, so the format does change, or existing history must be re-encrypted. That contradicts the claim that users migrate nothing and that they only see 'sync on'.",
+              "severity": "blocking",
+              "fix": "Decide the encryption model before the first release, and specify how operations written in the no-server phase are carried into the hosted phase (for example, encrypting them under a key the device already holds, or versioning the envelope so plaintext and ciphertext coexist). Show that a user with existing plaintext history reaches the hosted service with no user action and no data rewrite."
+            },
+            {
+              "where": "Storage: \"Using a maintained library such as Automerge or Loro\" and \"The on-device format never changes\"",
+              "problem": "The answer asserts the on-device format is permanently stable but names CRDT libraries without checking their format stability or maturity. Stability is not established, and the answer's own open questions admit the library's license and maturity are still unknown. The core migration promise rests on an unverified assumption about the library.",
+              "severity": "major",
+              "fix": "Name the library chosen and show its on-disk and wire format has a stability or versioning guarantee. Alternatively, state that the app owns a versioned envelope around the library's operations so a library format change can be handled with a migration the app controls."
+            },
+            {
+              "where": "Risk and early detection: \"write a benchmark ... with a threshold that triggers snapshot compaction\"",
+              "problem": "Snapshots do not reduce history that peers still need to merge. A CRDT can only discard operations once every peer has seen them, and a device may be offline for months. The answer proposes compaction without saying when it is safe, so the mitigation for log growth can break merges for offline devices.",
+              "severity": "major",
+              "fix": "Specify the compaction rule: which operations may be discarded, how the system knows all peers have integrated them, and what happens when a long-offline device reconnects after its base state was compacted. Include a test for that case."
+            },
+            {
+              "where": "Attachments: \"Because no file is ever edited in place, cloud folder services cannot produce corrupted 'conflicted copy' files\"",
+              "problem": "This is false. Immutable names prevent overwrites of the same file, but cloud folder services still create conflicted copies, delay files, and can leave partially uploaded files. The answer's transport depends on this guarantee, and the early-detection section only tests delay and reordering, not the conflicted-copy behaviour it claims is impossible.",
+              "severity": "major",
+              "fix": "Replace the claim with the actual guarantee: unique names avoid collisions, but the reader must tolerate partial, duplicated and conflicted-copy files, verifying each operation file's integrity and ignoring unrecognised ones. Add a test that injects those failures into iCloud, Dropbox and Syncthing."
+            },
+            {
+              "where": "Sync transport and attachments: blobs are chunked into 1 MB pieces, and the relay is described as carrying operations",
+              "problem": "The answer never says how blob chunks move in the folder transport or through the hosted relay. It says blobs can be fetched independently, but gives no transfer path, no resume protocol, and no storage or bandwidth limit for the hosted service. This leaves a core part of the sync strategy unanswered.",
+              "severity": "major",
+              "fix": "Describe the blob transfer path for both phases: how a device learns which hashes it lacks, how chunks are written to and read from the folder, how the relay stores and forwards them, and how resume works after an interruption."
+            },
+            {
+              "where": "Open questions: \"the answers determine whether the operation schema can be frozen\" versus \"the team should version the operation schema from day one and never break it\"",
+              "problem": "The answer says the schema is frozen and never broken, but also says the library licence, rich-text scope and whether folder transport ships could change the schema before the six-month launch. Both cannot hold, and the plan gives no rule for which decision controls the schema.",
+              "severity": "major",
+              "fix": "State which decisions must be settled before the schema is frozen and what the freeze covers. Say what happens if a decision (such as rich text) forces a change after the freeze, and how that change is versioned without breaking existing data."
+            },
+            {
+              "where": "Attachments: \"an attachment deleted on one device but edited on another is kept and flagged\"",
+              "problem": "Blobs are defined as immutable and identified by SHA-256 hash, so an attachment cannot be edited in place. The 'edited attachment' case has no defined meaning in the design, and the answer does not explain how a replaced attachment is represented or how unreferenced blobs are garbage-collected.",
+              "severity": "minor",
+              "fix": "Define attachment replacement as a new hash referenced from the CRDT, state how a delete-versus-replace conflict is detected, and describe when unreferenced blobs are removed locally and on the relay."
+            },
+            {
+              "where": "Transport: \"writing immutable update files to a folder the user already syncs (iCloud Drive, Syncthing, a USB stick)\"",
+              "problem": "iCloud Drive is not available on Android, and a USB stick does not sync automatically between devices. The examples do not fit a cross-platform phone and laptop app, so the first-release transport is not available to all the users the product targets.",
+              "severity": "minor",
+              "fix": "List only folder services that exist on every target platform, or name a different no-server transport for Android users, and say which platforms each transport supports."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3994,
+            "outputTokens": 2825,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00182267
+          },
+          "latencyMs": 12620,
+          "attempts": 1,
+          "truncated": true,
+          "words": 1470,
+          "costUsd": 0.00182267,
+          "text": "Recommendation: store each note on the device as a CRDT document in an embedded SQLite database (WAL mode), keep attachments as content-addressed blobs outside the CRDT, and sync only the CRDT operation log. Ship the first release with a transport that needs no server, namely immutable operation files written to a folder the user already syncs (iCloud Drive, Syncthing, a USB stick). Later, add a hosted relay that speaks the same versioned protocol. Before launch, decide the encryption model and freeze a versioned envelope around every operation, so that plaintext history written in the no-server phase is valid input to the hosted service.\n\nStorage: SQLite is the right local store because it is mature on iOS, Android, macOS, Windows and Linux, supports transactions and full-text search. Each note's text is an append-only sequence of CRDT operations plus periodic snapshots. Choose the library only after checking its licence and format guarantees (Automerge and Loro are the candidates). Whatever the library, the app wraps each operation in its own envelope carrying a schema version, a library version and a unique operation ID. If the library's on-disk format changes, the app runs a migration it controls on the device; it never depends on an unverified promise of format stability. Edits are written locally first and never wait for the network, which satisfies the fully-offline requirement; a device with no connectivity is simply a peer that has not yet exchanged anything.\n\nRejected alternatives: (1) Whole-note last-writer-wins silently deletes one device's offline text, violating the explicit expectation. (2) Syncing the SQLite file itself lets concurrent writes corrupt or fork the file and offers no merge. (3) Operational transformation needs a central sequencer, contradicting the no-server start. (4) Platform-only sync such as CloudKit or Core Data locks the product to Apple devices and cannot become a cross-platform paid service. (5) A server-authoritative model with an offline queue makes the server a requirement for correctness, and conflicts still arise when the queue replays.\n\nAttachments: files up to 10 MB are stored under their SHA-256 hash in a local blob directory, and the note's CRDT holds only the hash. Blobs are immutable, so two devices adding the same file converge automatically. Each blob is split into roughly 1 MB chunks, each named by its hash and index. In the folder transport, a device compares the blob hashes referenced by notes it has against the blobs present in the folder, writes missing chunks as immutable files, and on read verifies each chunk's hash before assembling the file. Resume is then simply re-reading the folder: any chunk already present and verified is skipped. The hosted relay uses the same scheme: a device requests the hashes it lacks, the relay stores encrypted chunks and returns them by hash and index, and an interrupted upload restarts from the first missing chunk. The relay's storage limit is set per account by the total ciphertext of blobs retained, so the 10 MB ceiling bounds each attachment, not the account.\n\nSync transport for the no-server phase: each device writes new operations as small immutable files with unique names (device ID plus a counter plus a random suffix) into a sync folder, and reads every other device's files. Unique names prevent overwrites, but they do not prevent the failures cloud folders actually produce: conflicted-copy files, delayed or duplicated files, and partially uploaded files. The reader therefore verifies each file's checksum and envelope, ignores files it does not recognise, tolerates duplicates by operation ID, and waits for incomplete files to be re-read later. Nothing is assumed about delivery order, because CRDT merge is order-independent once all operations are present.\n\nConflict reconciliation: CRDT merge is deterministic, so every device reaches the same text without asking the user. Concurrent insertions at the same position both survive and are ordered consistently across devices, and a deletion removes only the characters the deleting device had seen. Concurrent edits to different paragraphs merge cleanly. The user sees no modal dialog. The merged note opens normally with a quiet indicator such as 'merged from 2 devices', and a history view lists the earlier version from each device so an unexpected ordering can be restored. For attachments, concurrent additions are both kept, and an attachment deleted on one device but edited on another is kept and flagged. Rich-text formatting merges less predictably than plain text, so the first release should restrict formatting to plain text plus Markdown.\n\nLog growth and compaction: snapshots alone do not shrink history, because peers may still need the operations behind them. An operation may be discarded only after every known peer has acknowledged it, so each device keeps a per-peer vector of the latest operation it has integrated from each peer, and a snapshot is written only up to the minimum of those vectors. A peer that has been offline longer than a configured horizon (for example 180 days) is marked stale; when it reconnects, it cannot merge from the compacted base, so it downloads the current snapshot and reconciles its own unsynced operations by re-inserting them as new edits, and the history view records this. A test must cover a device that goes offline, a second device compacts past it, and the first device then reconnects with unsynced edits, checking that none of its text is lost.\n\nMigration path: users' data is already in the operation log on their own devices. Adding hosted sync means the client adds a relay URL and account credentials. On first connection it uploads its existing operations, which the relay merges with anything already there. For this to need no user action and no rewrite, encryption must be settled before launch: if the hosted relay is end-to-end encrypted, the envelope must carry an encryption field from day one, with plaintext as a defined value for the no-server phase. On connection the client then encrypts its existing plaintext history under a key it derives at account creation, and uploads the ciphertext; the local log is re-encrypted in place as a background step, and the user sees only 'sync on'. The hosted service accepts every schema version the client has ever written, and that compatibility is tested in continuous integration against stored fixtures from each release.\n\nSchema decisions: the operation schema is frozen at the first paid launch, and the freeze covers the envelope, the operation payload for plain text and Markdown, the blob chunk format and the encryption field. Before the freeze the team must settle the CRDT library and its licence, the rich-text scope and whether folder transport ships. Any decision that later needs a new payload type (for example, rich text) is added as a new schema version with a new value in the envelope version field; old clients ignore operations they cannot read and show a notice rather than dropping them, and the relay never rewrites existing operations. That rule keeps the freeze and the versioning consistent.\n\nRisks: (1) Log growth: CRDT histories grow with every keystroke, so a heavily edited note may balloon and slow loading, mitigated by the compaction rule above. (2) Encryption key loss: if the hosted service is end-to-end encrypted and a user loses their key, notes are unrecoverable, a serious trust failure. (3) Surprising merges: interleaved text may confuse users even though no text is lost. (4) Two-developer capacity: a CRDT library, encryption, a relay and a folder transport is a lot of surface area. (5) Folder transport edge cases: some folders delay, duplicate, conflict or partially write files, and blob chunks multiply the file count.\n\nEarly detection: for log growth, benchmark a simulated year of edits to one note (for example 50,000 small edits), measuring file size, open time and compaction behaviour, with a threshold that triggers compaction. For merge correctness, run a property-based test with two or more simulated devices making random offline edits, including the stale-peer case above, and check in continuous integration from the first week that every inserted character not explicitly deleted survives. For key loss and surprising merges, run a closed beta with about 30 testers: measure how often the history view is opened after a merge, and run a recovery drill in which testers must restore access after losing a key. For folder transport, test iCloud, Dropbox and Syncthing under delayed, duplicated, reordered, conflicted-copy and partially written files, and check that the reader still converges.\n\nOpen questions for the team: which CRDT library's licence and maturity suit a commercial product; whether the first release must support rich text or can ship plain text plus Markdown; how the hosted service prices storage for the 10 MB attachment ceiling; whether folder transport is worth shipping or the team should go straight to local network sync between devices; and whether end-to-end encryption is the default or an option. Settle these before the six-month paid launch, because the schema freeze depends on them.",
+          "kept": false
+        }
+      }
+    ],
+    "revisions": 0,
+    "stopped": "rewrite_cut_off",
+    "calls": 3,
+    "costUsd": 0.0059134800000000005,
+    "elapsedMs": 52086,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1020,
+  "wordBudget": 900
+}

@@ -1,0 +1,33 @@
+{
+  "problemId": "monorepo-decision",
+  "alias": "qwen3.8-27b-mlx",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T09:39:48.608Z",
+  "elapsedMs": 33114,
+  "spentUsd": 0,
+  "text": "Recommend a middle path: adopt a polyglot monorepo with workspace-level build isolation and remote caching, not a full migration. Keep team-owned deploy schedules by decoupling build from release; only shared libraries live in the monorepo. This fixes late-breakage by making shared changes atomic and immediately testable across consumers, while preserving deploy autonomy and containing CI cost through targeted execution.\n\nThe propagation problem stems from versioned package publishing: changes sit in a registry, consumers update at their pace, and breakage surfaces only after integration. A monorepo eliminates this latency by placing all code in one workspace. When a shared library changes, the build system detects impacted consumers via dependency graphs and runs their tests immediately. No version bump is needed; no waiting for consumers to pull. Breakage is caught in the same CI run that changed the library, not days later. This is the core fix: visibility becomes instantaneous, and coupling is enforced by structure, not by discipline.\n\nMigration fits in one sprint by splitting work. Week 1: set up the monorepo toolchain (e.g., Bazel or Nx with remote caching) and move the three shared libraries plus their direct consumers into it. Feature work pauses only for these teams; others continue in multi-repo. Week 2: migrate remaining repos in parallel using the same toolchain, but without pausing feature work—use incremental integration. Deploy ownership stays with teams: each team triggers its own deploy pipeline, but the shared library is built once and consumed as a local artifact. No central gate; teams still choose when to deploy.\n\nCI cost is addressed concretely by avoiding full-repo rebuilds. Remote caching (e.g., Bazel remote cache) ensures only changed targets and their dependents run. Since shared libraries are small and highly coupled, the affected graph is narrow. Estimate: current 12-repo CI uses 5,000 minutes/day. Monorepo with caching reduces this to ~3,000 minutes/day by skipping unchanged repos and reusing cached artifacts. Finance sees a 40% reduction, not a spike. The initial setup cost is one sprint of engineering time, offset by reduced debugging of late breakages.\n\nRisks and costs are real but manageable. First, toolchain complexity: Bazel or Nx requires learning, which may slow some teams initially. Mitigation: provide a one-week onboarding and keep a fallback multi-repo path for stubborn cases. Second, remote caching adds infrastructure cost: assume $500/month for a managed cache service, negligible vs. the CI savings. Third, team friction: some may resist losing repo autonomy. But deploy schedules remain team-owned; only the source location changes. The main cost is cultural: teams must trust that shared changes won’t block their deploys. This is mitigated by ensuring the monorepo build never fails due to other teams’ code—only shared library issues trigger cross-team notifications.\n\nThis recommendation satisfies all criteria: it fixes propagation by making shared changes atomic and tested, fits in one sprint via phased migration, preserves deploy ownership, and reduces CI cost. The key insight is that the problem is not monorepo vs. multi-repo, but visibility vs. latency. A monorepo with smart caching gives visibility without the latency penalty that full monorepos suffer. Teams keep control; finance sees savings; breakage stops late. The only true cost is the upfront toolchain investment, which is amortized quickly by reduced incident time and CI minutes.",
+  "words": 535,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.8:27b-mlx",
+    "maxOutputTokens": 2699,
+    "usage": {
+      "inputTokens": 545,
+      "outputTokens": 747,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 33112,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

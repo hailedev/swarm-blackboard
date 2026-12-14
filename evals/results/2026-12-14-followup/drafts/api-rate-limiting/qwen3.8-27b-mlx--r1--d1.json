@@ -1,0 +1,33 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "qwen3.8-27b-mlx",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T09:34:52.518Z",
+  "elapsedMs": 42895,
+  "spentUsd": 0,
+  "text": "Adopt the token bucket algorithm, as it explicitly models bursty traffic by allowing instantaneous consumption of accumulated tokens up to the bucket's capacity, unlike the leaky bucket which enforces a strict average rate or the simple fixed window which suffers from boundary doubling. For a customer with a limit of 600 requests per minute, configure the bucket capacity to 600 and the fill rate to 10 tokens per second. This permits a scheduled job to send its entire 600-request minute in two seconds by draining the full bucket, then it must wait for tokens to refill, aligning perfectly with the requirement for burstiness while preventing sustained abuse beyond the average plan limit.\n\nStore the rate limiting state in a distributed, in-memory key-value store such as Redis Cluster, with each region running a local read-replica that is actively written to by the API instances in that region. To share a customer's quota across the three global regions, use a consistent hash or primary-region designation where only one region holds the authoritative mutable state for a given customer ID, or implement eventual consistency via asynchronous replication of token counts. This architecture implies a specific inaccuracy: because requests can land in any region via global DNS, there is a propagation delay of several milliseconds between regions. If a client's burst is split across two regions simultaneously, both regions may serve requests using stale local cache data, allowing a transient over-quota of up to one second's worth of tokens (approximately 10 requests for the 600/minute plan) before the state synchronizes, which is an acceptable trade-off for sub-5ms latency.\n\nWhen the distributed state store is slow or unavailable, the limiter must fail open to ensure the API remains up, as per the strict constraint. If the write operation to the authoritative store times out after 2 milliseconds, the system defaults to a local, in-process sliding window or a simplified token bucket cached in local memory. In this degraded mode, each region acts independently, meaning a customer could theoretically consume their full quota in all three regions simultaneously, tripling their effective limit to 1,800 requests per minute during an outage. The client sees normal 200 OK responses with no latency penalty, as the local fallback is sub-millisecond, but the global quota protection is temporarily suspended, prioritizing availability over strict accuracy when the central brain is unreachable.\n\nClients learn their limits and retry windows through standardized HTTP response headers included in every API response, regardless of success or failure. Include `X-RateLimit-Limit` to show the plan's minute quota (e.g., 600), `X-RateLimit-Remaining` to show tokens left in the current window, and `X-RateLimit-Reset` as a Unix timestamp for when the next token becomes available. Upon hitting the limit, the API returns a `429 Too Many Requests` status code with a `Retry-After` header specifying the exact seconds to wait. Clients should implement exponential backoff with jitter based on this `Retry-After` value, but for bursty jobs, it is often better to have the client pre-check the `X-RateLimit-Remaining` header before a large batch and pace its own requests, or use the `Retry-After` to sleep precisely, avoiding the need for complex server-side throttling.\n\nThe design gets accuracy wrong by a small, bounded margin during normal operation due to the distributed nature of the state. With three regions and eventual consistency, a client making concurrent requests that land in different regions will experience a race condition where multiple requests pass the check before the token decrement is replicated. The maximum over-allocation per event is bounded by the replication lag (approximately 5–10ms) times the number of concurrent requests, but in practice, this rarely exceeds 5–10 extra requests per minute for high-value customers. This is a deliberate error, trading strict global enforcement for the hard 5ms latency constraint and high availability. If strict, per-request global accuracy were required, the design would fail the latency constraint, as a synchronous cross-region check would add 20–50ms of network round-trip time, violating the core performance goal.\n\nOpen questions remain regarding the definition of the 'customer' for rate limiting. Should the limit be tied to the API key, the IP address, or the user ID? If tied to the IP address, clients behind a shared NAT gateway or a corporate proxy will hit the limit collectively, causing false positives for legitimate individual users. If tied to the API key, a shared key used by a distributed system will face global throttling, which might be intended. The design assumes the limit is per-API-key, which is standard, but the team must clarify this with the business. Additionally, the free tier of 60 requests per minute is tight enough that the 10-request over-allocation during a state sync lag is effectively 16% of the quota, which might be too high for free users, suggesting the need for a tighter replication strategy or a smaller buffer for free accounts to reduce the relative error impact.",
+  "words": 808,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.8:27b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 573,
+      "outputTokens": 1072,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 42893,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

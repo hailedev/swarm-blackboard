@@ -1,0 +1,197 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:07:19.740Z",
+  "spentUsd": 0.00796916,
+  "outcome": "answered",
+  "text": "Recommendation: migrate in stages behind feature flags, using the identity provider's (IdP) bulk import for bcrypt hashes as the primary route and its credential-migration hook as a fallback. The monolith keeps its own login and sessions as the authoritative path until a late, deliberate point of no return. Every step before that is a flag flip or an additive change, so any step can be undone within an hour, with one stated exception below for password changes made in the IdP. The plan needs about 11 to 12 weeks of part-time work by three engineers; the quarter's final weeks cover soak and the point of no return, and the post-quarter cleanup is a separate phase with its own dates.\n\nWeeks 1-2, discovery, decisions and a go/no-go gate. Confirm in writing that the IdP accepts existing bcrypt hashes unchanged, including the $2a/$2b prefix, the cost factor, and its handling of passwords over 72 bytes, and whether bulk import is rate-limited. This is a hard gate. If the answer is no, the default route becomes the hook for every user, the hook must absorb roughly 40,000 first-logins, and the timeline moves out by several weeks while a hook-only cutover is planned. Also choose a stable subject identifier, decide how usernames map to IdP accounts, and inventory every consumer of the session cookie, including browsers, mobile clients, internal tools, API tokens and third-party integrations. End state: nothing user-visible has changed, and the decisions and gate result are documented.\n\nWeeks 2-4, build the seams. Put a small AuthProvider interface in front of the existing login, session creation and logout code, with the current local implementation as the only active one. Add an internal, authenticated verify endpoint that checks a username and password against bcrypt and returns identity claims. Stand up the IdP tenant, OIDC client, redirect URIs and a staging environment. End state: production behaviour is identical; the OIDC path exists but is switched off.\n\nWeeks 4-6, bulk credential import and pilot. Export hashes from the users table over an encrypted channel, import them into the IdP in batches, and reconcile counts and identifiers against the monolith. Any hash the IdP rejects is marked for the hook path. Copy lockout state, MFA enrolment and email verification across in the same batches, and verify this in staging first. Pilot OIDC login with staff accounts, then a 1 percent cohort. End state: about 40,000 users exist in the IdP with their existing passwords, and the monolith still authenticates everyone locally by default. Rolling back means switching the flag off, which takes minutes.\n\nWeeks 6-9, staged cutover by cohort. Raise the share of users routed to OIDC (for example 5, 25, 50, then 100 percent), holding each step for several days and watching failed-login rates, hook latency and support tickets. Each cohort flip can be reversed per user or per percentage. The hook is a safety net: if a user is missing from the IdP, the IdP calls the verify endpoint, the monolith checks the bcrypt hash, and the IdP stores the account on success. Set a short hook timeout with a clear error so a slow monolith cannot stall login for everyone.\n\nUsers who do not log in during the migration need no action. Their hashes were imported in bulk, so they can sign in through the IdP whenever they return, with no reset and no notice. Users whose hashes failed import are migrated on their next login by the hook, the only point where a password is checked outside the IdP.\n\nSessions while both systems are live. The monolith's session cookie remains what the application trusts. After a successful OIDC login, the monolith creates its own local session recording the IdP subject, the authentication time and the expiry, so existing code paths keep working. Logout clears the local session and calls the IdP's RP-initiated logout. Back-channel logout should revoke local sessions when the IdP session ends; this must be tested before the 25 percent step. Monolith session lifetime must not exceed the IdP's.\n\nPassword changes during overlap. Once a user is routed to the IdP, the monolith's change-password form redirects to the IdP, and password changes are accepted in one place only. Because the IdP then holds the newest password, local hashes go stale for that user. To keep rollback honest, the IdP's password-change event (or a post-change hook) writes the new bcrypt hash back to the monolith's users table, in the same batch as the routing flag. Until that sync is live and verified, a routed user's password change cannot be rolled back within an hour; the rollback for such users is a credential re-sync or a forced reset path, and the runbook must say so. Do not route a cohort to OIDC until the sync is live.\n\nNon-cookie consumers. Mobile clients and API tokens get their own steps. Mobile apps move to the OIDC authorisation-code flow with PKCE in a staged app release, while the monolith keeps accepting existing API tokens until each client has shipped; existing tokens are revoked only after the app release is at a set adoption level. Internal tools that read the cookie move to validating IdP tokens or to the local session through a shared check. Third-party integrations keep their current API keys, which are not tied to the browser session, and are re-issued only if the audit in weeks 1-2 shows a dependency on the login. Each of these cuts over after the browser 25 percent step, and each has a flag or key-level switch that can be reversed within an hour.\n\nThe point of no return is the first moment the monolith stops being the source of truth for credentials: when password changes, account creation and resets happen only in the IdP and local hashes stop being updated. Before that point everything is reversible, because local hashes are current via the sync above. Reach it in three stages. First, two weeks at 100 percent OIDC with no rollback incidents and a rehearsed rollback. Second, reconcile every active user and confirm zero users depend on the hook. Third, freeze local password writes behind a flag and take a verified database snapshot. Only then is the point of no return crossed; it should be a named decision signed off by the team.\n\nTimeline across the quarter. Weeks 9-10 cover the 100 percent soak, reconciliation and the freeze, so the point of no return falls at the end of week 11 at the latest. Week 12 is for the frozen-hash retention start, removal of the local login path behind flags, and documentation. Post-quarter phase, with dates set at the freeze: the frozen hashes are kept for the retention period set by policy (for example 90 days) for audit or recovery and then deleted; the verify endpoint and hook are removed after the last user has been confirmed in the IdP; the OIDC client secret and service credentials are rotated; unused session fields are dropped; and runbooks, support scripts and documentation are updated. Keep the AuthProvider interface only if another provider is realistically planned.\n\nCaveats and open questions. The plan depends on the IdP accepting bcrypt hashes unchanged; if it does not, the hook carries far more traffic and the timeline slips. Hash export is sensitive: restrict who can run it, log it and delete export files. Confirm the hook's availability and latency targets, because monolith downtime then becomes login downtime for unmigrated users. Confirm the rules for mobile API tokens and third-party integrations before the pilot.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 937,
+        "costUsd": 0.0019966,
+        "latencyMs": 21172,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2325,
+            "outputTokens": 3745,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2273,
+            "costUsd": 0.00211821
+          },
+          "latencyMs": 18025,
+          "attempts": 1,
+          "costUsd": 0.00211821,
+          "findings": [
+            {
+              "where": "Sessions and password-change paragraph: \"password changes are accepted in one place only\" and \"Before that point, everything is reversible, because the local hashes are still current.\"",
+              "problem": "Once a user is routed to the IdP and changes their password there, the monolith's local bcrypt hash is no longer updated. Rolling that user back to local login would accept the old password and reject the new one, so the claim that everything before the point of no return is reversible within an hour is false.",
+              "severity": "blocking",
+              "fix": "Specify how local hashes stay in sync with IdP password changes before the point of no return (for example, syncing on change via a hook or event), or state that rollback after any routed password change requires a credential re-sync or a forced reset path, and correct the reversibility claim accordingly."
+            },
+            {
+              "where": "Timeline: \"Plan for about 11 to 12 weeks ... with the last two weeks used for soak and cleanup\" versus \"Keep the frozen hashes for a retention period ... for example 90 days ... then delete them.\"",
+              "problem": "Cleanup of the hashes cannot finish in the quarter: a 90-day retention after the freeze alone exceeds the remaining weeks. Two weeks at 100% soak, reconciliation and freeze are also placed in weeks 9-12, so the point of no return and cleanup do not fit within the one-quarter constraint as written.",
+              "severity": "major",
+              "fix": "Lay out the post-quarter cleanup explicitly as a separate phase with dates, and show which steps (code removal, secret rotation, endpoint and hook removal) happen inside the quarter and which wait for the retention deadline, with the freeze date consistent with that schedule."
+            },
+            {
+              "where": "Weeks 1-2 inventory of \"mobile clients, internal tools, and API tokens\" and the closing caveat on \"mobile API tokens and third-party integrations.\"",
+              "problem": "The answer identifies mobile clients, API tokens and integrations as consumers that may not follow the cookie-session model, but gives no steps, ordering, or cutover plan for them. The success criterion on how sessions behave during the transition is therefore only answered for browser sessions.",
+              "severity": "major",
+              "fix": "Add concrete steps for each non-cookie consumer: how its credentials are issued and validated during overlap, when it cuts over relative to the browser cohorts, and how it is rolled back within an hour."
+            },
+            {
+              "where": "Weeks 4-6: \"Export hashes from the users table ... import them into the IdP in batches\" and the claim that the IdP accepts bcrypt hashes unchanged.",
+              "problem": "The whole recommended path (bulk import of existing bcrypt hashes) depends on an IdP capability the answer has not confirmed, yet the timeline and the 'no reset, no notice' promise for non-logging-in users are stated as settled. If import is unsupported or rate-limited, the 40,000-user timeline does not hold.",
+              "severity": "major",
+              "fix": "Make confirmation of bulk bcrypt import (including the 72-byte handling and rate limits) an explicit gate in weeks 1-2 with a defined go/no-go decision and a revised timeline if the answer is no, rather than only a caveat."
+            },
+            {
+              "where": "Weeks 2-4: \"Add an internal, authenticated verify endpoint that checks a username and password against bcrypt and returns identity claims\" and the hook description.",
+              "problem": "The verify endpoint transmits plaintext passwords from the IdP to the monolith on every hook call and is a credential-checking oracle, but the answer gives no requirements for its authentication, rate limiting, or logging, and the 'only point where a password is checked outside the IdP' is left unprotected.",
+              "severity": "minor",
+              "fix": "State the security controls the verify endpoint needs (mutual authentication, network restriction, rate limiting, no plaintext logging) and that these are checked before the pilot."
+            },
+            {
+              "where": "Cleanup paragraph: \"Keep the frozen hashes for a retention period set by policy, for example 90 days.\"",
+              "problem": "Retaining 40,000 frozen bcrypt hashes after the local login is retired keeps a credential store alive that nothing uses, widening the breach surface, and the answer does not weigh that risk against the audit benefit.",
+              "severity": "minor",
+              "fix": "Justify the retention against the audit or recovery need, state who can access the frozen hashes and how access is logged, and keep the retention no longer than policy requires."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3461,
+            "outputTokens": 2392,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0015528699999999998
+          },
+          "latencyMs": 9828,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1247,
+          "costUsd": 0.0015528699999999998,
+          "text": "Recommendation: migrate in stages behind feature flags, using the identity provider's (IdP) bulk import for bcrypt hashes as the primary route and its credential-migration hook as a fallback. The monolith keeps its own login and sessions as the authoritative path until a late, deliberate point of no return. Every step before that is a flag flip or an additive change, so any step can be undone within an hour, with one stated exception below for password changes made in the IdP. The plan needs about 11 to 12 weeks of part-time work by three engineers; the quarter's final weeks cover soak and the point of no return, and the post-quarter cleanup is a separate phase with its own dates.\n\nWeeks 1-2, discovery, decisions and a go/no-go gate. Confirm in writing that the IdP accepts existing bcrypt hashes unchanged, including the $2a/$2b prefix, the cost factor, and its handling of passwords over 72 bytes, and whether bulk import is rate-limited. This is a hard gate. If the answer is no, the default route becomes the hook for every user, the hook must absorb roughly 40,000 first-logins, and the timeline moves out by several weeks while a hook-only cutover is planned. Also choose a stable subject identifier, decide how usernames map to IdP accounts, and inventory every consumer of the session cookie, including browsers, mobile clients, internal tools, API tokens and third-party integrations. End state: nothing user-visible has changed, and the decisions and gate result are documented.\n\nWeeks 2-4, build the seams. Put a small AuthProvider interface in front of the existing login, session creation and logout code, with the current local implementation as the only active one. Add an internal, authenticated verify endpoint that checks a username and password against bcrypt and returns identity claims. Stand up the IdP tenant, OIDC client, redirect URIs and a staging environment. End state: production behaviour is identical; the OIDC path exists but is switched off.\n\nWeeks 4-6, bulk credential import and pilot. Export hashes from the users table over an encrypted channel, import them into the IdP in batches, and reconcile counts and identifiers against the monolith. Any hash the IdP rejects is marked for the hook path. Copy lockout state, MFA enrolment and email verification across in the same batches, and verify this in staging first. Pilot OIDC login with staff accounts, then a 1 percent cohort. End state: about 40,000 users exist in the IdP with their existing passwords, and the monolith still authenticates everyone locally by default. Rolling back means switching the flag off, which takes minutes.\n\nWeeks 6-9, staged cutover by cohort. Raise the share of users routed to OIDC (for example 5, 25, 50, then 100 percent), holding each step for several days and watching failed-login rates, hook latency and support tickets. Each cohort flip can be reversed per user or per percentage. The hook is a safety net: if a user is missing from the IdP, the IdP calls the verify endpoint, the monolith checks the bcrypt hash, and the IdP stores the account on success. Set a short hook timeout with a clear error so a slow monolith cannot stall login for everyone.\n\nUsers who do not log in during the migration need no action. Their hashes were imported in bulk, so they can sign in through the IdP whenever they return, with no reset and no notice. Users whose hashes failed import are migrated on their next login by the hook, the only point where a password is checked outside the IdP.\n\nSessions while both systems are live. The monolith's session cookie remains what the application trusts. After a successful OIDC login, the monolith creates its own local session recording the IdP subject, the authentication time and the expiry, so existing code paths keep working. Logout clears the local session and calls the IdP's RP-initiated logout. Back-channel logout should revoke local sessions when the IdP session ends; this must be tested before the 25 percent step. Monolith session lifetime must not exceed the IdP's.\n\nPassword changes during overlap. Once a user is routed to the IdP, the monolith's change-password form redirects to the IdP, and password changes are accepted in one place only. Because the IdP then holds the newest password, local hashes go stale for that user. To keep rollback honest, the IdP's password-change event (or a post-change hook) writes the new bcrypt hash back to the monolith's users table, in the same batch as the routing flag. Until that sync is live and verified, a routed user's password change cannot be rolled back within an hour; the rollback for such users is a credential re-sync or a forced reset path, and the runbook must say so. Do not route a cohort to OIDC until the sync is live.\n\nNon-cookie consumers. Mobile clients and API tokens get their own steps. Mobile apps move to the OIDC authorisation-code flow with PKCE in a staged app release, while the monolith keeps accepting existing API tokens until each client has shipped; existing tokens are revoked only after the app release is at a set adoption level. Internal tools that read the cookie move to validating IdP tokens or to the local session through a shared check. Third-party integrations keep their current API keys, which are not tied to the browser session, and are re-issued only if the audit in weeks 1-2 shows a dependency on the login. Each of these cuts over after the browser 25 percent step, and each has a flag or key-level switch that can be reversed within an hour.\n\nThe point of no return is the first moment the monolith stops being the source of truth for credentials: when password changes, account creation and resets happen only in the IdP and local hashes stop being updated. Before that point everything is reversible, because local hashes are current via the sync above. Reach it in three stages. First, two weeks at 100 percent OIDC with no rollback incidents and a rehearsed rollback. Second, reconcile every active user and confirm zero users depend on the hook. Third, freeze local password writes behind a flag and take a verified database snapshot. Only then is the point of no return crossed; it should be a named decision signed off by the team.\n\nTimeline across the quarter. Weeks 9-10 cover the 100 percent soak, reconciliation and the freeze, so the point of no return falls at the end of week 11 at the latest. Week 12 is for the frozen-hash retention start, removal of the local login path behind flags, and documentation. Post-quarter phase, with dates set at the freeze: the frozen hashes are kept for the retention period set by policy (for example 90 days) for audit or recovery and then deleted; the verify endpoint and hook are removed after the last user has been confirmed in the IdP; the OIDC client secret and service credentials are rotated; unused session fields are dropped; and runbooks, support scripts and documentation are updated. Keep the AuthProvider interface only if another provider is realistically planned.\n\nCaveats and open questions. The plan depends on the IdP accepting bcrypt hashes unchanged; if it does not, the hook carries far more traffic and the timeline slips. Hash export is sensitive: restrict who can run it, log it and delete export files. Confirm the hook's availability and latency targets, because monolith downtime then becomes login downtime for unmigrated users. Confirm the rules for mobile API tokens and third-party integrations before the pilot.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2884,
+            "outputTokens": 4019,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2645,
+            "costUsd": 0.0023111100000000003
+          },
+          "latencyMs": 18552,
+          "attempts": 1,
+          "costUsd": 0.0023111100000000003,
+          "findings": [
+            {
+              "where": "Weeks 4-6 pilot and weeks 6-9 cutover, versus 'Password changes during overlap': 'Do not route a cohort to OIDC until the sync is live.'",
+              "problem": "The staff pilot and 1 percent cohort route users to OIDC in weeks 4-6, but the password-write-back sync is never scheduled in any week. The answer's own rule is therefore broken from the first routed user, and any pilot user who changes a password cannot be rolled back within an hour.",
+              "severity": "blocking",
+              "fix": "Schedule the password-change sync build and verification in weeks 2-4 or early weeks 4-6, and state that no user, including staff, is routed until the sync is live and verified in staging."
+            },
+            {
+              "where": "'the IdP's password-change event (or a post-change hook) writes the new bcrypt hash back to the monolith's users table'",
+              "problem": "The plan depends on the IdP exposing a bcrypt hash of a newly set password for write-back, but the answer only asserts this. Many hosted IdPs never export password hashes for new passwords, and the weeks 1-2 gate only checks import of existing hashes, not export of new ones.",
+              "severity": "blocking",
+              "fix": "Add to the week 1-2 go/no-go gate a written confirmation that the IdP can emit a bcrypt hash (same cost factor and format) on password change, and define the fallback if it cannot, such as a plaintext-capture hook or a forced local re-sync, with its timeline effect."
+            },
+            {
+              "where": "'Copy lockout state, MFA enrolment and email verification across in the same batches'",
+              "problem": "MFA enrolment cannot simply be copied: TOTP seeds and WebAuthn credentials are usually not exportable from a monolith in a form an IdP will import. The answer neither says how MFA moves nor flags it as a gate, so users with MFA could be locked out or silently downgraded at cutover.",
+              "severity": "major",
+              "fix": "State how each MFA factor type moves (import of seeds, re-enrolment, or a grace period), which factor types cannot move, and make that a go/no-go item in weeks 1-2 with a user-facing plan for affected users."
+            },
+            {
+              "where": "'Mobile apps move to the OIDC authorisation-code flow with PKCE in a staged app release' and 'existing tokens are revoked only after the app release is at a set adoption level'",
+              "problem": "Mobile adoption depends on app-store release and user updates, which rarely reach a high level within a quarter, and no week in the timeline is allocated for the app release, adoption target, or token revocation. The 'each cuts over after the browser 25 percent step' claim is not placed on the calendar, so the quarter's end state is unclear.",
+              "severity": "major",
+              "fix": "Place the mobile app release, the adoption threshold, and the token-revocation decision in the timeline, and state what happens if the threshold is not reached by the freeze (tokens kept as a long-lived path, or the freeze is delayed)."
+            },
+            {
+              "where": "'Back-channel logout should revoke local sessions ... this must be tested before the 25 percent step'",
+              "problem": "The requirement is set but never scheduled: the 25 percent step falls in weeks 6-9 with no task for building or testing back-channel logout in weeks 2-6. Without it, a logout at the IdP leaves live monolith sessions, which the sessions section depends on.",
+              "severity": "major",
+              "fix": "Add back-channel logout build and test to weeks 2-4 or 4-6, with an explicit pass criterion that must be met before the 25 percent flip."
+            },
+            {
+              "where": "'Before that point everything is reversible, because local hashes are current via the sync above.'",
+              "problem": "This is false while the sync is unbuilt or unverified, and also ignores that hook-created IdP accounts and imported MFA or lockout state are not reversed by flipping the flag. The statement is presented as a guarantee when it depends on items the plan has not scheduled.",
+              "severity": "minor",
+              "fix": "Qualify the reversibility claim with the sync-verified precondition, and list which IdP-side writes (hook account creation, MFA and lockout changes) persist after rollback and how they are reconciled."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 4162,
+            "outputTokens": 3120,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0019869700000000002
+          },
+          "latencyMs": 11623,
+          "attempts": 1,
+          "truncated": true,
+          "words": 1618,
+          "costUsd": 0.0019869700000000002,
+          "text": "Recommendation: migrate in stages behind feature flags, using the identity provider's (IdP) bulk import for bcrypt hashes as the primary route and its credential-migration hook as a fallback. The monolith keeps its own login and sessions as the authoritative path until a late, deliberate point of no return. Every step before that is a flag flip or an additive change, so any step can be undone within an hour. The one exception is a password change made in the IdP by a routed user, which is covered by the write-back sync below and must be live before anyone is routed. The work needs about 11 to 12 weeks of part-time effort from three engineers; the quarter's final weeks cover soak and the point of no return, and post-quarter cleanup is a separate phase with its own dates.\n\n.Weeks 1-2, discovery and go/no-go gate. Confirm in writing that the IdP accepts existing bcrypt hashes unchanged, including the $2a/$2b prefix, the cost factor and its handling of passwords over 72 bytes, and whether bulk import is rate-limited. Confirm also that the IdP can emit a bcrypt hash, with the same cost factor and format, when a user sets a new password, because the write-back sync depends on it. If it cannot, the fallback is a post-change hook that receives the plaintext and computes a bcrypt hash locally, which needs a security review and adds about three weeks. Confirm how each MFA factor moves: TOTP seeds may be importable only if the IdP supports it, WebAuthn credentials usually cannot be moved and need re-enrolment, and SMS or recovery codes need a decision. Any factor that cannot move needs a grace period and a user-facing message, and the plan is not approved until that is written. These are hard gates. If the hash answer is no, the default route becomes the hook for every user, the hook must absorb roughly 40,000 first-logins, and the timeline moves out by several weeks while a hook-only cutover is planned. Also choose a stable subject identifier, decide how usernames map to IdP accounts, and inventory every consumer of the session cookie: browsers, mobile clients, internal tools, API tokens and third-party integrations. End state: nothing user-visible has changed, and the decisions and gate results are documented.\n\n.Weeks 2-4, build the seams. Put a small AuthProvider interface in front of the existing login, session creation and logout code, with the local implementation as the only active one. Add an internal, authenticated verify endpoint that checks a username and password against bcrypt and returns identity claims. Stand up the IdP tenant, OIDC client, redirect URIs and a staging environment. Build back-channel logout receipt in the monolith, so that an IdP logout event revokes matching local sessions, and test it in staging against a pass criterion: a logout at the IdP must end every local session for that subject within one minute, with no exceptions across two browsers. Build the password write-back sync in the same weeks: the IdP's password-change event or post-change hook writes the new bcrypt hash to the users table, and the sync is verified in staging by changing a password in the IdP and confirming the local hash verifies the new password. End state: production behaviour is identical; the OIDC path, back-channel logout and write-back exist but are switched off.\n\n.Weeks 4-6, bulk credential import and pilot. Export hashes from the users table over an encrypted channel, import them into the IdP in batches, and reconcile counts and identifiers against the monolith. Any hash the IdP rejects is marked for the hook path. Copy lockout state, MFA enrolment and email verification across in the same batches according to the factor plan from weeks 1-2, and verify this in staging first. No user, including staff, is routed to OIDC until the write-back sync and back-channel logout have passed their staging checks. Then pilot OIDC login with staff accounts, then a 1 percent cohort, with the write-back sync live for each routed user. End state: about 40,000 users exist in the IdP with their existing passwords, and the monolith still authenticates everyone locally by default. Rolling back means switching the flag off, which takes minutes.\n\n.Weeks 6-9, staged cutover by cohort. Raise the share of users routed to OIDC (for example 5, 25, 50, then 100 percent), holding each step for several days and watching failed-login rates, hook latency, write-back lag and support tickets. The 25 percent step is taken only if back-channel logout has passed its test in production-like conditions. Each cohort flip can be reversed per user or per percentage. The hook is a safety net: if a user is missing from the IdP, the IdP calls the verify endpoint, the monolith checks the bcrypt hash, and the IdP stores the account on success. Set a short hook timeout with a clear error so a slow monolith cannot stall login for everyone.\n\n.Users who do not log in during the migration need no action. Their hashes were imported in bulk, so they can sign in through the IdP whenever they return, with no reset and no notice. Users whose hashes failed import, or whose MFA factor could not move, are handled on their next login by the hook or the re-enrolment path, the only points where a password is checked outside the IdP.\n\n.Sessions while both systems are live. The monolith's session cookie remains what the application trusts. After a successful OIDC login, the monolith creates its own local session recording the IdP subject, the authentication time and the expiry, so existing code paths keep working. Logout clears the local session and calls the IdP's RP-initiated logout. Back-channel logout, built in weeks 2-4, revokes local sessions when the IdP session ends. Monolith session lifetime must not exceed the IdP's.\n\n.Password changes during overlap. Once a user is routed to the IdP, the monolith's change-password form redirects to the IdP, and password changes are accepted in one place only. Because the IdP holds the newest password, the write-back sync keeps local hashes current, so a routed user's change can still be rolled back within an hour. If the sync fails for a user, that user is flagged and the runbook's credential re-sync path applies. Do not route any cohort until the sync is live and verified.\n\n.Non-cookie consumers. Mobile clients and API tokens get their own steps. Mobile apps move to the OIDC authorisation-code flow with PKCE in a staged app release, which ships in weeks 6-9 alongside the browser cohorts. The monolith keeps accepting existing API tokens throughout. The adoption target is set at 80 percent of active mobile users on the new release by the end of week 11, measured from app telemetry. Existing tokens are revoked only when the target is met. If it is not met at the freeze, the old tokens remain as a long-lived path, the freeze is not delayed for them, and revocation moves to the post-quarter phase with a dated notice to users. Internal tools that read the cookie move to validating IdP tokens or to the local session through a shared check, and cut over after the browser 25 percent step. Third-party integrations keep their current API keys, which are not tied to the browser session, and are re-issued only if the weeks 1-2 audit shows a dependency on the login. Each of these has a flag or key-level switch that can be reversed within an hour.\n\n.The point of no return is the first moment the monolith stops being the source of truth for credentials: when password changes, account creation and resets happen only in the IdP and local hashes stop being updated. Before that point everything is reversible, because local hashes are current via the write-back sync. Reach it in three stages. First, two weeks at 100 percent OIDC with no rollback incidents and a rehearsed rollback. Second, reconcile every active user, confirm zero users depend on the hook, and confirm every MFA factor has moved or has a re-enrolment path. Third, freeze local password writes behind a flag and take a verified database snapshot. Only then is the point of no return crossed. It should be a named decision signed off by the team.\n\n.Timeline across the quarter. Weeks 1-2 are discovery and the gate. Weeks 2-4 build the seams, back-channel logout and write-back. Weeks 4-6 import credentials and pilot. Weeks 6-9 run the staged cutover and the app release. Weeks 9-10 cover the 100 percent soak, reconciliation and the freeze, so the point of no return falls at the end of week 11 at the latest. Week 12 is for the frozen-hash retention start, removal of the local login path behind flags, and documentation. Post-quarter phase, with dates set at the freeze: the frozen hashes are kept for the retention period set by policy (for example 90 days) for audit or recovery and then deleted; the verify endpoint and hook are removed after the last user has been confirmed in the IdP; mobile token revocation happens if the adoption target was not met at the freeze; the OIDC client secret and service credentials are rotated; unused session fields are dropped; and runbooks, support scripts and documentation are updated. Keep the AuthProvider interface only if another provider is realistically planned.\n\n.Caveats and open questions. The plan depends on the IdP accepting bcrypt hashes unchanged and emitting new bcrypt hashes on password change; if either fails, the timeline slips by weeks. Hash export is sensitive: restrict who can run it, log it and delete export files. Confirm the hook's availability and latency targets, because monolith downtime then becomes login downtime for unmigrated users. Confirm the rules for mobile API tokens and third-party integrations before the pilot.",
+          "kept": false
+        }
+      }
+    ],
+    "revisions": 1,
+    "stopped": "rewrite_cut_off",
+    "calls": 5,
+    "costUsd": 0.00996576,
+    "elapsedMs": 79200,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1247,
+  "wordBudget": 900
+}

@@ -1,0 +1,179 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:28:49.795Z",
+  "spentUsd": 0.00518796,
+  "outcome": "answered",
+  "text": "Recommendation: take the middle path. Move the three shared libraries and their tests into one library repository with history preserved, keep the 12 service repositories separate and team-deployed, and make every library change pass the test suites of its consumers before it can merge. This targets the actual pain, which is that breakage is discovered only after a version bump, days later. It avoids a full monorepo, whose migration cost and tooling burden within one sprint are not justified when the problem is concentrated in three libraries.\n\nWhy not a full monorepo: 30 engineers in five teams could run one, but moving 12 repositories and their histories, rebuilding their pipelines on a shared tool and retraining five teams would take far more than one sprint, and the problem sits in three libraries. A monorepo would also require affected-only build tooling before CI costs stayed flat, and that tooling would have to be built and owned before it saved anything. Why not stay multi-repo with only process fixes: faster dependency-update bots or a shared Slack channel do not change the fact that consumers only see a break when they bump. The bump is the event that needs to move earlier.\n\nHow this fixes the shared-library problem specifically: a PR to a library triggers a fan-out job that checks out each consumer repository at its default branch and links the candidate library build into it (a pnpm workspace link for TypeScript, a go.work replace for Go, which is local and never published). The consumer's full existing test suite runs against that candidate on every library PR, so the gate is the full suite, not a smoke subset. A failure blocks the library merge, so the author who changed the API sees the breakage the same day, while context is fresh. Only after the fan-out is green does the library publish a new version. Consumers still pin versions and adopt releases on their own schedule, but the late surprise is removed because the library has already been verified against them.\n\nMigration plan within one sprint, assuming a two-week sprint of ten engineer-days per engineer: week one is platform work by two engineers drawn in rotation from the five teams, totalling about 10 engineer-days. Task estimates: importing the three libraries with history preserved using git subtree or filter-repo, about 2 days; a single publish pipeline reusing existing build scripts, about 3 days; the fan-out job with a consumer-dependency map covering 12 repositories, about 4 days; leaving 1 day for review and fixes. That is tight, so the fallback is stated in advance: if the fan-out job is not green by day 8, it moves to the next sprint and week two's canary covers only manually linked consumers, while the library repository and publish pipeline still ship. Feature work is not stopped for the rest of the organisation in week one.\n\nIn week two, each owning team spends about half a day in a canary PR pointing its consumer repository at the candidate builds and fixing any breakage that appears. That is roughly 2.5 team-days across five teams, which is about 0.5 engineer-weeks. Total feature work stopped is therefore about 10 engineer-days of platform time plus about 2.5 engineer-days of consumer fixes, roughly 12.5 engineer-days. Measured against a 30-engineer organisation this is under one sprint of stopped work in total, since the limit is one sprint of feature work and the 12.5 engineer-days are spread across two engineers and five teams rather than stopping any team for a sprint. If the fallback is triggered, the stopped time falls, because the fan-out work moves out of this sprint.\n\nDeploy ownership is unchanged. Each service repository keeps its own pipeline, branch strategy, release cadence and on-call rotation. A library release is not a deploy of any consumer. Libraries use semantic versioning: non-breaking minor and patch releases are adopted through grouped dependency-update PRs that each team merges when it chooses, and major versions come with a migration note and a target date. No team deploys on another team's schedule.\n\nCI cost, concretely: fan-out runs only on library PRs and only for consumers of the changed library, not for all 12 repositories. TypeScript uses an affected-graph tool so only changed packages are built and tested, and Go uses changed-module detection before running go test. Build caches for node_modules and the Go build cache are kept between runs. Illustrative arithmetic: if a library changes weekly and has six consumers with eight-minute suites, the full gate costs roughly fifty CI minutes per change, or about 200 per month, on top of today's library spend. Library CI minutes will rise, not fall, while consumer CI minutes stay roughly unchanged because consumers run their own suites on their own commits. Finance should expect that increase and set the budget from the last 30 days of measured minutes before the change, not from this estimate.\n\nRisks and costs of this recommendation: the library repository becomes a shared gate, so a slow or flaky consumer suite can block library releases; mitigate with time budgets, quarantining known flakes, and a rule that a consumer's failing test can be marked as a known issue only by that consumer's owner. Workspace linking is not identical to how a published package resolves, so some breaks will still surface only at publish time; keep one published-version smoke test per library. Semantic versioning discipline becomes mandatory, which will require teaching teams that have bumped loosely. Consumers that never adopt new versions will create version sprawl, so set a policy for how far behind a consumer may fall. The tooling needs an owner, roughly a tenth of one engineer's time on an ongoing basis. The benefit in faster propagation and fewer late breakages is expected, not measured; it should be tracked as the count of consumer breaks found at library PR time versus at bump time.\n\nOpen questions: how many consumers each shared library has and how long their suites take, which determines whether the full gate is cheap enough; whether Go consumers can use go.work reliably in CI given their module layouts; whether consumer test suites are trustworthy enough to gate merges, since weak tests would make the fan-out a false sense of safety; and whether the company should revisit a full monorepo after six months, once measured CI data shows whether the library repository is working as intended.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 857,
+        "costUsd": 0.0021551,
+        "latencyMs": 21948,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2119,
+            "outputTokens": 2135,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1069,
+            "costUsd": 0.00129261
+          },
+          "latencyMs": 10793,
+          "attempts": 1,
+          "costUsd": 0.00129261,
+          "findings": [
+            {
+              "where": "Paragraph 'How this fixes the shared-library problem' vs. 'CI cost, concretely'",
+              "problem": "The fan-out is described as running each consumer's existing test suite against the candidate build, but the CI section says consumers run only a smoke subset on library PRs and the full suite nightly. The gate that blocks library merges is therefore undefined: either the full suite runs on each library PR or only a smoke subset does, and the two settings give different protection against late breaks.",
+              "severity": "major",
+              "fix": "State one gate for library PRs (which tests, full or smoke) and make the fan-out description, the CI cost estimate and the risks section all use that same choice, with the CI arithmetic recomputed for it."
+            },
+            {
+              "where": "'Why not a full monorepo': 'a full monorepo would put all 12 repositories on one pipeline and one release train'",
+              "problem": "This treats a monorepo as implying a single pipeline and coupled release train. Monorepos commonly keep per-project pipelines, affected-only builds and independent deploys, and the answer itself later relies on affected-graph tooling. The main reason given for rejecting the monorepo therefore rests on a false premise.",
+              "severity": "major",
+              "fix": "Give the deciding reason against a monorepo accurately: the cost of migrating 12 repositories and their histories within one sprint, and the tooling and ownership work needed, rather than an assumed coupled pipeline."
+            },
+            {
+              "where": "'a go.work replace for Go, which is local and never published'",
+              "problem": "go.work and replace directives are different mechanisms. A go.work file adds modules to a workspace, while replace rewrites a module path in go.mod. The answer conflates them, so the Go linking approach it names is not a single well-defined mechanism.",
+              "severity": "minor",
+              "fix": "Name the actual mechanism for linking a candidate Go library into a consumer in CI (a go.work use directive, or a temporary replace), and say which one is used."
+            },
+            {
+              "where": "Migration plan, week two: 'roughly two engineer-weeks of platform time plus about two and a half team-days of consumer fixes, which is well under one sprint across the organisation'",
+              "problem": "The total is not reconciled with the sprint limit. Two platform engineers for one week stop two engineers' feature work for a full week each, and the answer does not say whether that counts against the sprint limit as engineer-weeks or as team-sprints. The claim 'well under one sprint' is asserted without a stated basis for the comparison.",
+              "severity": "minor",
+              "fix": "Express the stopped feature work in one unit and compare it directly to the one-sprint limit (for example, team-sprints or engineer-days across 30 engineers), showing the sum."
+            },
+            {
+              "where": "'The consumer's existing test suite runs against that candidate. A failure blocks the library merge'",
+              "problem": "The fan-out checks out consumers at their default branch. If a consumer's default branch is already red, every library PR is blocked for reasons unrelated to the change, and the answer does not say how this is handled before the plan's time budgets and quarantine rules apply.",
+              "severity": "minor",
+              "fix": "Specify how a library PR is treated when a consumer is already failing on its default branch (for example, a baseline comparison that blocks only new failures)."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2669,
+            "outputTokens": 1668,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011116700000000001
+          },
+          "latencyMs": 6167,
+          "attempts": 1,
+          "truncated": false,
+          "words": 908,
+          "costUsd": 0.0011116700000000001,
+          "text": "Recommendation: take the middle path. Move the three shared libraries and their tests into one library repository with history preserved, keep the 12 service repositories separate and team-deployed, and make every library change pass the test suites of its consumers before it can merge. This targets the actual pain, which is that breakage is discovered only after a version bump, days later. It avoids a full monorepo, whose migration cost and tooling burden within one sprint are not justified when the problem is concentrated in three libraries.\n\nWhy not a full monorepo: 30 engineers in five teams could run one, but moving 12 repositories and their histories, rebuilding their pipelines on a shared tool and retraining five teams would take far more than one sprint, and the problem sits in three libraries. A monorepo would also require affected-only build tooling before CI costs stayed flat, and that tooling would have to be built and owned before it saved anything. Why not stay multi-repo with only process fixes: faster dependency-update bots or a shared Slack channel do not change the fact that consumers only see a break when they bump. The bump is the event that needs to move earlier.\n\nHow this fixes the shared-library problem specifically: a PR to a library triggers a fan-out job that checks out each consumer repository at its default branch and links the candidate library build into it (a pnpm workspace link for TypeScript, a go.work replace for Go, which is local and never published). The consumer's full existing test suite runs against that candidate on every library PR, so the gate is the full suite, not a smoke subset. A failure blocks the library merge, so the author who changed the API sees the breakage the same day, while context is fresh. Only after the fan-out is green does the library publish a new version. Consumers still pin versions and adopt releases on their own schedule, but the late surprise is removed because the library has already been verified against them.\n\nMigration plan within one sprint: in week one, two platform-minded engineers, drawn in rotation from the five teams, move the three libraries into one repository with history preserved, set up a single publish pipeline, and add the fan-out job keyed on which consumers depend on each library. Everyone else keeps shipping feature work. In week two, each owning team spends about half a day in a canary PR pointing its consumer repository at the candidate builds and fixing any breakage that appears. No team freezes. Total feature work stopped is roughly two engineer-weeks of platform time plus about two and a half team-days of consumer fixes, which is well under one sprint across the organisation.\n\nDeploy ownership is unchanged. Each service repository keeps its own pipeline, branch strategy, release cadence and on-call rotation. A library release is not a deploy of any consumer. Libraries use semantic versioning: non-breaking minor and patch releases are adopted through grouped dependency-update PRs that each team merges when it chooses, and major versions come with a migration note and a target date. No team deploys on another team's schedule.\n\nCI cost, concretely: fan-out runs only on library PRs and only for consumers of the changed library, not for all 12 repositories. TypeScript uses an affected-graph tool so only changed packages are built and tested, and Go uses changed-module detection before running go test. Build caches for node_modules and the Go build cache are kept between runs. Illustrative arithmetic: if a library changes weekly and has six consumers with eight-minute suites, the full gate costs roughly fifty CI minutes per change, or about 200 per month, on top of today's library spend. Library CI minutes will rise, not fall, while consumer CI minutes stay roughly unchanged because consumers run their own suites on their own commits. Finance should expect that increase and set the budget from the last 30 days of measured minutes before the change, not from this estimate.\n\nRisks and costs of this recommendation: the library repository becomes a shared gate, so a slow or flaky consumer suite can block library releases; mitigate with time budgets, quarantining known flakes, and a rule that a consumer's failing test can be marked as a known issue only by that consumer's owner. Workspace linking is not identical to how a published package resolves, so some breaks will still surface only at publish time; keep one published-version smoke test per library. Semantic versioning discipline becomes mandatory, which will require teaching teams that have bumped loosely. Consumers that never adopt new versions will create version sprawl, so set a policy for how far behind a consumer may fall. The tooling needs an owner, roughly a tenth of one engineer's time on an ongoing basis. The benefit in faster propagation and fewer late breakages is expected, not measured; it should be tracked as the count of consumer breaks found at library PR time versus at bump time.\n\nOpen questions: how many consumers each shared library has and how long their suites take, which determines whether the full gate is cheap enough; whether Go consumers can use go.work reliably in CI given their module layouts; whether consumer test suites are trustworthy enough to gate merges, since weak tests would make the fan-out a false sense of safety; and whether the company should revisit a full monorepo after six months, once measured CI data shows whether the library repository is working as intended.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2200,
+            "outputTokens": 2541,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1615,
+            "costUsd": 0.0015037100000000001
+          },
+          "latencyMs": 11981,
+          "attempts": 1,
+          "costUsd": 0.0015037100000000001,
+          "findings": [
+            {
+              "where": "Migration plan: \"Total feature work stopped is roughly two engineer-weeks of platform time plus about two and a half team-days of consumer fixes, which is well under one sprint across the organisation.\"",
+              "problem": "Two engineers stopped for a full week is two engineer-weeks, which already equals a full two-week sprint of one engineer. Adding 2.5 team-days gives about 2.5 engineer-weeks stopped, so the claim \"well under one sprint\" is false on the answer's own figures.",
+              "severity": "blocking",
+              "fix": "Recompute the total stopped feature work in engineer-days against a stated sprint length, and either cut it to within one sprint (for example by reducing the platform engineers' week-one time) or state that the limit is exceeded and by how much."
+            },
+            {
+              "where": "Migration plan week one: \"move the three libraries into one repository with history preserved, set up a single publish pipeline, and add the fan-out job keyed on which consumers depend on each library\"",
+              "problem": "Two engineers are asked to complete a history-preserving merge of three libraries, a new publish pipeline, and a dependency-mapped fan-out across 12 repositories in one week. No estimate supports that this fits, and the answer does not say what happens if it does not.",
+              "severity": "major",
+              "fix": "Give a task-level estimate for each week-one item and state the fallback (for example, which item moves to a later sprint and how that affects the canary week) so the feasibility of the one-sprint plan is shown."
+            },
+            {
+              "where": "How this fixes the shared-library problem: \"links the candidate library build into it (a pnpm workspace link for TypeScript, a go.work replace for Go, which is local and never published)\"",
+              "problem": "A go.work file is a workspace file that uses `use` directives to add local modules; it is not a replace mechanism. Replace directives belong in go.mod or can be added to go.work, so the description misstates how the Go linking works, which matters for the fan-out design.",
+              "severity": "minor",
+              "fix": "Describe the Go mechanism accurately (go.work `use` of the local module, with any replace directives stated explicitly) and say how it interacts with consumers' go.mod pins."
+            },
+            {
+              "where": "Migration plan week two: \"each owning team spends about half a day in a canary PR\" and the fan-out description \"checks out each consumer repository at its default branch\"",
+              "problem": "Consumers on older pinned major versions are linked against the candidate build from their default branch, which may not be compatible with the library's current major. The plan does not say how consumers on older majors are handled, so the canary and fan-out could report breaks that are not caused by the change.",
+              "severity": "minor",
+              "fix": "State how the fan-out selects the consumer's version or branch for each library major and how incompatibilities caused by an intentional major bump are separated from regressions."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2767,
+            "outputTokens": 1985,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00127997
+          },
+          "latencyMs": 7491,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1058,
+          "costUsd": 0.00127997,
+          "text": "Recommendation: take the middle path. Move the three shared libraries and their tests into one library repository with history preserved, keep the 12 service repositories separate and team-deployed, and make every library change pass the test suites of its consumers before it can merge. This targets the actual pain, which is that breakage is discovered only after a version bump, days later. It avoids a full monorepo, whose migration cost and tooling burden within one sprint are not justified when the problem is concentrated in three libraries.\n\nWhy not a full monorepo: 30 engineers in five teams could run one, but moving 12 repositories and their histories, rebuilding their pipelines on a shared tool and retraining five teams would take far more than one sprint, and the problem sits in three libraries. A monorepo would also require affected-only build tooling before CI costs stayed flat, and that tooling would have to be built and owned before it saved anything. Why not stay multi-repo with only process fixes: faster dependency-update bots or a shared Slack channel do not change the fact that consumers only see a break when they bump. The bump is the event that needs to move earlier.\n\nHow this fixes the shared-library problem specifically: a PR to a library triggers a fan-out job that checks out each consumer repository at its default branch and links the candidate library build into it (a pnpm workspace link for TypeScript, a go.work replace for Go, which is local and never published). The consumer's full existing test suite runs against that candidate on every library PR, so the gate is the full suite, not a smoke subset. A failure blocks the library merge, so the author who changed the API sees the breakage the same day, while context is fresh. Only after the fan-out is green does the library publish a new version. Consumers still pin versions and adopt releases on their own schedule, but the late surprise is removed because the library has already been verified against them.\n\nMigration plan within one sprint, assuming a two-week sprint of ten engineer-days per engineer: week one is platform work by two engineers drawn in rotation from the five teams, totalling about 10 engineer-days. Task estimates: importing the three libraries with history preserved using git subtree or filter-repo, about 2 days; a single publish pipeline reusing existing build scripts, about 3 days; the fan-out job with a consumer-dependency map covering 12 repositories, about 4 days; leaving 1 day for review and fixes. That is tight, so the fallback is stated in advance: if the fan-out job is not green by day 8, it moves to the next sprint and week two's canary covers only manually linked consumers, while the library repository and publish pipeline still ship. Feature work is not stopped for the rest of the organisation in week one.\n\nIn week two, each owning team spends about half a day in a canary PR pointing its consumer repository at the candidate builds and fixing any breakage that appears. That is roughly 2.5 team-days across five teams, which is about 0.5 engineer-weeks. Total feature work stopped is therefore about 10 engineer-days of platform time plus about 2.5 engineer-days of consumer fixes, roughly 12.5 engineer-days. Measured against a 30-engineer organisation this is under one sprint of stopped work in total, since the limit is one sprint of feature work and the 12.5 engineer-days are spread across two engineers and five teams rather than stopping any team for a sprint. If the fallback is triggered, the stopped time falls, because the fan-out work moves out of this sprint.\n\nDeploy ownership is unchanged. Each service repository keeps its own pipeline, branch strategy, release cadence and on-call rotation. A library release is not a deploy of any consumer. Libraries use semantic versioning: non-breaking minor and patch releases are adopted through grouped dependency-update PRs that each team merges when it chooses, and major versions come with a migration note and a target date. No team deploys on another team's schedule.\n\nCI cost, concretely: fan-out runs only on library PRs and only for consumers of the changed library, not for all 12 repositories. TypeScript uses an affected-graph tool so only changed packages are built and tested, and Go uses changed-module detection before running go test. Build caches for node_modules and the Go build cache are kept between runs. Illustrative arithmetic: if a library changes weekly and has six consumers with eight-minute suites, the full gate costs roughly fifty CI minutes per change, or about 200 per month, on top of today's library spend. Library CI minutes will rise, not fall, while consumer CI minutes stay roughly unchanged because consumers run their own suites on their own commits. Finance should expect that increase and set the budget from the last 30 days of measured minutes before the change, not from this estimate.\n\nRisks and costs of this recommendation: the library repository becomes a shared gate, so a slow or flaky consumer suite can block library releases; mitigate with time budgets, quarantining known flakes, and a rule that a consumer's failing test can be marked as a known issue only by that consumer's owner. Workspace linking is not identical to how a published package resolves, so some breaks will still surface only at publish time; keep one published-version smoke test per library. Semantic versioning discipline becomes mandatory, which will require teaching teams that have bumped loosely. Consumers that never adopt new versions will create version sprawl, so set a policy for how far behind a consumer may fall. The tooling needs an owner, roughly a tenth of one engineer's time on an ongoing basis. The benefit in faster propagation and fewer late breakages is expected, not measured; it should be tracked as the count of consumer breaks found at library PR time versus at bump time.\n\nOpen questions: how many consumers each shared library has and how long their suites take, which determines whether the full gate is cheap enough; whether Go consumers can use go.work reliably in CI given their module layouts; whether consumer test suites are trustworthy enough to gate merges, since weak tests would make the fan-out a false sense of safety; and whether the company should revisit a full monorepo after six months, once measured CI data shows whether the library repository is working as intended.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00734306,
+    "elapsedMs": 58380,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1058,
+  "wordBudget": 900
+}

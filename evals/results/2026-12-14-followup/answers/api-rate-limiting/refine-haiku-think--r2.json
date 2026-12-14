@@ -1,0 +1,191 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:19:33.250Z",
+  "spentUsd": 0.00830116,
+  "outcome": "answered",
+  "text": "Recommendation: enforce a token bucket per customer, with bucket capacity equal to the plan's per-minute allowance and refill rate equal to that allowance divided by 60 per second. Each region enforces the bucket from local memory on the request path and reconciles consumption with the other regions in a background job roughly once per second. If the store is slow or unreachable, each region falls back to enforcing its last agreed share of the bucket. Clients learn their limits from standard rate-limit headers and Retry-After on 429 responses.\n\nWhy a token bucket: a bucket that holds a full minute's allowance lets an idle client spend all 600 or 6,000 tokens in two seconds, which is exactly the scheduled-job pattern the team described. It then refills steadily, so sustained traffic is still capped at the plan rate. Fixed windows also admit bursts, but they let a client send nearly twice its limit across a window boundary. Sliding-window logs are exact but store every timestamp, which is costly at 6,000 requests per minute across many customers. Sliding-window counters are cheap but approximate. A leaky bucket smooths output by queuing or rejecting the legitimate burst, which is the wrong behaviour for these clients. GCRA is equivalent to a token bucket and needs only one timestamp per customer instead of a token count, so it is a reasonable implementation choice.\n\nWhere state lives: each region has its own store, a small replicated cluster that holds the authoritative consumption counters for requests that entered that region. Only the owning region writes its counters. Once per second a replicator in each region copies its counters for each customer to the other two regions' stores over the cross-region link, so every region's store holds a copy of all three regions' counts. A region computes the customer's global usage by summing its local counter with the copied counts for the other regions. There is no single global store, so there is no cross-region write on any request.\n\nRequest path: a request performs one in-memory bucket lookup and arithmetic, typically well under 0.1 ms and well inside the 5 ms budget. The request path never calls the store. All store operations (publishing counters, reading peers' counts, recomputing shares) run in the background with a 2 ms deadline per call. A missed deadline skips that sync round and retries on the next one, so store latency spikes add nothing to request latency. The added latency is therefore the local check alone, and the team should confirm it stays under 1 ms at p99 under load.\n\nShares: each region's bucket capacity and refill rate are its share of the plan. Shares are recomputed each sync round in proportion to recent demand, but each region's share may move by at most 5 percentage points of the plan per round, and no region may drop below a floor of 20 percent of the plan. Because shares start from an equal split of one third each, a region can reach a 20 percent floor only after several rounds of change, and the cap keeps any single step small. A customer whose traffic suddenly moves to a region holding only its floor share is limited to 20 percent of the plan rate there: for a 6,000-per-minute plan that is 1,200 requests per minute, or 20 requests per second of sustained traffic, with a burst capacity of about 1,200 tokens. Shares converge within one or two sync intervals, so this throttling lasts about one to two seconds for a sudden move, and longer only if demand shifts gradually across the cap.\n\nAccuracy in normal operation: because regions reconcile about once per second, a customer can exceed its plan briefly. If a burst lands on all three regions at once, the overshoot is bounded by the traffic that arrives during one sync interval. For a 6,000-per-minute plan sending a burst at 100 requests per second, that can be roughly 100 to 300 extra requests in the worst second, a few percent of the minute's quota. Over a full minute the error is usually smaller but is not zero. Clients that pin to one region see the most accurate behaviour.\n\nWhen the store is slow or down: after repeated failures or 2 ms timeouts, a circuit breaker opens and the region stops syncing. Each region keeps enforcing its last agreed share, and the API continues to serve normally with no request waiting on the limiter. Consumption updates are queued and replayed when the store recovers. Because shares were agreed while the store was healthy, they sum to 100 percent of the plan, so the aggregate refill rate and aggregate burst capacity across regions still equal the plan. The overshoot comes only from share changes that were in flight when the store failed. With the 5 percentage point cap per round, one in-flight change can shift at most 5 points of the plan from one region to another, and a region that had raised its share while another had not yet lowered its share would together exceed the plan by at most that 5 point step. For a 6,000-per-minute plan, 5 percent is 300 requests per minute, or 5 extra requests per second, so a 60-second outage admits at most about 300 extra requests, or 5 percent of the minute's quota. If shares had already converged, the overshoot is effectively zero. The team should note that this bound holds only if the cap is enforced in code and that a larger cap would scale the overshoot proportionally. Free clients at 60 per minute would see at most about 3 extra requests in such an outage, so fail-open is acceptable for them.\n\nHow clients learn their limits: every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, following the IETF draft fields, so clients can pace themselves and read their own plan rather than hard-coding values. Remaining is the regional view and may lag the global count by about one sync interval, which the documentation should state. During an outage, Remaining reflects the last agreed share and is no longer updated by the global count.\n\nWhen to retry: a 429 response includes Retry-After in whole seconds. For a token bucket, the time to the next token is one over the refill rate, about 100 ms for a 600-per-minute plan, so Retry-After is a floor rather than a full reset. Clients should wait at least that long, add random jitter, and back off exponentially if they keep receiving 429 responses. A scheduled job that knows its allowance should spread its requests over the minute, because the bucket permits the burst but the backend still has to absorb it.\n\nCaveats and open questions: the bucket limits quota but not backend capacity, so a 600-request burst can still overload a service, and a separate concurrency or load-shedding limit is needed. The team must decide how large the fail-open overshoot may be before it prefers failing closed for paying customers. The team should alert on breaker opens so an extended outage is visible. It must also confirm the sync interval, the 20 percent floor and the 5 point per-round cap with load tests that replay real bursty traffic, and measure the actual overshoot and the 5 ms budget under store latency spikes, not only in steady state.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 881,
+        "costUsd": 0.001654,
+        "latencyMs": 17606,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2135,
+            "outputTokens": 3327,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1946,
+            "costUsd": 0.00189021
+          },
+          "latencyMs": 16436,
+          "attempts": 1,
+          "costUsd": 0.00189021,
+          "findings": [
+            {
+              "where": "Where state lives: \"Each region also has its own store (for example a replicated in-memory cluster) that holds per-region consumption counters... publishes its consumption ... to the other regions\" versus the recommendation's \"the shared store is used asynchronously to reconcile usage across regions\"",
+              "problem": "The answer never says whether there is one shared store reachable from all regions or a separate store per region. It calls the store both shared and per-region, and it describes regions publishing to each other directly. The success criterion on where state lives is therefore not answered concretely.",
+              "severity": "major",
+              "fix": "State exactly where the authoritative counters live (one global store, or one per region plus a named replication path), which region writes what, and how a region reads the others' consumption."
+            },
+            {
+              "where": "\"Shares are proportional to recent demand with a floor of about 20 percent\" versus \"a customer whose traffic moves suddenly to a region with a small share may be throttled at about one third of its plan\"",
+              "problem": "With a 20 percent floor, a region's share can fall to 20 percent of the plan, not one third. One third is the equal split across three regions, so the stated throttle figure contradicts the design's own share rule.",
+              "severity": "major",
+              "fix": "Recompute the throttled level from the floor: the minimum share is about 20 percent of the plan, so a region with a sudden traffic move is capped near 20 percent until rebalancing, and state that figure and the rebalance time consistently."
+            },
+            {
+              "where": "\"The request path never waits on a cross-region call\" and \"each region's store call has a short deadline, about 2 ms, and runs off the request path wherever possible\"",
+              "problem": "The answer claims the store is never waited on, yet it also says a 2 ms store deadline applies, which only matters if the call is on the request path. Where the call is on the request path it adds up to 2 ms to every request, and the answer does not say how much of the 5 ms budget remains under latency spikes. It also never says which calls run off the path.",
+              "severity": "major",
+              "fix": "Specify exactly which store operations run on the request path and which run asynchronously, the worst-case added latency including the deadline, and what the request path does when the deadline is hit."
+            },
+            {
+              "where": "\"a customer may exceed its global plan by up to roughly the number of regions times its share\"",
+              "problem": "Shares are fractions of one plan that sum to 100 percent, so during an outage the regions together admit about the plan rate. Multiplying the number of regions by one region's share does not give the overshoot. The stated figure is not derived from the design, so the team cannot size the fail-open risk from it.",
+              "severity": "major",
+              "fix": "Derive the fail-open overshoot from the design: each region enforces its last known share of the bucket, and the overshoot is the stale-share error and the refill that continues while counters are not synced, with a figure for the plan size used."
+            },
+            {
+              "where": "\"the overshoot is bounded by the traffic that arrives during one sync interval ... roughly 100 to 300 extra requests\"",
+              "problem": "Each region enforces its local share, so the admission a region allows before sync is capped by its local bucket. The overshoot is therefore not simply the traffic during one interval. The 100 to 300 figure is asserted without showing how it is computed from shares and bucket size.",
+              "severity": "minor",
+              "fix": "Show the calculation: local bucket size per region, the share each region holds, the sync interval, and the resulting worst-case excess, with the arithmetic for the 6,000-per-minute example."
+            },
+            {
+              "where": "\"Retry-After in whole seconds ... about 100 ms for a 600-per-minute plan, so Retry-After is a floor rather than a full reset\"",
+              "problem": "Retry-After is an integer number of seconds, so a 100 ms wait cannot be sent exactly; the header rounds up to 1 second or down to 0. Calling it a floor is therefore inaccurate: it is a rounded value, and rounding up makes clients wait ten times longer than needed.",
+              "severity": "minor",
+              "fix": "State how the sub-second wait is rounded, what clients receive for the 600-per-minute case, and whether the team uses a finer-grained signal such as RateLimit-Reset with fractional seconds, and what clients should do with each."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3140,
+            "outputTokens": 4623,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2589,
+            "costUsd": 0.00263627
+          },
+          "latencyMs": 22005,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1098,
+          "costUsd": 0.00263627,
+          "text": "Recommendation: enforce a token bucket per customer, with bucket capacity equal to the plan's per-minute allowance and refill rate equal to that allowance divided by 60 per second. Each region enforces the bucket from local memory on the request path and reconciles consumption with the other regions in a background job roughly once per second. If the store is slow or unreachable, each region falls back to enforcing its last agreed share of the bucket. Clients learn their limits from standard rate-limit headers and Retry-After on 429 responses.\n\nWhy a token bucket: a bucket that holds a full minute's allowance lets an idle client spend all 600 or 6,000 tokens in two seconds, which is exactly the scheduled-job pattern the team described. It then refills steadily, so sustained traffic is still capped at the plan rate. Fixed windows also admit bursts, but they let a client send nearly twice its limit across a window boundary. Sliding-window logs are exact but store every timestamp, which is costly at 6,000 requests per minute across many customers. Sliding-window counters are cheap but approximate. A leaky bucket smooths output by queuing or rejecting the legitimate burst, which is the wrong behaviour for these clients. GCRA is equivalent to a token bucket and needs only one timestamp per customer instead of a token count, so it is a reasonable implementation choice.\n\nWhere state lives: each region has its own store, a small replicated cluster that holds the authoritative consumption counters for requests that entered that region. Only the owning region writes its counters. Once per second a replicator in each region copies its counters for each customer to the other two regions' stores over the cross-region link, so every region's store holds a copy of all three regions' counts. A region computes the customer's global usage by summing its local counter with the copied counts for the other regions. There is no single global store, so there is no cross-region write on any request.\n\nRequest path: a request performs one in-memory bucket lookup and arithmetic, typically well under 0.1 ms and well inside the 5 ms budget. The request path never calls the store. All store operations (publishing counters, reading peers' counts, recomputing shares) run in the background with a 2 ms deadline per call. A missed deadline skips that sync round and retries on the next one, so store latency spikes add nothing to request latency. The added latency is therefore the local check alone, and the team should confirm it stays under 1 ms at p99 under load.\n\nShares: each region's bucket capacity and refill rate are its share of the plan. Shares are recomputed each sync round in proportion to recent demand, with a floor of 20 percent of the plan per region so that no region is starved. A customer whose traffic suddenly moves to a region holding only its floor share is limited to about 20 percent of the plan rate in that region, so for a 6,000-per-minute plan that is about 100 requests per minute, or 20 requests per second of sustained traffic, with a burst capacity of about 1,200 tokens. Shares converge within one or two sync intervals, so this throttling lasts about one to two seconds.\n\nAccuracy in normal operation: because regions reconcile about once per second, a customer can exceed its plan briefly. If a burst lands on all three regions at once, the overshoot is bounded by the traffic that arrives during one sync interval. For a 6,000-per-minute plan sending a burst at 100 requests per second, that can be roughly 100 to 300 extra requests in the worst second, a few percent of the minute's quota. Over a full minute the error is usually smaller but is not zero. Clients that pin to one region see the most accurate behaviour.\n\nWhen the store is slow or down: after repeated failures or 2 ms timeouts, a circuit breaker opens and the region stops syncing. Each region keeps enforcing its last agreed share, and the API continues to serve normally with no request waiting on the limiter. Consumption updates are queued and replayed when the store recovers. Because shares were agreed while the store was healthy, they sum to 100 percent of the plan, so the aggregate refill rate and aggregate burst capacity across regions still equal the plan. The overshoot comes only from share changes that were in flight when the store failed. If one region had raised its share by a step before the outage while another had not yet lowered its share, the two together exceed the plan by that step. For a 6,000-per-minute plan, a 20 percent step is 20 extra requests per second, so a 60-second outage admits at most about 1,200 extra requests, or 20 percent of the minute's quota. If shares had already converged, the overshoot is effectively zero. Free clients at 60 per minute would see at most about 12 extra requests in such an outage, so fail-open is acceptable for them.\n\nHow clients learn their limits: every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, following the IETF draft fields, so clients can pace themselves and read their own plan rather than hard-coding values. Remaining is the regional view and may lag the global count by about one sync interval, which the documentation should state. During an outage, Remaining reflects the last agreed share and is no longer updated by the global count.\n\nWhen to retry: a 429 response includes Retry-After in whole seconds. For a token bucket, the time to the next token is one over the refill rate, about 100 ms for a 600-per-minute plan, so Retry-After is a floor rather than a full reset. Clients should wait at least that long, add random jitter, and back off exponentially if they keep receiving 429 responses. A scheduled job that knows its allowance should spread its requests over the minute, because the bucket permits the burst but the backend still has to absorb it.\n\nCaveats and open questions: the bucket limits quota but not backend capacity, so a 600-request burst can still overload a service, and a separate concurrency or load-shedding limit is needed. The team must decide how large the fail-open overshoot may be before it prefers failing closed for paying customers. The team should alert on breaker opens so an extended outage is visible. It must also confirm the sync interval and the 20 percent floor with load tests that replay real bursty traffic, and measure the actual overshoot and the 5 ms budget under store latency spikes, not only in steady state.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2565,
+            "outputTokens": 4131,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2919,
+            "costUsd": 0.00233521
+          },
+          "latencyMs": 19724,
+          "attempts": 1,
+          "costUsd": 0.00233521,
+          "findings": [
+            {
+              "where": "Shares paragraph: \"a customer whose traffic suddenly moves to a region holding only its floor share is limited to about 20 percent of the plan rate in that region, so for a 6,000-per-minute plan that is about 100 requests per minute, or 20 requests per second\"",
+              "problem": "The figures contradict each other. 20% of 6,000 per minute is 1,200 per minute, which is 20 per second, as the same sentence and the 1,200-token burst capacity imply. \"About 100 requests per minute\" is wrong by a factor of 12.",
+              "severity": "major",
+              "fix": "State the floor throttle as 1,200 requests per minute (20 per second) and make the per-minute and per-second figures agree throughout the shares section."
+            },
+            {
+              "where": "When the store is slow or down: \"If one region had raised its share by a step ... a 20 percent step is 20 extra requests per second, so a 60-second outage admits at most about 1,200 extra requests\"",
+              "problem": "The 1,200-request bound assumes share changes are limited to a 20% step, but the design never limits step size. Shares are recomputed freely from demand with only a 20% floor, so a share can move by more than 20% in one round. The overshoot scales with the step, and the 20% bound is not guaranteed. Paying-plan overshoot is also left undecided, so the answer does not establish a bound it can defend.",
+              "severity": "major",
+              "fix": "Either cap the per-round share change at a stated percentage and derive the outage overshoot from that cap, or state the overshoot as proportional to the largest share change permitted, and give the resulting worst-case figure for a 6,000-per-minute plan."
+            },
+            {
+              "where": "Request path: \"typically well under 0.1 ms and well inside the 5 ms budget\" and \"the added latency is therefore the local check alone\"",
+              "problem": "The sub-0.1 ms figure is asserted with no basis, and the answer itself says the p99 under load still needs confirming. The claim that the request path is only a local check also ignores the per-request cost of checking the circuit breaker state and any queueing for the background sync, which are not accounted for.",
+              "severity": "minor",
+              "fix": "Mark the 0.1 ms figure as an estimate, list what sits on the request path (including breaker state checks), and state the measured p99 target that the design must meet."
+            },
+            {
+              "where": "How clients learn their limits: \"every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers\" and \"Remaining is the regional view\"",
+              "problem": "The answer does not say what RateLimit-Limit reports. Enforcement uses the region's share, so Limit may show the full plan while Remaining is computed against a share of about 20% in a region. A client reading these headers could see Remaining drop far faster than its stated Limit implies, and the answer does not say this is expected.",
+              "severity": "minor",
+              "fix": "Specify whether RateLimit-Limit reports the plan or the regional share, and state how Remaining relates to the Limit value so a client can interpret both correctly."
+            },
+            {
+              "where": "Shares: \"Shares converge within one or two sync intervals, so this throttling lasts about one to two seconds.\"",
+              "problem": "The convergence time is asserted without a basis. Recomputing shares \"in proportion to recent demand\" depends on an unstated demand window and smoothing rule. A window longer than a few seconds would make the floor throttle last well beyond one to two seconds, so the figure is not established.",
+              "severity": "minor",
+              "fix": "State the demand window and smoothing used to compute shares, and derive the convergence time from them, or present the one-to-two-second figure as a target to be verified by load tests."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3187,
+            "outputTokens": 2220,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00143947
+          },
+          "latencyMs": 7985,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1211,
+          "costUsd": 0.00143947,
+          "text": "Recommendation: enforce a token bucket per customer, with bucket capacity equal to the plan's per-minute allowance and refill rate equal to that allowance divided by 60 per second. Each region enforces the bucket from local memory on the request path and reconciles consumption with the other regions in a background job roughly once per second. If the store is slow or unreachable, each region falls back to enforcing its last agreed share of the bucket. Clients learn their limits from standard rate-limit headers and Retry-After on 429 responses.\n\nWhy a token bucket: a bucket that holds a full minute's allowance lets an idle client spend all 600 or 6,000 tokens in two seconds, which is exactly the scheduled-job pattern the team described. It then refills steadily, so sustained traffic is still capped at the plan rate. Fixed windows also admit bursts, but they let a client send nearly twice its limit across a window boundary. Sliding-window logs are exact but store every timestamp, which is costly at 6,000 requests per minute across many customers. Sliding-window counters are cheap but approximate. A leaky bucket smooths output by queuing or rejecting the legitimate burst, which is the wrong behaviour for these clients. GCRA is equivalent to a token bucket and needs only one timestamp per customer instead of a token count, so it is a reasonable implementation choice.\n\nWhere state lives: each region has its own store, a small replicated cluster that holds the authoritative consumption counters for requests that entered that region. Only the owning region writes its counters. Once per second a replicator in each region copies its counters for each customer to the other two regions' stores over the cross-region link, so every region's store holds a copy of all three regions' counts. A region computes the customer's global usage by summing its local counter with the copied counts for the other regions. There is no single global store, so there is no cross-region write on any request.\n\nRequest path: a request performs one in-memory bucket lookup and arithmetic, typically well under 0.1 ms and well inside the 5 ms budget. The request path never calls the store. All store operations (publishing counters, reading peers' counts, recomputing shares) run in the background with a 2 ms deadline per call. A missed deadline skips that sync round and retries on the next one, so store latency spikes add nothing to request latency. The added latency is therefore the local check alone, and the team should confirm it stays under 1 ms at p99 under load.\n\nShares: each region's bucket capacity and refill rate are its share of the plan. Shares are recomputed each sync round in proportion to recent demand, but each region's share may move by at most 5 percentage points of the plan per round, and no region may drop below a floor of 20 percent of the plan. Because shares start from an equal split of one third each, a region can reach a 20 percent floor only after several rounds of change, and the cap keeps any single step small. A customer whose traffic suddenly moves to a region holding only its floor share is limited to 20 percent of the plan rate there: for a 6,000-per-minute plan that is 1,200 requests per minute, or 20 requests per second of sustained traffic, with a burst capacity of about 1,200 tokens. Shares converge within one or two sync intervals, so this throttling lasts about one to two seconds for a sudden move, and longer only if demand shifts gradually across the cap.\n\nAccuracy in normal operation: because regions reconcile about once per second, a customer can exceed its plan briefly. If a burst lands on all three regions at once, the overshoot is bounded by the traffic that arrives during one sync interval. For a 6,000-per-minute plan sending a burst at 100 requests per second, that can be roughly 100 to 300 extra requests in the worst second, a few percent of the minute's quota. Over a full minute the error is usually smaller but is not zero. Clients that pin to one region see the most accurate behaviour.\n\nWhen the store is slow or down: after repeated failures or 2 ms timeouts, a circuit breaker opens and the region stops syncing. Each region keeps enforcing its last agreed share, and the API continues to serve normally with no request waiting on the limiter. Consumption updates are queued and replayed when the store recovers. Because shares were agreed while the store was healthy, they sum to 100 percent of the plan, so the aggregate refill rate and aggregate burst capacity across regions still equal the plan. The overshoot comes only from share changes that were in flight when the store failed. With the 5 percentage point cap per round, one in-flight change can shift at most 5 points of the plan from one region to another, and a region that had raised its share while another had not yet lowered its share would together exceed the plan by at most that 5 point step. For a 6,000-per-minute plan, 5 percent is 300 requests per minute, or 5 extra requests per second, so a 60-second outage admits at most about 300 extra requests, or 5 percent of the minute's quota. If shares had already converged, the overshoot is effectively zero. The team should note that this bound holds only if the cap is enforced in code and that a larger cap would scale the overshoot proportionally. Free clients at 60 per minute would see at most about 3 extra requests in such an outage, so fail-open is acceptable for them.\n\nHow clients learn their limits: every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, following the IETF draft fields, so clients can pace themselves and read their own plan rather than hard-coding values. Remaining is the regional view and may lag the global count by about one sync interval, which the documentation should state. During an outage, Remaining reflects the last agreed share and is no longer updated by the global count.\n\nWhen to retry: a 429 response includes Retry-After in whole seconds. For a token bucket, the time to the next token is one over the refill rate, about 100 ms for a 600-per-minute plan, so Retry-After is a floor rather than a full reset. Clients should wait at least that long, add random jitter, and back off exponentially if they keep receiving 429 responses. A scheduled job that knows its allowance should spread its requests over the minute, because the bucket permits the burst but the backend still has to absorb it.\n\nCaveats and open questions: the bucket limits quota but not backend capacity, so a 600-request burst can still overload a service, and a separate concurrency or load-shedding limit is needed. The team must decide how large the fail-open overshoot may be before it prefers failing closed for paying customers. The team should alert on breaker opens so an extended outage is visible. It must also confirm the sync interval, the 20 percent floor and the 5 point per-round cap with load tests that replay real bursty traffic, and measure the actual overshoot and the 5 ms budget under store latency spikes, not only in steady state.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00995516,
+    "elapsedMs": 83756,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1211,
+  "wordBudget": 900
+}

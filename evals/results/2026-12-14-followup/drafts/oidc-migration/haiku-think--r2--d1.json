@@ -1,0 +1,33 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku-think",
+  "run": 2,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:19:52.683Z",
+  "elapsedMs": 19424,
+  "spentUsd": 0.0019136,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1016,
+      "outputTokens": 3624,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 1823,
+      "costUsd": 0.0019136
+    },
+    "latencyMs": 19423,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: run a staged, dual-running migration in which the monolith becomes an OIDC relying party, the identity provider (IdP) verifies passwords by calling back to the monolith's existing bcrypt check on first login, and the legacy login stays live as a fallback until a late, explicitly approved point of no return. Nothing is switched in one step, every stage can be rolled back with a feature flag or config change, and no user is asked to reset a password.\n\nWhy this shape: the monolith remains the source of truth for credentials until the end, so the riskiest moving part, password verification, never changes behaviour for anyone who has not yet migrated. Lazy migration through the IdP hook lets each user's credential move only on a successful login, which avoids a mass import that would be hard to undo. Bulk import of hashes is an optional accelerator, not a dependency. Three part-time engineers can carry a sequence of small, flag-guarded changes, but not a cutover.\n\nOrdered steps (about 13 weeks). Weeks 1-2: confirm the IdP accepts bcrypt hashes on import and in its migration hook, including the hash prefix, cost factor and 72-byte input limit; set up a staging tenant. State: production unchanged. Weeks 2-4: add an internal verify endpoint to the monolith that checks username and password against bcrypt, authenticated by a shared secret, rate-limited and audit-logged, behind a flag. State: endpoint exists but nothing calls it. Weeks 4-6: add the OIDC relying-party login to the monolith behind a flag, enabled for staff only. Rollback: flag off. Weeks 6-8: enable the IdP hook for a small percentage of real logins, ramping up. Legacy login remains the default. State: migrated users are present in the IdP, and each still has a working legacy path. Weeks 8-10: optionally bulk-import hashes in batches for everyone, copying rather than moving them, and freeze password changes in the monolith so they redirect to the IdP. Weeks 10-12: make the IdP the default login with legacy as an explicit fallback. Weeks 12-13: soak, measure and document. Each step is reversible within an hour because the legacy hashes are never altered before the point of no return.\n\nExisting users: a user whose login succeeds through the hook is created in the IdP with the same username (or email, decided in week 1) and the IdP stores the password under its own scheme. The user sees a normal login with no reset prompt. Users who do not log in during the quarter have no IdP account unless the bulk import ran. For them the hook remains the path: the first login after cutover still verifies against the monolith's bcrypt hash. This is why the verify endpoint must stay up until every active account is migrated, and why a bulk import is strongly preferred, since it removes dependence on the monolith for dormant users.\n\nSessions while both systems are live: the monolith keeps its own server-side session cookies. A login through the IdP ends in an OIDC callback that creates a normal local session, so existing session handling, timeouts and authorisation code do not change. Sessions that already exist are untouched by the migration. Logout must end both the local session and the IdP session, using back-channel logout where supported, so a user who signs out in one place is signed out in the other. Password changes made in the monolith during dual running would silently diverge from the IdP, which is why they are frozen during the bulk-import phase.\n\nMonitoring and rollback triggers: track login success rate, hook latency and error rate, the share of logins that go through the hook, and lock-out counts, with explicit thresholds that trigger flag rollback. Reverting to legacy login is a config change; it does not invalidate migrated IdP accounts, because legacy hashes are retained throughout.\n\nPoint of no return: the first irreversible step is deleting or overwriting the monolith's bcrypt hashes and disabling the verify endpoint, so that the IdP is the only credential store. Reach it only after (a) every active account has either an IdP credential from a bulk import or a successful hook login, (b) the monolith has run stably on the IdP default for at least 60 to 90 days, and (c) a written sign-off from the owner, with an encrypted backup of the hash table kept under the company's retention policy. This step falls after the quarter, not inside it.\n\nCleanup after the point of no return: remove the verify endpoint and its shared secret, delete the local password fields and the legacy login UI and reset flows, remove feature flags and dead session code, update runbooks and support scripts, and delete the hash backup when retention expires. Keep the audit log of the migration itself.\n\nCaveats: the plan depends on the IdP accepting bcrypt on import; if it does not, bulk import is off and the dormant-user tail lengthens, so the hook and verify endpoint must be kept longer. The hook makes the monolith a runtime dependency of login until the point of no return, so its availability, latency and rate limits need load testing before the ramp. Username and email mapping, MFA enrolment for migrated users, and account-lockout semantics must be decided in week 1 and not left to the hook.\n\nOpen questions: which identifier is canonical; whether the IdP's session lifetime should match the monolith's; whether any API clients use password grants that would also need replacing; and who owns the go/no-go for the point of no return. Three part-time engineers can do the quarter, but the staff-only pilot and the bulk-import decision should be scheduled early, because they determine how long the fallback must remain.",
+  "words": 943
+}

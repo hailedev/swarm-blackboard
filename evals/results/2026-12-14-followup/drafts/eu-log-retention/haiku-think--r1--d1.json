@@ -1,0 +1,33 @@
+{
+  "problemId": "eu-log-retention",
+  "alias": "haiku-think",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:10:07.266Z",
+  "elapsedMs": 25177,
+  "spentUsd": 0.0025377,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1062,
+      "outputTokens": 4863,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 3061,
+      "costUsd": 0.0025377
+    },
+    "latencyMs": 25176,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: adopt a tiered schedule. Application logs and infrastructure logs are kept 30 days, audit logs 13 months, and daily backups stay on a rolling 90 days. Customer data is removed from live systems within 30 days of termination. Backups are the hard case: either the contracts are amended to allow backup expiry within a stated window, or per-tenant encryption is built so a tenant's backup data can be made unreadable (crypto-shredding). The periods are our own choices justified by necessity. GDPR sets principles such as storage limitation, not fixed numbers, so we should not claim that any period is 'required by GDPR'.\n\nApplication logs (30 days): these contain user identifiers and sometimes free text, so they are personal data and the free text may contain anything a user typed. Debugging and incident response rarely need older entries, and each extra week multiplies exposure. Mitigations: drop or redact free-text fields at ingest, do not log request bodies by default, and keep no archive tier. Logs past 30 days are deleted by the platform's retention setting.\n\nInfrastructure logs (30 days): IP addresses are personal data where the holder can reasonably identify the person, which is usually true for our logs (CJEU, Breyer, C-582/14). Thirty days covers most intrusion detection and denial-of-service triage. If security needs longer trend analysis, raw IPs can be truncated to a network prefix after 7 days, keeping only aggregate counts beyond 30 days.\n\nAudit logs (13 months): the security lead asked for at least one year. Thirteen months covers a full annual review cycle with a margin. Audit entries should record actor identifier, action, object identifier, and timestamp, but not free text or customer content, so they stay small and low-risk. They sit in a separate store with restricted read access. Their purpose is accountability and security (Articles 5(2) and 32), which justifies keeping them longer than operational logs.\n\nBackups (90 days, unchanged): daily snapshots overwrite on a rolling 90-day lifecycle. Extending them would lengthen the deletion problem without a clear recovery benefit, so we keep the current period.\n\nHonouring the 30-day promise: a backup taken the day before termination survives until day 90 after termination, so a literal 30-day deletion promise cannot be met for backups without changes. Audit logs also keep customer user identifiers for 13 months. For audit logs, at termination plus 30 days we can replace the tenant's user identifiers with tenant-scoped tokens and delete the mapping. This reduces identifiability but does not erase the data, because pseudonymised data remains personal data (Article 4(5)). For backups, crypto-shredding works only if each tenant's data is encrypted under its own key at the application layer, which may be too much for six engineers before the deadline. The realistic options are: (a) amend contracts to say production data is deleted within 30 days and backups expire within 90 days after that window, or (b) build per-tenant envelope encryption first. Leadership and counsel should choose, and customers must be told which applies.\n\nEnforcement mechanisms: (1) log platform retention settings and object-storage lifecycle rules set the 30-day, 13-month and 90-day periods; (2) a nightly tenant-deletion job finds tenants whose termination date is more than 30 days past and deletes rows, files, caches and search indexes; (3) all retention configuration lives in version-controlled code, so changes are reviewed and dated; (4) alerts fire if the deletion job fails to run or reports rows remaining after deletion.\n\nProving the schedule ran: the deletion job writes a run record to a write-once store containing job ID, run time, tenant ID, row counts per table, and a hash of the deletion manifest. A monthly verification query confirms zero rows remain for tenants past their deadline, and its output is archived. Together with configuration history in git and platform retention logs, this shows the schedule was configured and that jobs ran on those dates with those results. It does not prove that data is absent from forensic media, from backups still within their window, or from subprocessors such as error-tracking vendors. We should inventory subprocessors and apply the same periods to them.\n\nGDPR concepts relied on: storage limitation (Article 5(1)(e)) and data minimisation (Article 5(1)(c)) underpin the periods; accountability (Article 5(2)) and records of processing (Article 30) require us to document and evidence them; data protection by design (Article 25) supports dropping free text at ingest. As processor for business customers (Article 28), we act on their instructions, including deletion or return at the end of services under Article 28(3)(g), unless law requires retention. Audit logs kept for our own security rest on legitimate interests (Article 6(1)(f)), which needs a documented balancing test. Erasure requests (Article 17) are handled through the same deletion job.\n\nCaveats and open questions: this is not legal advice. Our processor-versus-controller role for each customer, the audit-log carve-out, and the backup window need review by counsel with the signed data processing agreements in hand. US customers are governed mainly by contract, but state privacy laws such as the CCPA may impose deletion or disclosure duties, so they need separate checking. Open questions: will customers accept a 90-day backup window? Can free text be removed entirely rather than redacted? Who owns the schedule and the monthly verification at a six-person team with no compliance function? Assigning one named owner is the first decision to make.",
+  "words": 885
+}

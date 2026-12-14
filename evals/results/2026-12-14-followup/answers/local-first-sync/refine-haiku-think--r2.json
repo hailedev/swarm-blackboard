@@ -1,0 +1,215 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:18:09.481Z",
+  "spentUsd": 0.0076954599999999995,
+  "outcome": "answered",
+  "text": "Recommendation: store each note on the device in a local SQLite database that is the single source of truth. Hold each note's text as a CRDT document (Automerge is a reasonable choice, Yjs the main alternative), so that concurrent edits merge instead of overwriting each other. Store attachments as content-addressed files named by their SHA-256 hash, with only metadata rows in SQLite. Design the sync protocol from the first release as an exchange of changes between replicas, each identified by a stable device ID, so that a future hosted service is just another always-on replica rather than a different system.\n\nWhy this storage choice: SQLite is mature on iOS, Android, macOS, Windows and Linux, it is fast, and it supports versioned migrations, which the team will need. Keeping attachments out of the database as immutable hashed files avoids bloating the database with 10 MB blobs and makes deduplication and resumable transfer straightforward. Rejected alternatives: whole-note last-writer-wins timestamps would silently discard one device's text, which customers have said they will not accept. Operational transform needs a central server to order operations, contradicting the offline-first goal. A single JSON file per account rewrites everything on each save and is fragile under concurrent sync. Platform-only sync such as iCloud or CloudKit locks the product to one vendor and gives the team no control over the hosted service they plan to sell. Shared-folder sync with conflicted-copy files needs no server, but file-level sync can corrupt a database and produces copies users find confusing; at most it is a temporary export path.\n\nSync strategy: each replica keeps a version vector recording what it has seen from every other replica. When two replicas connect, by any transport (local network, file drop, later HTTPS or WebSocket to the hosted service), each sends the changes the other lacks, and the CRDT merge is deterministic, so both end in the same state regardless of order. The protocol is versioned from day one so the transport can change without changing the data. Scope for the first paid release: CRDT text merge, version vectors, the local-network and file-drop transports, per-note history, the banner and review screen, and attachment hashing with whole-file transfer. Deferred until after the first paid release: the hosted relay and accounts, chunked transfer, Wi-Fi-only deferral, and any encryption-layer work beyond a decision record. Two developers can plausibly finish the first group in about six months if the CRDT library is used as-is and the review screen is kept plain; the deferred items each add a transport or a server and do not alter the local schema, so they can arrive later without a format change.\n\nReconciling concurrent edits: insertions and deletions on separate parts of a note merge character by character, so both users' typing survives. Where two edits touch the same words, the CRDT merge does not pick a winner; it interleaves the inserted characters, so the result may be garbled (for example, two different rewordings of one sentence can come out as mixed fragments). This is the honest limit of the design: it guarantees no text is lost and convergence, not that overlapping edits read cleanly. The note is therefore flagged as merged. Each pre-merge state of the note is kept as a snapshot in the history table, so the user can restore either clean version in one tap. Metadata such as title or folder is a per-field last-writer-wins register, with the losing value kept in history. Attachments are immutable and keyed by hash, so two devices adding different files keep both. If one device deletes an attachment while another edits the note, the attachment is kept and the deletion is shown as a suggestion the user can accept.\n\nWhat the user sees: in the ordinary case, nothing; the merged note simply contains both edits. After a merge that combined overlapping edits, a quiet banner appears on that note reading something like edited on two devices, with a review action. The review screen shows the merged text beside the two pre-merge snapshots and offers one-tap restore of either. Nothing is blocked behind a modal dialog, and no text is discarded without a recoverable copy.\n\nCompaction and history: the live CRDT document is compacted to bound its size, which discards per-edit operation detail. Before compaction, the app writes a snapshot of each note state that the retention window still needs, stored in a separate history table keyed by note and time. History is bounded by a fixed retention window (for example 30 days) and a per-note size cap; snapshots past either bound are deleted. The review and restore feature reads these snapshots, never the compacted live document, so the recovery guarantee survives compaction.\n\nMigration from no server to hosted sync: because the local format never changes shape for sync, existing users need no data migration. The hosted service adds three things: an account identity attached to existing device IDs, a relay or storage replica that accepts the change stream, and a switch that turns on sync for an account. On first sign-in, the device uploads a compacted snapshot of each note plus the changes made since that snapshot. A replica that receives a snapshot and one that receives full history reach the same state, because the CRDT merge is deterministic and the snapshot is a state the full history would also produce; the protocol therefore has one message type covering both cases. Sync stays optional throughout: the app never requires the network, and a user who never signs in keeps working exactly as before. Local schema migrations are versioned and run on launch, and the team tests upgrading from every shipped version.\n\nRisks and kill criteria. First, history bloat: measure live document size after 5,000 simulated edits to one note. Kill criterion: above 1 MB after compaction, reduce compaction frequency or switch library before launch. Second, library maturity: run randomized tests that apply offline edits in shuffled orders across three or more replicas. Kill criterion: any divergence or any lost inserted character in 10,000 runs stops the CRDT choice and triggers evaluation of Yjs. Third, attachment cost: track transfer volume per user-month in dogfooding. Kill criterion: above 200 MB per user-month on average, implement chunking and Wi-Fi deferral before the hosted service ships. Fourth, end-to-end encryption: if the paid service promises the server cannot read notes, the server cannot merge CRDT text. Decide before the first paying customer whether the server stores opaque encrypted change logs and merging happens only on devices; kill criterion: if that design cannot be prototyped in the first two months, drop the promise rather than ship it unmet.\n\nEarly tests: run the sync protocol between two real devices on a local network with no server in the first beta, and have the two developers use it daily. Kill criterion for the design as a whole: if the merged-note banner appears on more than 5 percent of notes edited on two devices in a user-week, or any user reports lost text in a month, stop and reassess before building the hosted service. A fix to any risk that moves its measure past its threshold is a stop, not a tuning exercise. Record each measurement and threshold in a shared log so the decision rests on evidence rather than optimism.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 932,
+        "costUsd": 0.0015498,
+        "latencyMs": 18073,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2163,
+            "outputTokens": 3344,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1637,
+            "costUsd": 0.00190151
+          },
+          "latencyMs": 17051,
+          "attempts": 1,
+          "costUsd": 0.00190151,
+          "findings": [
+            {
+              "where": "Risks section, history bloat: \"Measure document size after thousands of simulated edits and add compaction before launch\" versus Reconciling section: \"Version history is kept per note with a retention limit, so the review is still available days later.\"",
+              "problem": "Compaction of a CRDT document normally discards the per-edit operation history that the answer relies on. The answer never says how compaction keeps the pre-merge versions needed for the one-tap restore and review promised to users, so the user-facing recovery guarantee may be broken by the planned fix.",
+              "severity": "major",
+              "fix": "Specify what compaction preserves: the retained pre-merge snapshots for each note's retention window, stored separately from the live CRDT document, and how that storage is bounded. Say how the review and restore feature reads these snapshots after compaction."
+            },
+            {
+              "where": "Migration section: \"On first sign-in, the device uploads its existing change history to the service, which is the same operation as any later sync.\"",
+              "problem": "The migration assumes the device still holds its full change history. The answer's own compaction plan removes that history, so the upload would have to be a snapshot plus recent changes, a different operation from the one described. The claim that it is \"the same operation as any later sync\" does not hold once compaction exists.",
+              "severity": "major",
+              "fix": "State that first sign-in uploads a compacted snapshot plus the changes since it, and show that a replica receiving a snapshot and a replica receiving full history converge to the same state. Keep the protocol definition consistent with the compaction design."
+            },
+            {
+              "where": "Reconciling concurrent edits: \"Where two edits touch the same words, the merge keeps both versions interleaved rather than picking one\" and \"both users' typing survives.\"",
+              "problem": "Character-level CRDT merges of edits to the same region interleave characters, which can produce garbled or unreadable words and sentences rather than two clean versions. The answer presents interleaving as a readable outcome, and the banner and review flow are designed around that claim without showing a case where the result is coherent.",
+              "severity": "major",
+              "fix": "Describe the actual merge output for same-region edits, including the garbled case, and say how the review view presents it. Explain how the user can recover a clean version of each edit from the pre-merge snapshots, and state that the claim is limited to non-overlapping edits unless shown otherwise."
+            },
+            {
+              "where": "Early tests and risks: \"If merged-note banners appear rarely and no user reports lost text over a month\" and \"Keep a written kill criterion for each risk.\"",
+              "problem": "The only quantified threshold is for lost text, and even it is set at zero. \"Rarely\" and \"often\" have no numbers. The answer asks for kill criteria for each risk but gives none for history bloat, attachment transfer cost, library bugs or encryption, so the decision is not made on evidence as the answer intends.",
+              "severity": "major",
+              "fix": "Give a numeric kill criterion for each of the four risks, for example a maximum document size after N simulated edits, a maximum banner rate per user-week, and a maximum transfer volume per user-month, each with the action taken when it is crossed."
+            },
+            {
+              "where": "Recommendation and the whole plan, against the constraint \"Two developers; the first paying customers are expected in six months.\"",
+              "problem": "The plan requires a CRDT sync layer, a versioned transport protocol, per-note version history with retention, a merge review UI, schema migration tests across every shipped version, attachment chunking and deferral to Wi-Fi, and a relay service with accounts. The answer does not say which of these ship in the first release or how two developers finish them in six months, so the plan as written exceeds the stated team capacity.",
+              "severity": "major",
+              "fix": "Name the minimum set that ships in the first paid release, what is deferred, and the rough effort for each item against two developers and a six-month window. Show that the deferred items can be added without changing the local format."
+            },
+            {
+              "where": "Rejected alternatives: \"Operational transform needs a central server to order operations, which contradicts the offline-first goal.\"",
+              "problem": "This states that OT requires a central server as a general fact. OT can run peer-to-peer with extra machinery, but the usual implementations depend on a server. The rejection rests on an overstated claim, and the answer does not address the real trade-off (complexity and correctness of OT versus CRDT overhead).",
+              "severity": "minor",
+              "fix": "Reword the rejection to name the actual reason: standard OT implementations assume a central sequencer and are harder to get right for offline peers. Keep the rejection, but state it accurately."
+            },
+            {
+              "where": "Attachments: \"Attachments are immutable and keyed by hash\" and the attachment-deletion rule \"the attachment is kept.\"",
+              "problem": "The answer never says when an attachment is garbage-collected. With immutable hashed files and a kept-on-conflict rule, unreferenced attachments accumulate on each device and on the hosted service, which bears directly on the stated storage-cost risk. No cleanup or retention rule is given.",
+              "severity": "minor",
+              "fix": "State the reference-counting or retention rule for attachments, including when an unreferenced file is deleted locally and on the hosted service, and how that interacts with the version history retention window."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3510,
+            "outputTokens": 2258,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00149077
+          },
+          "latencyMs": 9741,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1206,
+          "costUsd": 0.00149077,
+          "text": "Recommendation: store each note on the device in a local SQLite database that is the single source of truth. Hold each note's text as a CRDT document (Automerge is a reasonable choice, Yjs the main alternative), so that concurrent edits merge instead of overwriting each other. Store attachments as content-addressed files named by their SHA-256 hash, with only metadata rows in SQLite. Design the sync protocol from the first release as an exchange of changes between replicas, each identified by a stable device ID, so that a future hosted service is just another always-on replica rather than a different system.\n\nWhy this storage choice: SQLite is mature on iOS, Android, macOS, Windows and Linux, it is fast, and it supports versioned migrations, which the team will need. Keeping attachments out of the database as immutable hashed files avoids bloating the database with 10 MB blobs and makes deduplication and resumable transfer straightforward. Rejected alternatives: whole-note last-writer-wins timestamps would silently discard one device's text, which customers have said they will not accept. Operational transform needs a central server to order operations, contradicting the offline-first goal. A single JSON file per account rewrites everything on each save and is fragile under concurrent sync. Platform-only sync such as iCloud or CloudKit locks the product to one vendor and gives the team no control over the hosted service they plan to sell. Shared-folder sync with conflicted-copy files needs no server, but file-level sync can corrupt a database and produces copies users find confusing; at most it is a temporary export path.\n\nSync strategy: each replica keeps a version vector recording what it has seen from every other replica. When two replicas connect, by any transport (local network, file drop, later HTTPS or WebSocket to the hosted service), each sends the changes the other lacks, and the CRDT merge is deterministic, so both end in the same state regardless of order. The protocol is versioned from day one so the transport can change without changing the data. Scope for the first paid release: CRDT text merge, version vectors, the local-network and file-drop transports, per-note history, the banner and review screen, and attachment hashing with whole-file transfer. Deferred until after the first paid release: the hosted relay and accounts, chunked transfer, Wi-Fi-only deferral, and any encryption-layer work beyond a decision record. Two developers can plausibly finish the first group in about six months if the CRDT library is used as-is and the review screen is kept plain; the deferred items each add a transport or a server and do not alter the local schema, so they can arrive later without a format change.\n\nReconciling concurrent edits: insertions and deletions on separate parts of a note merge character by character, so both users' typing survives. Where two edits touch the same words, the CRDT merge does not pick a winner; it interleaves the inserted characters, so the result may be garbled (for example, two different rewordings of one sentence can come out as mixed fragments). This is the honest limit of the design: it guarantees no text is lost and convergence, not that overlapping edits read cleanly. The note is therefore flagged as merged. Each pre-merge state of the note is kept as a snapshot in the history table, so the user can restore either clean version in one tap. Metadata such as title or folder is a per-field last-writer-wins register, with the losing value kept in history. Attachments are immutable and keyed by hash, so two devices adding different files keep both. If one device deletes an attachment while another edits the note, the attachment is kept and the deletion is shown as a suggestion the user can accept.\n\nWhat the user sees: in the ordinary case, nothing; the merged note simply contains both edits. After a merge that combined overlapping edits, a quiet banner appears on that note reading something like edited on two devices, with a review action. The review screen shows the merged text beside the two pre-merge snapshots and offers one-tap restore of either. Nothing is blocked behind a modal dialog, and no text is discarded without a recoverable copy.\n\nCompaction and history: the live CRDT document is compacted to bound its size, which discards per-edit operation detail. Before compaction, the app writes a snapshot of each note state that the retention window still needs, stored in a separate history table keyed by note and time. History is bounded by a fixed retention window (for example 30 days) and a per-note size cap; snapshots past either bound are deleted. The review and restore feature reads these snapshots, never the compacted live document, so the recovery guarantee survives compaction.\n\nMigration from no server to hosted sync: because the local format never changes shape for sync, existing users need no data migration. The hosted service adds three things: an account identity attached to existing device IDs, a relay or storage replica that accepts the change stream, and a switch that turns on sync for an account. On first sign-in, the device uploads a compacted snapshot of each note plus the changes made since that snapshot. A replica that receives a snapshot and one that receives full history reach the same state, because the CRDT merge is deterministic and the snapshot is a state the full history would also produce; the protocol therefore has one message type covering both cases. Sync stays optional throughout: the app never requires the network, and a user who never signs in keeps working exactly as before. Local schema migrations are versioned and run on launch, and the team tests upgrading from every shipped version.\n\nRisks and kill criteria. First, history bloat: measure live document size after 5,000 simulated edits to one note. Kill criterion: above 1 MB after compaction, reduce compaction frequency or switch library before launch. Second, library maturity: run randomized tests that apply offline edits in shuffled orders across three or more replicas. Kill criterion: any divergence or any lost inserted character in 10,000 runs stops the CRDT choice and triggers evaluation of Yjs. Third, attachment cost: track transfer volume per user-month in dogfooding. Kill criterion: above 200 MB per user-month on average, implement chunking and Wi-Fi deferral before the hosted service ships. Fourth, end-to-end encryption: if the paid service promises the server cannot read notes, the server cannot merge CRDT text. Decide before the first paying customer whether the server stores opaque encrypted change logs and merging happens only on devices; kill criterion: if that design cannot be prototyped in the first two months, drop the promise rather than ship it unmet.\n\nEarly tests: run the sync protocol between two real devices on a local network with no server in the first beta, and have the two developers use it daily. Kill criterion for the design as a whole: if the merged-note banner appears on more than 5 percent of notes edited on two devices in a user-week, or any user reports lost text in a month, stop and reassess before building the hosted service. A fix to any risk that moves its measure past its threshold is a stop, not a tuning exercise. Record each measurement and threshold in a shared log so the decision rests on evidence rather than optimism.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2722,
+            "outputTokens": 4483,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2679,
+            "costUsd": 0.00252691
+          },
+          "latencyMs": 21964,
+          "attempts": 1,
+          "costUsd": 0.00252691,
+          "findings": [
+            {
+              "where": "Migration path: 'A replica that receives a snapshot and one that receives full history reach the same state, because the CRDT merge is deterministic and the snapshot is a state the full history would also produce'",
+              "problem": "Compaction discards per-edit operation detail. A device that has unsynced offline edits based on pre-compaction operations may need those discarded operations to merge causally, so a snapshot-only replica cannot necessarily accept its changes. Determinism does not establish this; the claim that snapshot and full history converge is asserted, not shown.",
+              "severity": "major",
+              "fix": "Specify what a compacted snapshot retains (causal dependency hashes or the change set needed to merge concurrent unsynced changes) and how a replica handles changes whose dependencies were compacted. Add a test in the migration plan that merges a snapshot-initialised replica with a full-history replica holding concurrent offline edits."
+            },
+            {
+              "where": "'After a merge that combined overlapping edits, a quiet banner appears'",
+              "problem": "The answer never defines how the app detects that two edits overlapped. The CRDT merge interleaves characters without reporting conflicts, so the banner trigger is unspecified. The 5 percent kill criterion for the banner depends on this definition, so it cannot be measured as written.",
+              "severity": "major",
+              "fix": "Define an overlap detector (for example, concurrent inserts or deletes within the same character range or a set window, computed from the version vectors and the CRDT operation log) and state how it is evaluated before compaction removes the operations it needs."
+            },
+            {
+              "where": "'The review screen shows the merged text beside the two pre-merge snapshots and offers one-tap restore of either'",
+              "problem": "Restoring a pre-merge snapshot is itself an edit on the restoring device. When that device next syncs with the other device, which still holds its own newer edits, the CRDT merge will re-interleave the same text, so the user may see the garbled merge again. The restore semantics are not specified.",
+              "severity": "major",
+              "fix": "State what restore does to the CRDT state (for example, replaces the document with a new version that supersedes the other replica's pre-merge state via the version vector) and show, by example, that restore followed by sync yields the restored text rather than the merged text."
+            },
+            {
+              "where": "'Two developers can plausibly finish the first group in about six months if the CRDT library is used as-is and the review screen is kept plain'",
+              "problem": "The six-month estimate is asserted with no breakdown. The first group includes CRDT integration, version vectors, two transports (local network and file drop), per-note history with compaction, attachment hashing, the review screen, and versioned schema migrations, across phones and laptops. Phone-side local-network sync is constrained by platform background-execution limits, which the answer does not mention. The first paid customers are expected at six months, so this is the critical path with no evidence.",
+              "severity": "major",
+              "fix": "Give a per-item effort estimate for both developers across iOS, Android, macOS, Windows and Linux, name the platform constraints on phone background networking, and state a cut line (what ships if the estimate slips) that keeps the first paid release within six months."
+            },
+            {
+              "where": "'Version vector recording what it has seen from every other replica' keyed by 'stable device ID'",
+              "problem": "The answer does not address device ID churn. Reinstalling the app or replacing a phone creates a new replica ID, so version vectors grow without bound and stale IDs are never retired. This affects the history bloat risk, which is measured only on a single note's edits and not on version-vector growth.",
+              "severity": "minor",
+              "fix": "Specify how replica IDs are created, how a reinstall keeps or retires its ID, and how version vector entries are pruned, and add the vector size to the history-bloat measurement."
+            },
+            {
+              "where": "Kill criterion for library maturity: 'any divergence or any lost inserted character in 10,000 runs'",
+              "problem": "The randomized test covers offline edits in shuffled orders, but the answer does not say it includes concurrent deletions, attachment-reference changes, compaction, or snapshot restores. Those are the operations the migration and history guarantees depend on, so a passing result does not validate them.",
+              "severity": "minor",
+              "fix": "Extend the randomized test to include deletions, compaction at random points, snapshot restore, and mixed snapshot and full-history replicas, and state that the 10,000-run threshold applies to that suite."
+            },
+            {
+              "where": "Migration: 'On first sign-in, the device uploads a compacted snapshot of each note'",
+              "problem": "The migration uploads note content to the hosted service, but the encryption decision is deferred and only has to be made before the first paying customer. Existing free users would therefore send plaintext to a server whose confidentiality posture has not been decided, which the answer does not acknowledge.",
+              "severity": "minor",
+              "fix": "State the confidentiality posture for uploaded snapshots before the first upload, and make the migration's first-sign-in step conditional on that decision."
+            },
+            {
+              "where": "Attachment kill criterion: 'above 200 MB per user-month on average'",
+              "problem": "The threshold is measured only through dogfooding by two developers. Their usage is not representative of paying customers, and a single 10 MB attachment edited across two devices can account for a large share of 200 MB, so the measure may be dominated by a few users.",
+              "severity": "minor",
+              "fix": "Measure transfer per user-month with a percentile (for example, the 90th percentile and the median) and set the threshold on that, with a plan for collecting data beyond the two developers before the threshold is applied."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3840,
+            "outputTokens": 2763,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00177627
+          },
+          "latencyMs": 11143,
+          "attempts": 1,
+          "truncated": true,
+          "words": 1420,
+          "costUsd": 0.00177627,
+          "text": "Recommendation: store each note on the device in a local SQLite database that is the single source of truth. Hold each note's text as a CRDT document (Automerge is a reasonable choice, Yjs the main alternative), so concurrent edits merge instead of overwriting each other. Store attachments as content-addressed files named by SHA-256 hash, with only metadata rows in SQLite. Design the sync protocol from the first release as an exchange of changes between replicas, each identified by a stable device ID, so a future hosted service is just another always-on replica rather than a different system.\n\nWhy this storage choice: SQLite is mature on iOS, Android, macOS, Windows and Linux, is fast, and supports versioned migrations. Keeping attachments out of the database as immutable hashed files avoids bloating it with 10 MB blobs and makes deduplication and resumable transfer straightforward. Rejected alternatives: whole-note last-writer-wins timestamps silently discard one device's text, which customers will not accept. Operational transform needs a central server to order operations, contradicting offline-first. A single JSON file per account rewrites everything on each save and is fragile under concurrent sync. Platform-only sync such as iCloud or CloudKit locks the product to one vendor and gives no control over the hosted service. Shared-folder sync with conflicted-copy files needs no server, but file-level sync can corrupt a database and produces copies users find confusing; at most it is a temporary export path.\n\nSync strategy: each replica keeps a version vector recording what it has seen from every other replica. When two replicas connect, by any transport (local network, file drop, later HTTPS or WebSocket to the hosted service), each sends the changes the other lacks. The CRDT merge is deterministic, so both end in the same state regardless of order. The protocol is versioned from day one so the transport can change without changing the data.\n\nCompaction and snapshots: the live CRDT document is compacted to bound its size. Compaction keeps the document's current state plus, for every replica, the causal dependency hashes of the last change it has seen from that replica, so a replica can tell whether an incoming change depends on discarded operations. Any change whose dependencies were compacted away is rejected with a request for the missing history from the sender, which is kept until the other replica confirms receipt. Before compaction, the app also writes a snapshot of each note state the retention window still needs into a separate history table keyed by note and time. History is bounded by a fixed retention window (for example 30 days) and a per-note size cap; snapshots past either bound are deleted.\n\nOverlap detection: the CRDT merge reports no conflicts, so the app computes overlap itself. Before a merge is applied, the app compares the incoming change set with local operations using the version vectors: an overlap is any pair of concurrent operations, one inserting or deleting, whose character positions fall within the same paragraph or within a 200-character window of each other. Detection runs on the operation log before compaction removes it. A merge with at least one overlap sets a merged flag on the note and stores the two pre-merge states as snapshots. Non-overlapping concurrent edits merge silently.\n\nRestore semantics: restoring a pre-merge snapshot writes a new CRDT change that replaces the note's text with the snapshot text and records the restore as an operation that supersedes both pre-merge branches in the version vector. Example: device A holds merged text M, device B holds its own edit B2 concurrent with A's edits. The user restores snapshot A1 on device A. The restore operation is causally after A1 and B2, so when B syncs, it receives the restore and replaces its text with A1 rather than re-merging B2 back in. The test suite checks this ordering explicitly, because a restore must not resurrect the merged text on the other device.\n\nReconciling concurrent edits and what the user sees: insertions and deletions on separate parts of a note merge character by character, so both users' typing survives. Where two edits touch the same words, the merge interleaves inserted characters, so the result may be garbled. The design guarantees no text is lost and convergence, not that overlapping edits read cleanly. Such a note shows a quiet banner reading edited on two devices, with a review action. The review screen shows the merged text beside the two pre-merge snapshots and offers one-tap restore of either. Metadata such as title or folder is a per-field last-writer-wins register, with the losing value kept in history. Attachments are immutable and keyed by hash, so two devices adding different files keep both. If one device deletes an attachment while another edits the note, the attachment is kept and the deletion is shown as a suggestion.\n\nMigration from no server to hosted sync: the local format never changes shape for sync, so existing users need no data migration. The hosted service adds an account identity attached to existing device IDs, a relay or storage replica that accepts the change stream, and a switch that turns on sync for an account. On first sign-in, the device uploads a compacted snapshot of each note plus the changes since that snapshot, using the same message type as ordinary sync. The team tests this path with a snapshot-initialised replica merged against a full-history replica holding concurrent offline edits, and requires identical final text and identical overlap flags. Sync stays optional throughout; a user who never signs in keeps working as before. Local schema migrations are versioned, run on launch, and are tested from every shipped version.\n\nScope and timeline. Estimated effort for two developers, in person-weeks: CRDT integration and per-note history with compaction, 6; version vectors and the sync protocol, 4; local-network transport, 4; file-drop transport, 2; attachment hashing with whole-file transfer, 2; overlap detection and restore, 2; review screen and banner, 2; versioned schema migrations and upgrade tests, 2; randomized convergence tests, 2. That totals about 26 person-weeks, roughly 13 weeks of calendar time at full focus, leaving margin for the six-month target. Phones are the constraint: iOS and Android suspend background networking, so local-network sync on phones runs only while the app is foregrounded or through the platform's scheduled background tasks, which are not guaranteed. The first release therefore treats phone sync as opportunistic and treats laptop-to-laptop and file-drop sync as the reliable paths. Cut line: if the estimate slips, drop the local-network transport on phones first, then per-note history beyond the retention window, and ship file-drop sync on all platforms. Nothing cut changes the local schema.\n\nDeferred until after the first paid release: the hosted relay and accounts, chunked transfer, Wi-Fi-only deferral, and encryption-layer work beyond a decision record. Each adds a transport or a server and does not alter the local schema.\n\nRisks and kill criteria. History bloat: measure live document size after 5,000 simulated edits to one note. Kill criterion: above 1 MB after compaction, reduce compaction frequency or switch library before launch. Library maturity: run randomized tests applying offline edits in shuffled orders across three or more replicas, including restores and compacted-history requests. Kill criterion: any divergence or lost inserted character in 10,000 runs stops the CRDT choice and triggers evaluation of Yjs. Attachment cost: track transfer volume per user-month in dogfooding. Kill criterion: above 200 MB per user-month on average, implement chunking and Wi-Fi deferral before the hosted service ships. Encryption: if the paid service promises the server cannot read notes, the server cannot merge CRDT text. Decide before the first paying customer whether the server stores opaque encrypted change logs with merging only on devices. Kill criterion: if that design cannot be prototyped in the first two months, drop the promise rather than ship it unmet.\n\nEarly tests: run the sync protocol between two real devices on a local network with no server in the first beta, and have the two developers use it daily. Kill criterion for the design as a whole: if the merged-note banner appears on more than 5 percent of notes edited on two devices in a user-week, or any user reports lost text in a month, stop and reassess before building the hosted service. The overlap detector's window and the 5 percent measure are logged together so a change to one is visible against the other. A fix to any risk that moves its measure past its threshold is a stop, not a tuning exercise. Record each measurement and threshold in a shared log so the decision rests on evidence rather than optimism.",
+          "kept": false
+        }
+      }
+    ],
+    "revisions": 1,
+    "stopped": "rewrite_cut_off",
+    "calls": 5,
+    "costUsd": 0.00924526,
+    "elapsedMs": 77972,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1206,
+  "wordBudget": 900
+}

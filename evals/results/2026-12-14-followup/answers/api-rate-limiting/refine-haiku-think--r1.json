@@ -1,0 +1,191 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:06:00.526Z",
+  "spentUsd": 0.00683606,
+  "outcome": "answered",
+  "text": "Recommendation: enforce a token bucket per customer in each region. The bucket's capacity and refill rate are both set from one quantity, the region's lease of the plan's per-minute allowance (600 to 6,000 requests per minute for paying plans, 60 for free). The lease is a per-minute share: it sets bucket capacity in tokens, and the refill rate is that lease divided by 60 tokens per second. Leases are reissued by a coordinator every 500 ms to one second, each covering the demand expected over the next second, and the sum of all regional leases for a customer never exceeds the plan's per-minute allowance. The regional buckets therefore cannot together admit more than the plan plus the overshoot from sync lag described below. The request path reads and decrements local memory only, so the limiter adds microseconds, well inside the 5 ms budget.\n\nWithin a region, the lease is held once, not once per gateway node. A regional coordinator process owns the lease for each customer and splits it into node-level sub-buckets whose capacities sum to the regional lease. Without this split, a region with N nodes would let a customer spend up to N times its allowance, so the coordinator is required. Sub-buckets are pre-fetched asynchronously: when a node's sub-bucket falls below about 20 percent of its capacity, the node requests a top-up in the background, so the request never waits. If a top-up is late and a sub-bucket empties, the node rejects with 429 rather than blocking, and the coordinator's rebalancing may briefly under-admit when the lease is spread unevenly. A synchronous coordinator call is kept off the request path entirely, with a timeout of about 2 ms, so the worst case added to a request is bounded by that timeout only in the rare case the background refresh fails.\n\nWhy a token bucket suits bursty clients: a 600-token bucket lets a scheduled job spend its whole minute's allowance in two seconds, then refills at 10 tokens per second, so the client is served fully and then throttled smoothly. The alternatives fit worse. A fixed window permits the same burst but allows up to double the limit across a window boundary and resets abruptly. A sliding log is exact but stores a timestamp per request, which is costly at 6,000 requests per minute across three regions. A leaky bucket smooths output by queuing or rejecting the burst, which is the traffic we must accept, and queuing breaks the 5 ms budget. A sliding window counter is cheaper but still approximates and needs shared counts on the hot path.\n\nWhere state lives: the authoritative budget for each customer lives in a small replicated key-value store. Regions never ask it on the request path. Instead, the coordinator in each region reports consumption in batches every 500 ms to one second and receives the next lease in return. Leases follow demand, so a customer whose traffic lands mostly in one region can use most of its quota there rather than being stranded in a fixed one-third share. The store grants leases so that the sum across regions stays within the plan's allowance, pro-rated to the one-second horizon.\n\nWhat this gets wrong, and by how much: because regions see the budget with a lag of one sync interval, a customer that hits all three regions at once can exceed its minute allowance by roughly what it can spend in one interval across regions. For a 6,000-per-minute plan (100 per second) with a one-second lag, that is on the order of 100 extra requests in a tight window, a few percent over a minute if traffic is spread out, and more in a pathological synchronized burst. For a free 60-per-minute client the absolute overshoot is one to three requests, small in absolute terms but large relative to the plan. Under-admission is the opposite risk: a region with stale leases can reject a request the customer is entitled to, so a bursty client may see an early 429. These figures are design bounds, not measurements, and must be checked in load tests.\n\nWhen the state store is slow or unreachable: the request path never waits on it. Each region keeps serving from its current leases. Store calls have a short timeout, around 2 ms, and a circuit breaker, so a slow store cannot slow requests. When leases run out and the store is unavailable, each region falls back to a local allowance equal to its share of the plan, which is the plan divided by three for a three-region customer, and enforces it until the store recovers. The fallback budget is counted per minute and resets on the minute boundary.\n\nOutage overshoot: let L be the tokens a region still held when the store failed, and F the fallback share, set to plan divided by three. In the first outage minute each region can admit at most L plus F, so the excess over the plan is the sum of held leases plus three times F, minus the plan. Since the summed fallback equals the plan, the excess in that minute is exactly the sum of the held leases L across regions, which is at most the plan if every region held a full lease at failure. With leases mostly spent, L is near zero and the excess is near zero. In later minutes each region admits at most F, so the three together admit exactly the plan and add no excess. Excess is therefore confined to the first outage minute. If the fallback window is not aligned to the minute boundary, a region can spend its fallback across two minutes, so a burst straddling the boundary can admit up to about 2F per region in a short window, which should be bounded in fault-injection tests.\n\nFree plans: for a 60-per-minute free client with F of 20 per region, the same arithmetic gives up to 60 extra requests in the worst outage minute if all leases were full at failure, and near zero otherwise. A single-region fallback of the full 60 would admit 180 requests across three regions against a plan of 60, which is 120 extra, so it is rejected; the per-region share of 20 is kept.\n\nFailing closed would instead block legitimate traffic during an infrastructure fault, the outcome the team has been asked to avoid, so fail-open is deliberate. The size of the fallback, and whether it should be lower to trade overshoot for under-admission, is a policy decision the team should set explicitly.\n\nHow clients learn their limits: every response carries the limit, remaining count, and reset time in headers, using the IETF RateLimit draft fields, so well-behaved clients can pace themselves before they are throttled. These values are region-local and can be off by the sync lag. When a bucket is empty, the server returns 429 with a Retry-After value in seconds equal to the time until the next token refills, plus a small random jitter so clients do not retry in lockstep. Clients should honour Retry-After rather than poll. A bursty client that has spent its allowance should wait and should not retry in a tight loop, since each rejected retry still costs the limiter a lookup.\n\nOpen questions: whether burst capacity should be configurable separately from the sustained rate, since the design ties them together; whether region-level headers are worth exposing or only customer-level totals; how the store should be sharded as the customer count grows; how the coordinator's node-level split and pre-fetch threshold should be tuned; and how much lag the team will accept before overshoot becomes a billing or fairness problem. Before rollout, the design needs p99 latency tests against the 5 ms budget, including the background top-up path under load, and fault-injection tests that slow and then kill the store to confirm that the API keeps serving and that overshoot stays within the formulas above.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 843,
+        "costUsd": 0.002168,
+        "latencyMs": 21677,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2058,
+            "outputTokens": 2931,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1730,
+            "costUsd": 0.00168451
+          },
+          "latencyMs": 14144,
+          "attempts": 1,
+          "costUsd": 0.00168451,
+          "findings": [
+            {
+              "where": "Recommendation: \"enforce a token bucket per customer inside each region's gateway processes, with capacity equal to the plan's per-minute allowance\" and \"each gateway node keeps per-customer buckets in memory\"",
+              "problem": "Buckets are placed per gateway node, but a region runs many nodes behind a load balancer, so one customer's requests spread across them. Each node holding a full-plan bucket lets the customer spend up to N times the plan, where N is the node count. The answer's overshoot bound (about 100 requests) assumes one shared bucket per region, which the design does not provide.",
+              "severity": "blocking",
+              "fix": "State that the per-customer budget is held once per region (or that node-level buckets are carved from a region-level lease with capacity summing to the plan), and quantify the worst-case overshoot for the actual node count."
+            },
+            {
+              "where": "\"capacity equal to the plan's per-minute allowance\" applied in each of three regions, versus \"A global budget is shared between regions asynchronously\"",
+              "problem": "If each region's bucket starts with the full plan capacity (600 for a paying plan), a client that bursts across all three regions can spend roughly 3 x 600 = 1,800 requests in two seconds, which is three times the minute allowance. The design only bounds the overshoot to about one sync interval if the lease system caps the regional buckets, and the answer never says that it does.",
+              "severity": "blocking",
+              "fix": "Specify that regional bucket capacity is the regional lease, not the full plan allowance, so that the sum of all regional capacities across regions is bounded by the plan. Then restate the burst and overshoot figures from that bound."
+            },
+            {
+              "where": "\"the customer is served fully\" and the fallback: \"a customer can exceed its total by up to the fallback share times the number of regions\"",
+              "problem": "The fallback share is defined as the equal share of the plan (plan/3 per region). Multiplied by three regions, that is the whole plan, not an overshoot. The stated bound is therefore inconsistent with the design it describes, and the true overshoot during an outage (leases already held plus fallback shares) is never computed.",
+              "severity": "major",
+              "fix": "Give the overshoot during an outage as a formula in terms of the lease size held at the moment of failure and the fallback share, with a numeric example for a 600-per-minute plan and a 60-per-minute free plan, and state how fallback allowances reset each minute."
+            },
+            {
+              "where": "\"Retry-After value in seconds equal to the time until the next token refills, plus a small random jitter\"",
+              "problem": "At 10 tokens per second on a 600-per-minute plan, the next token arrives in about 0.1 s, and Retry-After is an integer count of seconds. The answer does not say how the sub-second value is rounded, so a client may be told to retry at 0 s or 1 s, and the jitter may push it further than the refill time.",
+              "severity": "minor",
+              "fix": "Specify integer rounding (for example rounding up to at least 1 s), the jitter range, and that the value is the time until the bucket can admit one request given the region's current lease."
+            },
+            {
+              "where": "\"A sliding window counter is cheaper but still approximates and needs shared counts on the hot path.\"",
+              "problem": "The answer's own design keeps counts locally per region, so a sliding window counter does not inherently need shared counts on the hot path. The claim is asserted without basis and mischaracterizes the alternative.",
+              "severity": "minor",
+              "fix": "Correct the comparison: state that a sliding window counter can be kept locally with the same lease scheme, and give its actual drawback (approximation at the window edge) rather than an unsupported claim about shared state."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2930,
+            "outputTokens": 2125,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00136627
+          },
+          "latencyMs": 8962,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1177,
+          "costUsd": 0.00136627,
+          "text": "Recommendation: enforce a token bucket per customer in each region, with the regional bucket's capacity set to that region's lease of the plan's per-minute allowance (600 to 6,000 for paying plans, 60 for free) rather than the full allowance, and a refill rate equal to the leased amount divided by 60 per second. The sum of regional leases never exceeds the plan, so the regional buckets together cannot admit more than the plan plus one sync interval of lag. The request path touches only local memory, so the limiter adds microseconds, well inside the 5 ms budget, and no network call to shared storage is ever on the request path.\n\nWithin a region, the budget is held once, not once per gateway node. A regional coordinator process owns the region's lease for each customer and carves it into node-level sub-buckets whose capacities sum to the regional lease. Nodes refresh their sub-buckets from the coordinator every 200 to 500 ms. Without this, a region with N nodes would let a customer spend up to N times its allowance, so the coordinator is required, not optional. Node sub-buckets that run dry are topped up from the coordinator, which may briefly under-admit when the lease is spread unevenly across nodes.\n\nWhy a token bucket suits bursty clients: a 600-token bucket lets a scheduled job spend its whole minute's allowance in two seconds, then refills at 10 tokens per second, so the client is served fully and then throttled smoothly. The alternatives fit worse. A fixed window permits the same burst but allows up to double the limit across a window boundary and resets abruptly. A sliding log is exact but stores a timestamp per request, which is costly at 6,000 requests per minute across three regions. A leaky bucket smooths output by queuing or rejecting the burst, which is the traffic we must accept, and queuing breaks the 5 ms budget. A sliding window counter is cheaper but still approximates and needs shared counts on the hot path.\n\nWhere state lives: the authoritative budget for each customer lives in a small replicated key-value store. Regions do not ask it on every request. Instead, a region leases blocks of tokens sized to its recent demand for the next second or so, and reports consumption back in batches every 500 ms to one second. Leases follow demand, so a customer whose traffic lands mostly in one region can use most of its quota there rather than being stranded in a fixed one-third share. Total leased tokens across regions are bounded by the plan's per-minute allowance, pro-rated to the lease horizon.\n\nWhat this gets wrong, and by how much: because regions see the budget with a lag, a customer that hits all three regions at once can exceed its minute allowance by roughly what it can spend in one sync interval across regions. For a 6,000-per-minute plan (100 per second) with a one-second lag, that is on the order of 100 extra requests in a tight window, a few percent over a minute if traffic is spread out, and more in a pathological synchronized burst. For a free 60-per-minute client the absolute overshoot is one to three requests, small in absolute terms but large relative to the plan. Under-admission is the opposite risk: a region with stale leases can reject a request the customer is entitled to, so a bursty client may see an early 429. These figures are design bounds, not measurements, and should be checked in load tests.\n\nWhen the state store is slow or unreachable: the request path never waits on it. Each region keeps serving from its current leases. Store calls have a short timeout, around 2 ms, and a circuit breaker, so a slow store cannot slow requests. When leases run out and the store is unavailable, each region falls back to a conservative local allowance equal to its share of the plan, which is the plan divided by three for a three-region customer, and enforces it until the store recovers. The fallback is counted per minute, resets on the minute boundary, and is not renewed within a minute once spent.\n\nOutage overshoot is therefore not a fixed multiple of the fallback share. Let L be the tokens a region still held at the moment the store failed, and F the fallback share. Each region can admit at most L plus F in the first minute of the outage, and at most F in each later minute, because the fallback resets each minute. Summed over three regions, the worst-case admission in the outage minute is the sum of held leases plus three times F, and the excess over the plan equals that sum minus the plan. For a 600-per-minute plan with F of 200, if each region held its full lease of 200 at failure, the worst case is 600 plus 600, so up to 600 extra requests, double the plan. With leases mostly spent, L is near zero and the excess is near zero in the first minute, but the bound still grows by up to 600 in any minute only if the store stays down and the regions use fallback in every minute, which the per-minute reset permits. For a 60-per-minute free plan with F of 20, the same arithmetic gives up to 60 extra requests in the worst outage minute, so the free plan should use a single-region fallback of its full allowance where regions are not coordinated.\n\nFailing closed would instead block legitimate traffic during an infrastructure fault, the outcome the team has been asked to avoid, so fail-open is deliberate. The size of the fallback, and whether it should be lower to trade overshoot for under-admission, is a policy decision the team should set explicitly.\n\nHow clients learn their limits: every response carries the limit, remaining count, and reset time in headers, using the IETF RateLimit draft fields, so well-behaved clients can pace themselves before they are throttled. These values are region-local and can be off by the sync lag. When a bucket is empty, the server returns 429 with a Retry-After value in seconds equal to the time until the next token refills, plus a small random jitter so clients do not retry in lockstep. Clients should honour Retry-After rather than poll. A bursty client that has spent its allowance should wait and should not retry in a tight loop, since each rejected retry still costs the limiter a lookup.\n\nOpen questions: whether burst capacity should be configurable separately from the sustained rate, since the design ties them together; whether region-level headers are worth exposing or only customer-level totals; how the store should be sharded as the customer count grows; how the coordinator's node-level split should be tuned; and how much lag the team will accept before overshoot becomes a billing or fairness problem. Before rollout, the design needs p99 latency tests against the 5 ms budget, and fault-injection tests that slow and then kill the store to confirm that the API keeps serving and that overshoot stays within the formulas above.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2656,
+            "outputTokens": 3881,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2454,
+            "costUsd": 0.00221931
+          },
+          "latencyMs": 17815,
+          "attempts": 1,
+          "costUsd": 0.00221931,
+          "findings": [
+            {
+              "where": "\"For a free 60-per-minute client ... the free plan should use a single-region fallback of its full allowance where regions are not coordinated.\"",
+              "problem": "With a full-allowance fallback of 60 in each of three regions, the worst outage minute admits 180 requests against a plan of 60, which is 120 extra. The recommendation triples the worst-case overshoot the answer just calculated for the free plan (60 extra with F of 20), so it contradicts the design's own bound.",
+              "severity": "blocking",
+              "fix": "Keep the per-region fallback share so that the summed fallback equals the plan, or give the figure for the full-allowance option (180 admitted, 120 over) and justify accepting it. Do not present it as an improvement."
+            },
+            {
+              "where": "Within a region... \"Node sub-buckets that run dry are topped up from the coordinator\" and \"no network call to shared storage is ever on the request path\"",
+              "problem": "A node that runs dry makes a synchronous call to the regional coordinator while the request waits, which is a network call on the request path. The answer's claim that the request path only touches local memory is therefore false, and the microsecond latency figure does not cover this case.",
+              "severity": "major",
+              "fix": "State where the top-up happens and bound its latency: either pre-fetch sub-buckets asynchronously before they empty, or price the synchronous coordinator call against the 5 ms p99 budget and say what a node does when that call times out."
+            },
+            {
+              "where": "\"the bound still grows by up to 600 in any minute only if the store stays down and the regions use fallback in every minute\"",
+              "problem": "The answer's own model says later minutes admit at most F per region, so 3F = 600 = plan, giving zero excess per later minute. The claim that the bound grows by up to 600 each minute contradicts that arithmetic. Only the first outage minute carries excess (up to plan-sized held leases plus 3F).",
+              "severity": "major",
+              "fix": "State the cumulative bound correctly: excess is confined to the first outage minute, which is sum(L) plus 3F minus plan, and later minutes add no excess when the fallback is set to plan/3 per region. Then say what changes if the fallback is not aligned to the minute boundary."
+            },
+            {
+              "where": "\"Each region keeps a token bucket with capacity set to that region's lease of the plan's per-minute allowance ... refill rate equal to the leased amount divided by 60 per second\" versus \"a region leases blocks of tokens sized to its recent demand for the next second or so\"",
+              "problem": "The lease is defined two incompatible ways: as a per-minute allowance share that sets both bucket capacity and refill rate, and as a one-second block of tokens. These give very different capacities, so the lag and overshoot bounds cannot be computed from the design as written.",
+              "severity": "major",
+              "fix": "Define the lease unit once, as the quantity that sets bucket capacity and refill rate, and show that the per-region lease sum and the one-second lease horizon give the stated overshoot bound."
+            },
+            {
+              "where": "\"The fallback is counted per minute, resets on the minute boundary, and is not renewed within a minute once spent\" alongside \"enforces it until the store recovers\"",
+              "problem": "The fallback is described as enforced until the store recovers, but also as a per-minute allowance that is not renewed once spent. A store that stays down for several minutes gives two different behaviours, one of which is a hard stop after F per minute and the other an open-ended fallback, so the outage bound depends on which is meant.",
+              "severity": "minor",
+              "fix": "Specify whether the fallback is a per-minute cap, a continuous rate, or both, and state what the region admits during the minute after its fallback is spent."
+            },
+            {
+              "where": "\"The request path touches only local memory, so the limiter adds microseconds\" and \"Leaky bucket ... queuing breaks the 5 ms budget\"",
+              "problem": "A leaky bucket used as a meter does not need to queue, so the claim that the leaky bucket's only option is queuing is inaccurate. Separately, the answer says the design adds microseconds but also requires p99 tests against 5 ms, with no measured basis for the microsecond figure.",
+              "severity": "minor",
+              "fix": "Describe the leaky bucket as a meter that rejects rather than queues, and mark the microsecond figure as an estimate pending the p99 tests."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3722,
+            "outputTokens": 2366,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00156597
+          },
+          "latencyMs": 9388,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1311,
+          "costUsd": 0.00156597,
+          "text": "Recommendation: enforce a token bucket per customer in each region. The bucket's capacity and refill rate are both set from one quantity, the region's lease of the plan's per-minute allowance (600 to 6,000 requests per minute for paying plans, 60 for free). The lease is a per-minute share: it sets bucket capacity in tokens, and the refill rate is that lease divided by 60 tokens per second. Leases are reissued by a coordinator every 500 ms to one second, each covering the demand expected over the next second, and the sum of all regional leases for a customer never exceeds the plan's per-minute allowance. The regional buckets therefore cannot together admit more than the plan plus the overshoot from sync lag described below. The request path reads and decrements local memory only, so the limiter adds microseconds, well inside the 5 ms budget.\n\nWithin a region, the lease is held once, not once per gateway node. A regional coordinator process owns the lease for each customer and splits it into node-level sub-buckets whose capacities sum to the regional lease. Without this split, a region with N nodes would let a customer spend up to N times its allowance, so the coordinator is required. Sub-buckets are pre-fetched asynchronously: when a node's sub-bucket falls below about 20 percent of its capacity, the node requests a top-up in the background, so the request never waits. If a top-up is late and a sub-bucket empties, the node rejects with 429 rather than blocking, and the coordinator's rebalancing may briefly under-admit when the lease is spread unevenly. A synchronous coordinator call is kept off the request path entirely, with a timeout of about 2 ms, so the worst case added to a request is bounded by that timeout only in the rare case the background refresh fails.\n\nWhy a token bucket suits bursty clients: a 600-token bucket lets a scheduled job spend its whole minute's allowance in two seconds, then refills at 10 tokens per second, so the client is served fully and then throttled smoothly. The alternatives fit worse. A fixed window permits the same burst but allows up to double the limit across a window boundary and resets abruptly. A sliding log is exact but stores a timestamp per request, which is costly at 6,000 requests per minute across three regions. A leaky bucket smooths output by queuing or rejecting the burst, which is the traffic we must accept, and queuing breaks the 5 ms budget. A sliding window counter is cheaper but still approximates and needs shared counts on the hot path.\n\nWhere state lives: the authoritative budget for each customer lives in a small replicated key-value store. Regions never ask it on the request path. Instead, the coordinator in each region reports consumption in batches every 500 ms to one second and receives the next lease in return. Leases follow demand, so a customer whose traffic lands mostly in one region can use most of its quota there rather than being stranded in a fixed one-third share. The store grants leases so that the sum across regions stays within the plan's allowance, pro-rated to the one-second horizon.\n\nWhat this gets wrong, and by how much: because regions see the budget with a lag of one sync interval, a customer that hits all three regions at once can exceed its minute allowance by roughly what it can spend in one interval across regions. For a 6,000-per-minute plan (100 per second) with a one-second lag, that is on the order of 100 extra requests in a tight window, a few percent over a minute if traffic is spread out, and more in a pathological synchronized burst. For a free 60-per-minute client the absolute overshoot is one to three requests, small in absolute terms but large relative to the plan. Under-admission is the opposite risk: a region with stale leases can reject a request the customer is entitled to, so a bursty client may see an early 429. These figures are design bounds, not measurements, and must be checked in load tests.\n\nWhen the state store is slow or unreachable: the request path never waits on it. Each region keeps serving from its current leases. Store calls have a short timeout, around 2 ms, and a circuit breaker, so a slow store cannot slow requests. When leases run out and the store is unavailable, each region falls back to a local allowance equal to its share of the plan, which is the plan divided by three for a three-region customer, and enforces it until the store recovers. The fallback budget is counted per minute and resets on the minute boundary.\n\nOutage overshoot: let L be the tokens a region still held when the store failed, and F the fallback share, set to plan divided by three. In the first outage minute each region can admit at most L plus F, so the excess over the plan is the sum of held leases plus three times F, minus the plan. Since the summed fallback equals the plan, the excess in that minute is exactly the sum of the held leases L across regions, which is at most the plan if every region held a full lease at failure. With leases mostly spent, L is near zero and the excess is near zero. In later minutes each region admits at most F, so the three together admit exactly the plan and add no excess. Excess is therefore confined to the first outage minute. If the fallback window is not aligned to the minute boundary, a region can spend its fallback across two minutes, so a burst straddling the boundary can admit up to about 2F per region in a short window, which should be bounded in fault-injection tests.\n\nFree plans: for a 60-per-minute free client with F of 20 per region, the same arithmetic gives up to 60 extra requests in the worst outage minute if all leases were full at failure, and near zero otherwise. A single-region fallback of the full 60 would admit 180 requests across three regions against a plan of 60, which is 120 extra, so it is rejected; the per-region share of 20 is kept.\n\nFailing closed would instead block legitimate traffic during an infrastructure fault, the outcome the team has been asked to avoid, so fail-open is deliberate. The size of the fallback, and whether it should be lower to trade overshoot for under-admission, is a policy decision the team should set explicitly.\n\nHow clients learn their limits: every response carries the limit, remaining count, and reset time in headers, using the IETF RateLimit draft fields, so well-behaved clients can pace themselves before they are throttled. These values are region-local and can be off by the sync lag. When a bucket is empty, the server returns 429 with a Retry-After value in seconds equal to the time until the next token refills, plus a small random jitter so clients do not retry in lockstep. Clients should honour Retry-After rather than poll. A bursty client that has spent its allowance should wait and should not retry in a tight loop, since each rejected retry still costs the limiter a lookup.\n\nOpen questions: whether burst capacity should be configurable separately from the sustained rate, since the design ties them together; whether region-level headers are worth exposing or only customer-level totals; how the store should be sharded as the customer count grows; how the coordinator's node-level split and pre-fetch threshold should be tuned; and how much lag the team will accept before overshoot becomes a billing or fairness problem. Before rollout, the design needs p99 latency tests against the 5 ms budget, including the background top-up path under load, and fault-injection tests that slow and then kill the store to confirm that the API keeps serving and that overshoot stays within the formulas above.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00900406,
+    "elapsedMs": 71986,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1311,
+  "wordBudget": 900
+}

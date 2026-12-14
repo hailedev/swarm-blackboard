@@ -1,0 +1,33 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "alias": "haiku-think",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:08:44.624Z",
+  "elapsedMs": 22271,
+  "spentUsd": 0.0022138,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2695,
+    "usage": {
+      "inputTokens": 1053,
+      "outputTokens": 4217,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 2745,
+      "costUsd": 0.0022138
+    },
+    "latencyMs": 22270,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: run an open-weight model locally on the firm's own hardware for all contracts, and use a hosted API only for contracts whose clients have consented in writing, as an optional quality backstop for the hardest long documents. This split keeps non-consenting clients' text inside the firm, does not make consent routing a single point of failure, and fits the budget with room to spare.\n\nNon-consenting clients: their contract text never leaves the firm's machines. The restriction concerns sharing with third parties, so processing on the firm's own hardware is the firm's own processing, but the firm should get its lawyers to confirm that reading against its client agreements in writing. Each matter carries a consent flag in the document system, and the pipeline fails closed: anything not explicitly flagged as consented is routed only to the local model. Vendor telemetry is disabled, the machine has no outbound route for document content, and access to summaries follows the existing matter permissions.\n\nCost model, with assumptions visible. Volume is 300 contracts a month averaging 40 pages, at about 650 tokens per page, so about 26,000 input tokens per contract and about 7.8 million input tokens a month. Each summary is about 1,500 output tokens, so about 0.45 million output tokens. Hosted pricing is assumed at 3 dollars per million input tokens and 15 dollars per million output tokens, giving about 30 dollars a month; doubling for retries, re-runs and chunking gives about 60 dollars. The API backstop is assumed to cover 30 percent of volume, about 20 dollars a month. Local hardware is a single workstation with a 24 GB to 48 GB GPU at about 3,500 dollars all-in, amortised over 36 months to about 97 dollars a month. Power is about 400 watts for roughly 20 active hours a month, about 2 dollars. Open-source model and runner cost nothing; a maintenance and spares reserve of 40 dollars a month is included. The total is about 160 dollars a month, inside the 300 dollar limit with about 140 dollars of headroom. Staff time is not a cash line in this budget, but the firm should record it, since one day a week is a real constraint.\n\nQuality checks before anyone relies on a summary. Before go-live, build a gold set of about 50 contracts across the firm's common types. Two lawyers independently extract a fixed field list (parties, effective and expiry dates, renewal and notice periods, termination rights, liability caps, indemnities, governing law, payment terms, exclusivity, data protection terms), recording the page for each. Score the model against that set, with a target of at least 95 percent field accuracy and zero unsupported claims. Every summary must cite page numbers, and a simple script checks that each quoted phrase appears verbatim in the source and that every date parses. Failing items go to human review. In operation, a lawyer reviews a random 5 percent sample each week plus every summary the automated checks flag, and the gold set is rerun whenever the model, runner or prompt changes. Summaries are aids to review, not replacements for reading the clauses that matter most, which are always checked against source.\n\nWhat would change the recommendation. Volume above roughly 1,000 contracts a month, or page counts growing sharply, would push the local queue past an overnight window and require a second GPU or a larger API share. A high consent rate makes a pure API setup simpler and cheaper, and the firm should move to it for consented matters. A local model that falls short of the gold-set target, even after prompt and chunking work, pushes more work to the API for consented clients, though non-consenting contracts still need a local answer or manual handling. Model prices matter in both directions: a fivefold API price cut favours API-only for consented work, while a price rise strengthens the local case.\n\nHow the firm would notice. A monthly dashboard should show contract counts, tokens and API invoices, GPU hours, queue wait, the share of contracts with a consent flag set, the sampling error rate, and staff hours spent. Trigger points: queue wait over 24 hours in two consecutive months; sampled error rate above 5 percent for two weeks; API spend above 150 dollars a month; staff time above one day a week for a month; or any consent flag found missing or wrong. Hardware failure is a known risk for a single machine: the fallback is to hold non-consenting contracts in queue and send consented ones to the API until repairs are done, and a maintenance contract with a local vendor should be arranged up front given that the staff member is not a software engineer.",
+  "words": 779
+}

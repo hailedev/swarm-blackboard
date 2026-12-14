@@ -1,0 +1,33 @@
+{
+  "problemId": "mobile-release-cadence",
+  "alias": "haiku-think",
+  "run": 2,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:15:49.952Z",
+  "elapsedMs": 17413,
+  "spentUsd": 0.0015002000000000001,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 987,
+      "outputTokens": 2803,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 1125,
+      "costUsd": 0.0015002000000000001
+    },
+    "latencyMs": 17412,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: move to a fixed two-week release train with a rotating release manager, a staged rollout on both platforms, server-controlled feature flags for anything risky, and a hotfix path that usually avoids a new build altogether. Releases should go out on a calendar date, not when things feel ready, so the rhythm becomes routine and the team stops negotiating ship dates.\n\nWhy two weeks: each release needs up to three days of review, plus room for one rejection and resubmission, which can add another three to four days. A two-week cycle gives the review loop real slack, so a rejection costs days rather than the whole release. Weekly trains would mean a submission every week for six people with no QA, which is more overhead than this team can carry without heroics. Monthly or slower, which is roughly today's pattern, makes each batch large and risky, and large batches are what turn releases into events. Two weeks keeps batches small enough that a problem is traceable to a short list of changes.\n\nThe cadence works like this. On Monday of week one, cut a release branch and freeze scope. On Tuesday, submit the build to both stores. Review runs during the week, and the release goes out with a phased rollout as soon as approval arrives, which is normally by the following Monday. Anything not ready by the cut moves to the next train. Changes are never added after the cut except fixes, so the freeze is what makes the schedule hold. The release manager role rotates among the six engineers each cycle, with a written checklist, so the job does not depend on one person's memory.\n\nStaged rollout is the main way to stop users seeing bugs. On Android, release to 5 percent, then 20, 50 and 100 percent, pausing at each step for about a day. On iOS, use phased release, which Apple spreads over seven days, and watch the same signals. At each step, check crash-free sessions and key funnel events against the previous release. If either drops past a threshold agreed in advance, halt the rollout. A halt on a staged rollout is immediate and reaches no further users, which is the single biggest reduction in harm available without more people.\n\nFeature flags: a change goes behind a flag when it is user-visible and not yet finished, when it touches a critical path such as login, onboarding, payments or notifications, when it depends on a backend change that might be altered or rolled back, or when its failure would be expensive to undo by build. A change does not need a flag when it is a copy fix, a well-tested bug fix, an internal refactor, a dependency update, or an analytics change that has no user effect. Every flag needs an owner, a default state, a one-line description of what turning it off does, and an expiry date no more than six weeks out, with a ticket to remove the code path. Flags should be evaluated from a remote config service the team controls, so toggling one does not need a store review.\n\nHotfixes become rarer and faster by two routes. Rarer: the flag rule and staged rollout should catch most regressions before they reach the full user base, and the release checklist should include a short crash and regression pass on the release branch. Faster: most urgent problems in a flagged feature can be mitigated by turning the flag off, which takes minutes and needs no build. For defects outside flags, cut the fix from the release branch and request expedited review for crashes or data-loss issues only, because Apple and Google grant it sparingly and the team should not assume it. Where a fix is truly urgent and expedited review is refused, the team still ships the normal way, so the honest expectation is that a hotfix that needs a new build still takes one to three days, while a flag-based mitigation takes hours.\n\nMeasuring success in three months needs a baseline, and today's numbers are roughly these: release interval of three to five weeks, about one in four releases followed by a hotfix, and two days for a hotfix to reach users. Targets at three months: at least 90 percent of trains ship on their scheduled date; hotfix rate below 10 percent of releases; median time from detecting a serious problem to mitigation (flag off or rollout halted) under four hours; and the count of user-visible bugs that a staged rollout would have caught, reviewed monthly in a short log. Add a one-question survey each cycle asking the team to rate release stress from one to five, and expect that score to fall if the process is working.\n\nCaveats: two-week trains will slip when review rejects a build, so the team should agree in advance that a slipped train moves to the next one rather than adding a rush. Holidays and store backlogs can stretch a cycle, and the cadence should be reviewed after the first three releases. Flags add code paths, so expired flags must be removed or the codebase accumulates risk. The rotating release manager needs protected time, perhaps a lighter feature load during that cycle, or the role becomes the new source of stress.\n\nOpen questions for the founders: does the current analytics or crash tool support per-version crash-free rates and rollout halts, and if not, which tool will be adopted within the existing budget? Can the backend host a remote config service without a platform team, or should a managed flag service be used? Has the team checked its eligibility for expedited review with each store? The answers to these determine whether the stage gates and mitigation targets above are realistic in the first month, and they should be settled before the first train is cut.",
+  "words": 967
+}

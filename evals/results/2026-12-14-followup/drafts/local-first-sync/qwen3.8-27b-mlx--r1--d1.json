@@ -1,0 +1,33 @@
+{
+  "problemId": "local-first-sync",
+  "alias": "qwen3.8-27b-mlx",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T09:34:09.622Z",
+  "elapsedMs": 46874,
+  "spentUsd": 0,
+  "text": "Recommend local-first storage using an embedded transactional document database that supports operational transformation or conflict-free replicated data types, such as TinyS3 or a local instance of Automerge, paired with a local filesystem for attachments. This structure ensures every edit is an immutable operation, allowing the app to remain fully functional offline. The on-device format is versioned and self-describing, meaning it contains enough metadata to reconstruct its own schema during future updates. This choice directly satisfies the requirement for seamless offline usage and sets the foundation for server-less sync today and server-backed sync later without manual data migration.\n\nReject SQLite for primary note storage because it operates on full-row updates rather than granular operations. While excellent for structured queries, resolving two simultaneous edits to the same paragraph in SQLite typically requires last-write-wins or complex custom merge logic that risks data loss. Reject cloud-first sync like Firebase or Supabase as the initial architecture because they mandate network connectivity for critical operations, violating the offline mandate. Additionally, their schemas are tightly coupled to cloud providers, making a future transition to a custom hosted service a painful data extraction exercise rather than a natural evolution.\n\nFor concurrent edits, the system uses a logical clock or vector clock to order operations. When two devices edit the same note offline, each generates a unique identifier and sequence number for its changes. Upon reconnection, the sync engine compares these logs. If edits do not overlap textually, they merge automatically. If they overlap, the system applies a deterministic merge algorithm that preserves all text but may create minor structural artifacts. The user sees a subtle visual indicator, such as a brief highlight or a dedicated conflict banner, showing that a merge occurred. The text is never deleted; instead, the conflicting segments are adjacent, allowing the user to review and rearrange them if desired.\n\nTo transition from no server to a hosted sync service without user migration, the app architecture must treat the sync layer as a pluggable module. Today, the sync module is a local no-op or peer-to-peer protocol. Tomorrow, it becomes a client for the team’s new server. Because the on-device storage format is identical in both phases, existing users do not need to migrate. When they enable the new sync feature, the app simply points its existing local operation log to the new endpoint. The server ingests the log, replays it to establish its state, and then streams future operations. Users notice nothing except a new toggle to connect their account.\n\nThe first major risk is operational transformation complexity. Merging concurrent edits on rich text or attachments up to 10 MB can lead to unbounded log growth or subtle merge bugs that corrupt data. To find out early, the team should implement a comprehensive automated test suite that simulates thousands of concurrent edit scenarios on both devices. They should also monitor log sizes in beta builds, ensuring that operation logs do not grow indefinitely without compaction. Early detection of log bloat or merge failures in these tests prevents data corruption from reaching production users.\n\nThe second risk is attachment storage and transfer costs. Storing 10 MB files locally is trivial, but syncing them via a future server introduces bandwidth and storage expenses that can scale unpredictably. The team might underestimate the cost of transferring large attachments frequently. To find out early, they should instrument the app to measure attachment transfer frequency and size in beta. They should also prototype the server-side storage layer with a simulated workload to estimate monthly costs per active user. If costs exceed projections, they can introduce attachment compression or external storage links before launch.\n\nThe third risk is user confusion during conflict resolution. Even with a non-destructive merge, users may not understand why their text appears in an unexpected order. This can erode trust in the app’s reliability. To find out early, the team should conduct usability tests with a prototype of the conflict UI. Observing real users attempt to resolve a merged conflict reveals whether the visual indicators are clear or confusing. If users struggle, the team can refine the UI to provide a more explicit diff view or a one-click revert to a specific version, ensuring the conflict resolution remains intuitive.\n\nThe fourth risk is the scalability of the sync protocol. Peer-to-peer sync may work for small groups but could fail if the team pivots to a server model with high concurrency. To find out early, the team should stress-test their local sync engine with simulated high-volume operations. They should also design the sync protocol to be agnostic of the transport layer, ensuring that switching from peer-to-peer to server-backed sync does not require rewriting the core merge logic. This decoupling ensures that the system can scale without architectural disruption, protecting the investment made in the initial development phase.\n\nFinally, the team must ensure that the on-device storage remains compatible with future operating system versions. If the storage format becomes too tightly coupled to a specific OS version, future updates could break local data. To find out early, they should run the app on multiple OS versions in continuous integration. They should also maintain a clear upgrade path for the storage schema, allowing the app to automatically migrate local data when a new version is installed. This ensures that users never lose their notes due to OS updates, maintaining the core promise of local-first reliability across all platforms.",
+  "words": 898,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.8:27b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 535,
+      "outputTokens": 1091,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 46874,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

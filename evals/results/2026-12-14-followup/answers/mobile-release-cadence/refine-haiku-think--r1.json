@@ -1,0 +1,179 @@
+{
+  "problemId": "mobile-release-cadence",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:03:56.421Z",
+  "spentUsd": 0.00674083,
+  "outcome": "answered",
+  "text": "Recommendation: move to a fixed two-week release train with a Monday cut day, a Tuesday submission day, and a staged rollout on both platforms. Make feature flags the main way to disable a bad change when that change was flagged, so those incidents no longer wait for a new binary to clear review. This keeps releases routine, reduces hotfixes at their source, and gives the team a measurable target for three months. Flags will not cover every incident, so they are one lever among several.\n\nCadence: two weeks is long enough to absorb review of one to three days, plus a possible rejection, without heroics, and short enough that no change waits a month. A weekly train leaves almost no slack, since one rejection pushes a release into the next cycle. A three-week train gives more buffer but makes batches large, and large batches are what make releases stressful and hard to diagnose. The fixed calendar also makes the release manager role predictable. Rotate that role among the six engineers each cycle so no one person carries the process.\n\nStandard cycle, with days counted from the Monday cut in week one. Monday: cut the release branch, freeze scope, and hold the flag review. Tuesday morning: half-day regression pass and smoke test on both platforms. Tuesday afternoon: submit to the App Store and Google Play. Wednesday to Friday of week one: review, typically one to three days. If both stores approve, the build is available by Friday of week one. The iOS phased release (seven days) starts at availability and ends by the following Friday. The Android ramp starts at 1 percent on availability, moves to 5 percent after two days, 20 percent after four, 50 percent after six, and 100 percent after about ten days. Both rollouts finish before the next cut on Monday of week three.\n\nRejection case: suppose the App Store rejects the build on Wednesday of week one. The fix and resubmission happen on Thursday, and review of one to three days puts availability between Friday of week one and Monday of week two. The iOS phased release then runs to about Monday of week three, and the Android ramp finishes earlier. Because the next submission is on Tuesday of week three, the rollout ends before the next review starts, so cycles do not overlap in the store queue. If a rejection slips further, the release manager decides whether to hold the next cut or ship the next cycle with the previous rollout still running. The rule is that a rollout still under 50 percent at the next cut is halted or completed before the next build is submitted.\n\nHotfix path: there are two levers. The first makes hotfixes rarer: the staged rollout lets the team halt a bad build while it reaches a small share of users, and a halt in the console needs no review. The second makes binary hotfixes faster: keep a hotfix branch cut from the last release tag, and request expedited review from Apple only for crash or data-loss bugs. The problem gives the same one-to-three-day window for both stores, so assume a binary hotfix takes about as long as today's two days to reach users plus review time. The gain comes mainly from needing binaries less often.\n\nFlag kill switch: where a change was behind a flag, the team turns it off from remote config in minutes with no review. This assumes the app already has a remote config service, which must be confirmed first. If it does not, building or adopting one is the first task of cycle one, with a named owner and a target date before the first train departs. Until then the hotfix path is the staged rollout plus the hotfix branch, with no flag mitigation. Also confirm whether backend changes deploy on their own schedule, because a flag only protects against app-side risk unless backend changes are reversible too.\n\nFeature flag rule: put a change behind a flag when it is a new user-visible feature, touches a critical flow such as sign-in, onboarding, checkout or payments, changes a backend contract the app depends on, is hard to reverse by rolling back a build, or will take more than one release to finish. Do not flag copy changes, fixes to clearly broken behaviour, dependency or configuration updates, internal refactors, or changes that are trivially reversible within the same release. Every flag needs an owner, a default-off state, and a removal date no more than two releases away. Review open flags at each cut day and delete those that have finished their job.\n\nCaveats: the team has no dedicated QA, so flags and staged rollouts are a safety net, not a substitute for testing the release branch. Flags are not expected to remove most hotfixes. Estimate their effect from the last six months of incidents: sort each into flaggable or not, and record the share a flag would have mitigated. Until that figure is known, treat the claim that flags make hotfixes rare as a hypothesis to test. Expect the first cycle to run slower while the team learns the checklist.\n\nMeasuring success in three months: record the baseline now, which is releases every three to five weeks with about one in four followed by a hotfix taking two days to reach users. Track on-schedule releases, targeting at least nine of ten cycles shipped within the planned week. Track binary hotfix rate, targeting fewer than one release in ten needing a new binary, reported separately from incidents mitigated by a flag or halt. Track time to mitigate, from detection to users no longer affected, split by method, targeting a median under four hours for flag and halt mitigations. Track the share of releases completing their staged rollout without a halt, and crash-free sessions per release, which should hold or improve. Track review rejections per submission to see whether review is becoming a bottleneck. Run a short monthly survey asking whether release week feels stressful.\n\nInterpreting the result: three months at a two-week cadence gives only about six releases, so one hotfix moves the hotfix rate by around 17 percentage points. Treat the numbers as directional and look for a clear trend. If on-schedule releases and flag mitigation time hit target but the binary hotfix rate does not fall, the flag rule is probably too loose or too narrow for the incidents seen, and should be revisited against the incident sort. If the hotfix rate falls but releases slip, the train is too tight and the team should consider three weeks. If the process and the stress survey look good, keep the design and review it again at six months.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 919,
+        "costUsd": 0.0015007,
+        "latencyMs": 16941,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2062,
+            "outputTokens": 2424,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1321,
+            "reasoningTokens": 1256,
+            "costUsd": 0.001583325
+          },
+          "latencyMs": 11826,
+          "attempts": 1,
+          "costUsd": 0.001583325,
+          "findings": [
+            {
+              "where": "Recommendation: \"make feature flags the primary way to disable a bad change so that most incidents no longer wait for a new binary\" and Hotfix path: \"for most incidents the fix is not a new binary at all\"",
+              "problem": "The claim that most incidents can be fixed by a flag is unsupported. The flag rule itself excludes copy changes, broken-behaviour fixes, config and dependency updates, refactors, and trivially reversible changes, so a large share of bugs will never be behind a flag. The answer never estimates what share of incidents are flaggable.",
+              "severity": "major",
+              "fix": "Estimate from past incidents what share were in flaggable changes, or state that the share is unknown. Scale the claim that flags make hotfixes rare to match, and make the three-month measure distinguish flag-mitigated incidents from binary-mitigated ones."
+            },
+            {
+              "where": "Caveats: \"Check whether the app already has a remote config service; if not, adding one is the largest up-front cost\" versus the Recommendation and Hotfix path, which rely on the flag kill switch that \"turns it off from remote config in minutes\"",
+              "problem": "The headline mitigation depends on remote config, which may not exist, yet the cadence and first-cycle plan never budget for building it. With six engineers, no QA and no platform team, this is the main dependency of the plan and it is left as an open question.",
+              "severity": "major",
+              "fix": "State whether remote config exists. If it does not, include building it (or choosing a service) in the first cycle's plan with an owner and date, and say how the hotfix path works until it is in place."
+            },
+            {
+              "where": "Hotfix path: \"Google Play review is typically quicker than Apple's, so Android hotfixes should usually arrive within a day.\"",
+              "problem": "This is asserted without basis. The problem states that app-store review takes one to three days for every release, and the answer gives no source for Google Play being faster. The Android hotfix timing it promises is therefore not supported.",
+              "severity": "major",
+              "fix": "Use the problem's stated one-to-three-day review window for both stores, or cite evidence for a faster Google Play review. Restate the Android hotfix time accordingly and do not promise it arrives within a day unless that is verified."
+            },
+            {
+              "where": "Measuring success: \"First, on-schedule releases: target at least nine of ten cycles shipped within the planned week\"",
+              "problem": "Three months at a two-week cadence gives about six releases, as the answer itself says. A target of nine of ten cycles cannot be assessed on six cycles, and six cycles cannot show a 10 percent failure rate in any meaningful way.",
+              "severity": "minor",
+              "fix": "Set on-schedule and hotfix targets in terms of the number of releases the measurement window actually contains, or measure over a longer window, and state the threshold in whole releases."
+            },
+            {
+              "where": "Cadence: \"submit on Tuesday, and aim for store availability by the end of week two\" alongside the staged rollout \"phased release over seven days\"",
+              "problem": "The cadence assumes a release is delivered at store availability, but the iOS phased release runs seven days and the Android rollout is staged, so full user reach comes roughly a week after availability. The answer does not say how this affects the window in which a bad release is caught, or how the fixed calendar treats the next cycle's cut while the previous rollout is still running.",
+              "severity": "minor",
+              "fix": "State when a release counts as shipped (availability or full rollout) and how the next cycle's cut day interacts with a rollout still in progress, including what happens if a halt is needed during it."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2869,
+            "outputTokens": 1931,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1077,
+            "reasoningTokens": 0,
+            "costUsd": 0.001387025
+          },
+          "latencyMs": 7852,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1112,
+          "costUsd": 0.001387025,
+          "text": "Recommendation: move to a fixed two-week release train with a cut day, a review-submission day, and a staged rollout on both platforms. Make feature flags the main way to disable a bad change when the change was flagged, so those incidents no longer wait for a new binary to clear review. This keeps releases routine, reduces the hotfix problem at its source, and gives the team a measurable target for three months. Flags will not cover every incident, so the plan treats them as one lever among several rather than a universal fix.\n\nCadence: two weeks is long enough to absorb the review process without heroics and short enough that no change waits a month. Review takes one to three days, and a rejection can add a further one to three days plus a fix. A weekly train would leave almost no slack: one rejection would push a release into the next cycle and the team would be negotiating every week. A three-week train gives more buffer but keeps batches large, and large batches are what make releases feel stressful and hard to diagnose. Two weeks works as follows: cut the release branch on Monday of week one, run a half-day regression pass and smoke test on the two platforms, submit on Tuesday, and allow for review of one to three days on both stores, aiming for availability by the end of week two. The fixed calendar makes the release manager role predictable. Rotate the release manager among the six engineers each cycle so that no one person carries the process.\n\nHotfix path: there are two levers and they do different things. The first makes hotfixes rarer: a staged rollout on iOS (phased release over seven days) and on Android (start at 1 percent, then 5, 20, 50, 100) means a bad build reaches a small share of users before most of them, and the team can halt the rollout in the console. The second makes hotfixes faster for cases that still need a binary: keep a hotfix branch cut from the last release tag, and request expedited review from Apple for crash or data-loss bugs, which should be used sparingly. The problem gives the same one-to-three-day review window for both stores, so the plan does not assume Android hotfixes are faster. A binary hotfix should therefore be assumed to take about as long as today's two days to users plus review time, and the gain comes from making binaries needed less often.\n\nThe flag kill switch is the second main change. Where a change was behind a flag, the team turns it off from remote config in minutes and no review is needed. Flags do not cover everything. The flag rule below excludes copy changes, clearly broken behaviour, configuration and dependency updates, refactors and trivially reversible changes, and some of those will still need a binary. The team should therefore not expect flags to remove most hotfixes. Its first estimate should come from the last six months of incidents: sort each into flaggable or not, and record what share would have been mitigated by a flag. Until that figure is known, the claim that flags make hotfixes rare should be read as a hypothesis to test.\n\nFeature flag rule: put a change behind a flag when it is a new user-visible feature, touches a critical flow such as sign-in, onboarding, checkout or payments, changes a backend contract the app depends on, is hard to reverse by rolling back a build, or will take more than one release to finish. Do not flag copy changes, fixes to clearly broken behaviour, dependency or configuration updates, internal refactors, or changes that are trivially reversible within the same release. Every flag needs an owner, a default-off state, and a removal date no more than two releases away. Flags are not free: each adds a code path to test, and stale flags become debt, so the team should review open flags at each cycle's cut day and delete any that have finished their job.\n\nDependency: the flag kill switch assumes the app already has a remote config service. The team must check this first. If it does not, building or adopting one is the largest up-front cost and the first task of the first cycle. It should have a named owner and a target date before the first train departs, and until it exists the hotfix path is the staged rollout plus the hotfix branch, with no flag-based mitigation. Also confirm whether backend changes deploy on their own schedule, because a flag only protects against app-side risk unless backend changes are also reversible.\n\nCaveats: the team has no dedicated QA, so flags and staged rollouts are a safety net, not a substitute for testing the release branch. Expect the first cycle to be slower than later ones while the team learns the checklist.\n\nMeasuring success in three months: record the baseline now. Today the team ships every three to five weeks, and roughly one release in four is followed by a hotfix that takes two days to reach users. Track these measures over the next three months. First, on-schedule releases: target at least nine of ten cycles shipped within the planned week. Second, binary hotfix rate: target fewer than one release in ten needing a new binary, reported separately from incidents mitigated by a flag or halt, so the team can see how much of the effect comes from each lever. Third, time to mitigate a bad change, from detection to users no longer affected, split by method: target a median under four hours for flag and halt mitigations. Fourth, share of releases that complete their staged rollout without a halt, and crash-free sessions per release, which should hold or improve. Fifth, review rejections per submission, to see whether review is becoming a bottleneck. Sixth, a short monthly team survey asking whether release week feels stressful, to test the goal of routine rather than heroics.\n\nInterpreting the result: three months at a two-week cadence gives only about six releases, so a single hotfix moves the hotfix rate by around 17 percentage points. Treat the numbers as directional and look for a clear trend rather than a precise figure. If on-schedule releases and flag mitigation time hit target but the binary hotfix rate does not fall, the flagging rule is probably too loose or too narrow for the incidents seen, and should be revisited against the incident sort. If the hotfix rate falls but releases slip, the train is too tight and the team should consider three weeks. If the process and the stress survey look good, keep the design and review it again at six months.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2394,
+            "outputTokens": 3128,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2198,
+            "costUsd": 0.0018166100000000002
+          },
+          "latencyMs": 15016,
+          "attempts": 1,
+          "costUsd": 0.0018166100000000002,
+          "findings": [
+            {
+              "where": "Cadence paragraph: \"submit on Tuesday, and allow for review of one to three days on both stores, aiming for availability by the end of week two\"",
+              "problem": "The timeline does not fit the stated steps. A Tuesday submission in week one with 1-3 days of review should be available by the end of week one, so the claimed end-of-week-two target is unexplained. Worse, the iOS 7-day phased release and the Android 1/5/20/50/100 ramp both start only after availability, so they run into week three while the next cut is on Monday of week three. The answer never shows where the rejection buffer, the rollout overlap with the next cycle, or the half-day regression pass sit.",
+              "severity": "major",
+              "fix": "Give a day-by-day calendar for one cycle that places submission, the 1-3 day review window, a rejection-and-resubmit case, the full phased rollout on each platform, and the next cut. Show whether the rollout overlaps the next cycle and how that is handled."
+            },
+            {
+              "where": "Hotfix path: \"A binary hotfix should therefore be assumed to take about as long as today's two days to users plus review time\"",
+              "problem": "The problem states that today's two-day delay to users already comes from the review queue, so adding review time on top double counts it. The assumed hotfix timing is therefore not what the problem's figures support, and the answer does not say what a hotfix's time to users actually is.",
+              "severity": "minor",
+              "fix": "State the hotfix time to users once, consistently with the problem's figure (about two days including review, or 1-3 days of review plus propagation), and use that same figure in the time-to-mitigate comparison."
+            },
+            {
+              "where": "Measuring success: \"crash-free sessions per release, which should hold or improve\"",
+              "problem": "The criterion is to hold or improve crash-free sessions, but the answer gives no baseline for this measure. The record-the-baseline instruction covers only the release cadence and hotfix rate, so the team cannot tell whether crash-free sessions held without a current figure.",
+              "severity": "minor",
+              "fix": "Name the current crash-free session rate as part of the baseline recorded now, and state how it is computed per release so the three-month comparison is like for like."
+            },
+            {
+              "where": "Measuring success: \"median under four hours for flag and halt mitigations\"",
+              "problem": "The four-hour target is asserted without basis. With about six releases in three months, and only some of them flagged, the team may have very few flag or halt mitigations to take a median over, and a median of one or two events is not meaningful. The answer also says the figures are directional, which conflicts with a hard numeric target on a tiny sample.",
+              "severity": "minor",
+              "fix": "State the expected number of flag and halt mitigations in three months, say how the target will be judged when the sample is small, and explain why four hours is a reasonable bar given detection and remote-config propagation time."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2791,
+            "outputTokens": 3328,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1345,
+            "costUsd": 0.00195387
+          },
+          "latencyMs": 14357,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1111,
+          "costUsd": 0.00195387,
+          "text": "Recommendation: move to a fixed two-week release train with a Monday cut day, a Tuesday submission day, and a staged rollout on both platforms. Make feature flags the main way to disable a bad change when that change was flagged, so those incidents no longer wait for a new binary to clear review. This keeps releases routine, reduces hotfixes at their source, and gives the team a measurable target for three months. Flags will not cover every incident, so they are one lever among several.\n\nCadence: two weeks is long enough to absorb review of one to three days, plus a possible rejection, without heroics, and short enough that no change waits a month. A weekly train leaves almost no slack, since one rejection pushes a release into the next cycle. A three-week train gives more buffer but makes batches large, and large batches are what make releases stressful and hard to diagnose. The fixed calendar also makes the release manager role predictable. Rotate that role among the six engineers each cycle so no one person carries the process.\n\nStandard cycle, with days counted from the Monday cut in week one. Monday: cut the release branch, freeze scope, and hold the flag review. Tuesday morning: half-day regression pass and smoke test on both platforms. Tuesday afternoon: submit to the App Store and Google Play. Wednesday to Friday of week one: review, typically one to three days. If both stores approve, the build is available by Friday of week one. The iOS phased release (seven days) starts at availability and ends by the following Friday. The Android ramp starts at 1 percent on availability, moves to 5 percent after two days, 20 percent after four, 50 percent after six, and 100 percent after about ten days. Both rollouts finish before the next cut on Monday of week three.\n\nRejection case: suppose the App Store rejects the build on Wednesday of week one. The fix and resubmission happen on Thursday, and review of one to three days puts availability between Friday of week one and Monday of week two. The iOS phased release then runs to about Monday of week three, and the Android ramp finishes earlier. Because the next submission is on Tuesday of week three, the rollout ends before the next review starts, so cycles do not overlap in the store queue. If a rejection slips further, the release manager decides whether to hold the next cut or ship the next cycle with the previous rollout still running. The rule is that a rollout still under 50 percent at the next cut is halted or completed before the next build is submitted.\n\nHotfix path: there are two levers. The first makes hotfixes rarer: the staged rollout lets the team halt a bad build while it reaches a small share of users, and a halt in the console needs no review. The second makes binary hotfixes faster: keep a hotfix branch cut from the last release tag, and request expedited review from Apple only for crash or data-loss bugs. The problem gives the same one-to-three-day window for both stores, so assume a binary hotfix takes about as long as today's two days to reach users plus review time. The gain comes mainly from needing binaries less often.\n\nFlag kill switch: where a change was behind a flag, the team turns it off from remote config in minutes with no review. This assumes the app already has a remote config service, which must be confirmed first. If it does not, building or adopting one is the first task of cycle one, with a named owner and a target date before the first train departs. Until then the hotfix path is the staged rollout plus the hotfix branch, with no flag mitigation. Also confirm whether backend changes deploy on their own schedule, because a flag only protects against app-side risk unless backend changes are reversible too.\n\nFeature flag rule: put a change behind a flag when it is a new user-visible feature, touches a critical flow such as sign-in, onboarding, checkout or payments, changes a backend contract the app depends on, is hard to reverse by rolling back a build, or will take more than one release to finish. Do not flag copy changes, fixes to clearly broken behaviour, dependency or configuration updates, internal refactors, or changes that are trivially reversible within the same release. Every flag needs an owner, a default-off state, and a removal date no more than two releases away. Review open flags at each cut day and delete those that have finished their job.\n\nCaveats: the team has no dedicated QA, so flags and staged rollouts are a safety net, not a substitute for testing the release branch. Flags are not expected to remove most hotfixes. Estimate their effect from the last six months of incidents: sort each into flaggable or not, and record the share a flag would have mitigated. Until that figure is known, treat the claim that flags make hotfixes rare as a hypothesis to test. Expect the first cycle to run slower while the team learns the checklist.\n\nMeasuring success in three months: record the baseline now, which is releases every three to five weeks with about one in four followed by a hotfix taking two days to reach users. Track on-schedule releases, targeting at least nine of ten cycles shipped within the planned week. Track binary hotfix rate, targeting fewer than one release in ten needing a new binary, reported separately from incidents mitigated by a flag or halt. Track time to mitigate, from detection to users no longer affected, split by method, targeting a median under four hours for flag and halt mitigations. Track the share of releases completing their staged rollout without a halt, and crash-free sessions per release, which should hold or improve. Track review rejections per submission to see whether review is becoming a bottleneck. Run a short monthly survey asking whether release week feels stressful.\n\nInterpreting the result: three months at a two-week cadence gives only about six releases, so one hotfix moves the hotfix rate by around 17 percentage points. Treat the numbers as directional and look for a clear trend. If on-schedule releases and flag mitigation time hit target but the binary hotfix rate does not fall, the flag rule is probably too loose or too narrow for the incidents seen, and should be revisited against the incident sort. If the hotfix rate falls but releases slip, the train is too tight and the team should consider three weeks. If the process and the stress survey look good, keep the design and review it again at six months.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00824153,
+    "elapsedMs": 65992,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1111,
+  "wordBudget": 900
+}

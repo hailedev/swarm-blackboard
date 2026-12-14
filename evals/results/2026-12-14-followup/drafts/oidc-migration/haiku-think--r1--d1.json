@@ -1,0 +1,33 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku-think",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:06:21.701Z",
+  "elapsedMs": 21173,
+  "spentUsd": 0.0019966,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1016,
+      "outputTokens": 3790,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 1957,
+      "costUsd": 0.0019966
+    },
+    "latencyMs": 21172,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: migrate in stages behind feature flags, using the identity provider's (IdP) bulk import for bcrypt hashes where supported and its credential-migration hook as a fallback. The monolith keeps its own login and sessions as the authoritative path until a late, deliberate point of no return. Every step before that is a flag flip or an additive change, so any step can be undone within an hour. Plan for about 11 to 12 weeks of part-time work by three engineers, with the last two weeks used for soak and cleanup.\n\nWeeks 1-2, discovery and decisions. Confirm in writing that the IdP accepts existing bcrypt hashes unchanged, including the $2a/$2b prefix, cost factor, and handling of passwords over 72 bytes. Choose a stable subject identifier and decide how usernames map to IdP accounts. Inventory every consumer of the monolith's session cookie, including mobile clients, internal tools, and API tokens. End state: nothing user-visible has changed, and the decisions are documented.\n\nWeeks 2-4, build the seams. Put a small AuthProvider interface in front of the existing login, session creation, and logout code, with the current local implementation as the only one active. Add an internal, authenticated verify endpoint that checks a username and password against bcrypt and returns identity claims. Stand up the IdP tenant, OIDC client, redirect URIs, and a staging environment. End state: behaviour is identical in production; the OIDC path exists but is switched off.\n\nWeeks 4-6, bulk credential import and pilot. Export hashes from the users table over an encrypted channel, import them into the IdP in batches, and reconcile counts and identifiers against the monolith. Any hash the IdP rejects is marked for the hook path. Pilot OIDC login with staff accounts, then a 1 percent cohort. End state: about 40,000 users exist in the IdP with their existing passwords, and the monolith still authenticates everyone locally by default. Rolling back means switching the flag off, which takes minutes.\n\nWeeks 6-9, staged cutover by cohort. Raise the percentage of users routed to OIDC (for example 5, 25, 50, then 100 percent), holding each step for several days and watching failed-login rates, hook latency, and support tickets. Each cohort flip can be reversed per user or per percentage. The hook is a safety net: if a user is missing from the IdP, the IdP calls the verify endpoint, the monolith checks the bcrypt hash, and the IdP stores the account on success. Set a short hook timeout with a clear error so a slow monolith cannot stall the whole login flow.\n\nUsers who do not log in during the migration need no action. Their hashes were imported in bulk, so they can sign in through the IdP whenever they return, with no reset and no notice. Users whose hashes failed import are migrated on their next login by the hook, which is the only point where a password is checked outside the IdP. Account lockout state, MFA enrolment, and email verification must be copied across or re-established in the same batches, and this should be verified in staging before the pilot.\n\nSessions while both systems are live. The monolith's session cookie remains the thing the application trusts. After a successful OIDC login, the monolith creates its own local session that records the IdP subject, the authentication time, and the expiry, so existing code paths keep working. Logout must clear the local session and call the IdP's RP-initiated logout. Back-channel logout should revoke local sessions when the IdP session ends, and this must be tested before the 25 percent step. Session lifetime on the monolith should not exceed the IdP's. During the overlap, password changes are accepted in one place only; the simplest rule is that the monolith's change-password form redirects to the IdP once a user is routed there.\n\nThe point of no return is the first moment the monolith stops being the source of truth for credentials: when password changes, account creation, and resets happen only in the IdP and local hashes stop being updated. Before that point, everything is reversible, because the local hashes are still current. Reach it safely in three stages. First, two weeks at 100 percent OIDC with no rollback incidents and a rehearsed rollback. Second, reconcile every active user and confirm zero users depend on the hook. Third, freeze local password writes behind a flag and take a verified database snapshot. Only then is the point of no return crossed, and it should be a named decision signed off by the team.\n\nCleanup comes after that point, in a deliberate order. Keep the frozen hashes for a retention period set by policy, for example 90 days, in case an audit or recovery needs them, then delete them. Remove the local login and password-reset code, the verify endpoint, and the hook. Rotate the OIDC client secret and any service credentials used between the monolith and the IdP. Drop unused session fields and update runbooks, support scripts, and documentation. Keep the AuthProvider interface only if another provider is realistically planned.\n\nCaveats and open questions. The whole plan depends on the IdP accepting bcrypt hashes unchanged; if it does not, the hook carries far more traffic and the timeline slips. Confirm how the IdP handles bcrypt's 72-byte limit and whether bulk import is rate-limited. Hash export is sensitive: restrict who can run it, log it, and delete the export files. Confirm the hook's availability and latency targets, because monolith downtime then becomes login downtime for unmigrated users. Finally, confirm the rules for mobile API tokens and third-party integrations, which may not follow the cookie-session model and could need their own cutover plan.",
+  "words": 937
+}

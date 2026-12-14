@@ -1,0 +1,33 @@
+{
+  "problemId": "local-first-sync",
+  "alias": "qwen3.8-27b",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T09:20:13.869Z",
+  "elapsedMs": 74143,
+  "spentUsd": 0,
+  "text": "**Store data locally as plain text files in a structured directory, and use CRDTs for concurrent reconciliation.** The most robust local-first architecture for text notes is a flat-file approach where each note is a standalone file (e.g., `notes/<uuid>.json`), and the content is stored as a Conflict-free Replicated Data Type (CRDT), specifically a sequence CRDT like a RGA or Yjs. This choice is critical because it guarantees that concurrent edits on two devices will never lose data, satisfying the strict requirement that users do not lose text. The alternative is a local SQL database (like SQLite), which is easier to query but makes offline-first concurrency resolution significantly harder; you would need to build your own conflict detection and merge logic, which is prone to bugs and data loss in offline scenarios. Another rejected alternative is using a local key-value store without a CRDT; this fails the concurrency requirement because last-write-wins strategies will inevitably discard edits made on the other device.\n\n**Reconcile concurrent edits using CRDTs, and present a unified, merged view to the user.** When two devices edit the same note offline, each device records the edit as an operation with a unique identifier and a timestamp. When the devices eventually sync, these operations are applied in a deterministic order. Because CRDTs are commutative, associative, and idempotent, the final state of the text is identical on both devices regardless of the order in which the operations are received. This means that if Alice edits the beginning of a note and Bob edits the end, both edits are preserved. The user sees a seamless merge: the text simply reflects both changes. There is no conflict dialog, no 'your changes were rejected' message, and no need for the user to manually merge. This is the defining feature of CRDTs and is far superior to server-side conflict resolution, which often fails or is complex to implement.\n\n**Sync using peer-to-peer (P2P) connections with a relay fallback, and design the local store to be cloud-agnostic.** For the first release, with no server, the app can use WebRTC or a similar P2P protocol to sync directly between the user’s devices when they are on the same network or when a public relay is available. This requires no central infrastructure. Crucially, the local data model (CRDTs + files) is identical whether syncing is happening via P2P, a future cloud server, or not at all. This is the key to the migration path: the data on disk does not change when you add a server. The server simply becomes another peer in the P2P network, or a relay that forwards CRDT operations. Existing users’ devices do not need to 'upload' their data; they just start sending their operations to the server as well as their other devices. The server stores the operations and rebroadcasts them to other devices. This is a transparent upgrade, not a migration.\n\n**The main risk is that P2P connectivity is unreliable, and users may struggle to sync without a server.** To find out early, the team should instrument the app to log every sync attempt, its duration, and its success or failure, specifically tagging attempts as 'direct P2P' or 'relayed.' If a significant percentage of syncs fail or take too long, the team knows they need to invest in a more reliable relay infrastructure or a cloud server sooner than planned. A second risk is CRDT complexity: implementing or using a CRDT library correctly is non-trivial, and bugs can lead to subtle data corruption. To find this out early, the team should write extensive fuzz tests that generate random concurrent edit sequences and verify that the final state is always identical across all replicas and that no text is lost. If the tests fail, the team has a concrete, reproducible bug to fix before release.\n\n**A third risk is that the 'no server' architecture may not scale to the paid service within a year.** If the team’s P2P implementation is fragile or if users are in networks that block P2P (e.g., corporate firewalls), they may not be able to launch the hosted service on time. To find this out early, the team should conduct a technical spike in the first month to build a minimal cloud relay that forwards CRDT operations. If this relay works smoothly and the local codebase requires no changes to support it, the migration path is validated. If the local codebase needs significant refactoring to support a server, the team has identified a architectural flaw early and can pivot to a different sync strategy, such as using a server-side database with client-side CRDTs, which is a different but still viable approach.\n\n**Finally, the team must ensure that the local file format is human-readable and versionable.** If the team stores CRDTs in a binary format, they risk being locked into their own data structure. By storing CRDTs in a JSON or YAML format, the team can debug issues by inspecting the files directly, and they can write migration scripts if they need to change the CRDT algorithm in the future. This also makes it easier to back up the data and export it, which is a common user expectation. If the team chooses a binary format and later discovers a bug that corrupts data, they will have no way to recover it, which is a critical risk that is eliminated by using a readable format.",
+  "words": 893,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.8:27b",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 535,
+      "outputTokens": 1128,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 74142,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

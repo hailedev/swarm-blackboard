@@ -1,0 +1,33 @@
+{
+  "problemId": "flaky-test-suite",
+  "alias": "qwen3.8-27b",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T09:25:05.555Z",
+  "elapsedMs": 87495,
+  "spentUsd": 0,
+  "text": "**Recommendation**\nAdopt a strict two-week budget split: 60% on isolating and fixing the top 10 flaky tests, 30% on architectural CI speed-ups, and 10% on establishing the guardrail rule. The immediate goal is to reduce flakiness from 8% to under 2%, thereby stopping the re-run habit, and to cut CI time from 45 to 25 minutes.\n\n**Week 1: Baseline and Diagnosis**\nThe first step is measuring the exact baseline before changing a single line of code. You must identify *which* tests are flaky and *why* they fail, as guessing wastes scarce engineering hours. Do not fix anything in this phase. Instead, instrument your CI logs to capture the specific assertion messages, timing, and environment variables for every red run. Run the existing suite in parallel for five consecutive days, capturing every failure. Use a simple script to map the 8% failure rate to specific test IDs. You are looking for patterns: do failures cluster on specific browser versions, at specific times of day, or on specific integration steps?\n\n**Identifying the Root Causes**\nFlakiness usually falls into three buckets. First, **timing issues**, where tests fail because they are not waiting long enough for asynchronous operations or network calls. Second, **state contamination**, where tests depend on the order they run in or leave dirty database/Redis state that affects subsequent tests. Third, **environmental drift**, where the CI runner has slightly different resources or network latency than a developer's laptop. By reviewing the failure logs from the five-day baseline, you can categorize each flaky test into one of these buckets. This diagnostic phase is the highest-value use of your first few days; it prevents you from fixing a timing issue with a bad architectural change, or vice versa.\n\n**Week 2: High-Impact Fixes**\nIn the second week, tackle the most frequent offenders. Start with the top 10 flaky tests identified in the diagnosis. These likely account for a disproportionate amount of the 8% failure rate. The most common and cheap fix is adding **explicit waits**. Replace arbitrary `sleep` calls with framework-specific polling or wait-for-condition logic. This usually takes a few hours per test. Next, address state contamination by ensuring every test runs in a clean transaction or uses a fresh database schema. This is harder but more permanent. If you find a test that is fundamentally broken and cannot be made deterministic, delete it. This is allowed only if another test covers the same behavior or the feature is dead. Deleting a flaky test that is a duplicate of a more robust integration test is a net win; it reduces your test count and removes a source of noise.\n\n**Week 3: CI Speed Optimizations**\nNow that the suite is more stable, focus on the 45-minute duration. The biggest win is **parallelization**. If your tests are currently running sequentially, splitting them across multiple CI runners is the most effective intervention. This is a low-code, high-impact change that requires setting up a test sharding strategy. You should aim to have your 400 tests distributed across four to eight parallel jobs. This alone can cut the total time in half. Additionally, look at your **build and environment setup** time. If each runner takes five minutes to install dependencies, you are multiplying that cost by the number of parallel jobs. Use a container image that pre-caches these dependencies, or move the install step to a cached layer. This reduces the per-job overhead significantly.\n\n**Week 4: Advanced Speed and Flakiness**\nIn the fourth week, refine the speed improvements. Implement **test grouping** based on historical execution time. Ensure that slow tests are evenly distributed across parallel runners to avoid a long tail where one runner finishes in 10 minutes and another takes 30. Also, identify any **browser tests** that are disproportionately slow. If they are using a headless browser, ensure they are using the most efficient mode available. If they are interacting with heavy frontend components, consider isolating them from the integration tests to prevent them from blocking the faster unit and integration suites. This isolation also helps with flakiness, as it reduces the chance of resource contention between different types of tests.\n\n**Week 5: Guardrails and Rules**\nBy now, your CI time should be under 25 minutes and flakiness should be well below 4%. In the fifth week, implement the rule that keeps the suite healthy. The most effective rule is a **Flaky Test Quarantine** policy. If a test fails in CI but passes on a local re-run, it must be tagged as `flaky` and moved to a separate, non-blocking job. This job runs in parallel but does not fail the main build. The team must then have a deadline, such as one week, to fix or delete the quarantined test. If the deadline is met, the test must be fixed. If not, it is deleted. This prevents the \"re-run and forget\" habit because the test is no longer in the critical path, but the pressure to fix it remains because the suite will not pass if the quarantine list grows beyond a small threshold, such as five tests.\n\n**Week 6: Final Measurement and Handoff**\nThe final week is for verification and documentation. Measure the final flakiness rate by running the suite 20 times. If the failure rate is under 2%, you have met the target. Measure the final CI time. If it is under 25 minutes, you have met the speed target. Document the new CI configuration, the flaky test quarantine policy, and the test grouping strategy. Ensure that all eight engineers understand the new process. Finally, review the test count. You should have removed or fixed a significant number of tests, resulting in a smaller, faster, and more reliable suite. The key metric for success is not just the time saved, but the trust regained. When engineers see a red build, they should immediately investigate rather than reflexively re-running, knowing that the build is likely genuinely broken.",
+  "words": 979,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.8:27b",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 553,
+      "outputTokens": 1300,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 87494,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

@@ -1,0 +1,203 @@
+{
+  "problemId": "onboarding-dropoff",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:14:24.540Z",
+  "spentUsd": 0.010269760000000001,
+  "outcome": "answered",
+  "text": "Recommendation: treat the drop-off as mainly a connect-data-source and invite-teammates problem rather than a sign-up problem. In weeks 3 and 4 run two reorderings that keep every step: defer invites until after the first dashboard (Experiment A), and offer a sample-data dashboard before the user connects their own source, with connection kept as a deferred step (Experiment B). Ship whichever variant clears the pre-registered rules. The diagnostic in weeks 1 and 2 should confirm or reorder the ranking below before either variant goes live.\n\nStep loss comes first. From the per-step funnel, compute for each step the number of users lost there as a share of the roughly 480 monthly teams that do not finish. Those counts are the baseline for the ranking. If steps 3 and 4 together account for most of the loss, the headline claim holds. If most loss sits at step 1 or step 5, the ranking moves and the experiments change with it. This takes a day and precedes everything else.\n\nRanked causes. 1. Connect a data source (most likely). Credentials, permissions and an empty source with nothing to show are the hardest asks in the flow, and they come before any visible payoff. Confirm: step-4 loss concentrated among users who opened the connector, with connector error codes or long time on the step. Rule out: most loss happens before step 4, or the connector error rate is negligible.\n\n2. Invite teammates. Small teams often sign up alone, and a required invite with no one to invite stalls the solo user. Confirm: completion clearly lower for accounts declaring one person, or for accounts that open the invite step and leave. Rule out: completion is similar across team sizes and roles.\n\n3. Build the first dashboard. After a successful connection, a blank canvas or a source with no rows gives no clear first chart. Confirm: loss concentrated at step 5 after a successful connection, and higher where the source returned zero rows. Rule out: nearly all step-4 completers also reach step 5.\n\n4. Account creation and email verification. If verification gates the next step, users who do not confirm in the session are lost. Confirm: many step-1 exits with unverified addresses. Rule out: verification is optional, or most loss happens after login.\n\n5. Workspace naming. Low effort, but naming can feel like a commitment for users still exploring. Confirm: short time on step 2 followed by exit. Rule out: near-zero step-2 loss, which the funnel will probably show.\n\nTwo-week diagnostic. In week one, pull per-step timings, error events and drop-off by team size, acquisition source, role and device. Add a one-question exit prompt at each step asking what stopped the user. Log connector errors, read recent support tickets for steps 3 to 5, and clean the sign-up base of test, duplicate and never-intended accounts first. In week two, run eight to ten thirty-minute calls with recent non-finishers, recruited by email with a small incentive, and watch three to five pilot users work through steps 3 to 5. Pre-register the cut that settles each cause, such as a connector error-rate threshold or a completion gap between solo and team accounts, so the diagnostic ends with a ranked list. Engineers start building both variants in week two so that flags and QA are finished by day 14.\n\nExperiment A (launch day 15, enrolment days 15 to 21). Hypothesis: making invites skippable and moving them after the first dashboard lets solo and small-team users reach value before the social ask, raising completion. Control: the current five steps. Variant: invite step moved to position five, skippable, with a prompt after the dashboard. Primary metric: share of sign-ups completing all setup within seven days of sign-up. In-test guardrail: invites sent within seven days of sign-up. Sample: at about 40 sign-ups a day, days 15 to 21 yield roughly 280 sign-ups, or 140 per arm. With a 60 percent baseline, 80 percent power and 95 percent confidence, a lift of 17 points needs about 130 per arm, so the minimum detectable effect is fixed at 17 points before launch.\n\nExperiment B (same window). Hypothesis: letting users reach a populated dashboard before connecting their own source removes the step-4 barrier and shows value sooner, so more users build a dashboard on a connected source. Control: current flow. Variant: after step 3, a sample-data dashboard option with a banner to connect later. Connection stays in setup as a deferred step. Primary metric: share of sign-ups building a first dashboard on a connected source within seven days; sample-data dashboards are reported separately so a sample view cannot count as a win. In-test guardrail: connections within seven days. Baseline: the control rate from the week-one funnel. Per-arm size is about 543 times b(1 minus b), where b is that baseline, at the same power and confidence, so 140 per arm reaches a 17-point minimum detectable effect for any baseline between 30 and 70 percent. The team confirms the real baseline before launch and drops B if it falls outside that band.\n\nTraffic and allocation. Each test randomises sign-ups 50/50 independently, so both tests draw on the same roughly 280 sign-ups and each gets 140 per arm. The four combinations give about 70 per cell, enough only to check for a large interaction, so the interaction check is directional. The 14-day guardrail cannot be read inside the plan for these enrolees, so the in-test guardrails use seven-day windows, and 14-day and 30-day activation and connection rates are tracked after the decision.\n\nEngineering and fallback. In week two, one engineer builds the invite reorder and skip, the other builds the sample dataset and banner, and the designer writes copy and empty states. Both variants are flagged and QA'd by day 14. If one variant fails QA, drop it and run the other alone. The remaining test still has the same 140 per arm, so it reads at day 28, not sooner; what is lost is only the interaction check. Dropping a variant does not speed up the other test.\n\nDeciding what to ship. Set the rules before launch. Ship a variant when its primary metric improves, the 95 percent confidence interval excludes zero, the lift reaches that test's minimum detectable effect of 17 points, and no in-test guardrail worsens by more than two points. This applies to every variant alike, including reorders that keep every step. A significant lift below 17 points is not shipped on this rule. It is carried into a larger test, or treated as a separate decision if the change is reversible and costs nothing on guardrails.\n\nIf results are inconclusive, meaning the interval spans zero and includes meaningful gains, do not ship on noise. Ship only if the change is reversible, costs nothing on guardrails, and the diagnostic evidence strongly supports it. Otherwise keep the control and carry the best-supported hypothesis into a larger test with a longer enrolment window. After the decision, read 14-day and 30-day activation and connection rates, and reverse a shipped change if they fall by more than two points.\n\nCaveats and open questions. The 40 percent non-completion figure may include test or duplicate sign-ups, so clean those first. Four weeks of run time covers only whole weeks, which limits weekday effects. The two tests may interact, and the 2 by 2 check is underpowered. Funnel data says where users leave but not why, so treat the ranking as a hypothesis until the calls confirm it. The open question is whether deferring connection or invites changes 30-day retention, which a two-week test cannot show, so track that cohort after the decision.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 900,
+        "costUsd": 0.0029885,
+        "latencyMs": 28570,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2372,
+            "outputTokens": 3367,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1739,
+            "costUsd": 0.00193391
+          },
+          "latencyMs": 16958,
+          "attempts": 1,
+          "costUsd": 0.00193391,
+          "findings": [
+            {
+              "where": "Experiment A and B primary metrics, and the 'Deciding what to ship' section: 'Primary metric: share of sign-ups completing all setup within seven days' and 'first dashboard built within seven days'",
+              "problem": "Both primary metrics need a 7-day observation window, and the guardrails need 14 and 30 days. A two-week test started in week 3 cannot give a full 7-day read on sign-ups from its last days, and the 30-day activation guardrail cannot be observed at all within the four weeks. The decision rule that 'no guardrail worsens by more than two points' therefore cannot be applied at the end of week 4.",
+              "severity": "blocking",
+              "fix": "Make the decision timeline explicit: enrolment window, 7-day outcome window, and when each readout happens. State which guardrails can be read inside the four weeks (e.g., invites sent within 14 days only if the window allows) and which are tracked after the decision, and say the ship decision uses only the readable ones."
+            },
+            {
+              "where": "Engineering scope: 'If either cannot be flagged and QA'd by day eight, drop it and run the other with the full traffic.'",
+              "problem": "Day eight of week three is day 15 of a 28-day plan, so a variant launched on day eight leaves about two weeks minus one day for enrolment plus a 7-day outcome window. That is shorter than the two-week minimum the answer itself uses, and the sample figures assume a full two weeks at 300 per arm.",
+              "severity": "blocking",
+              "fix": "Set a build deadline that leaves the required enrolment and outcome window before the end of week four (e.g., launch by day 3 or 4 of week 3), or state that a late launch invalidates the test. Recompute the sample and timeline for the single-test fallback at full traffic."
+            },
+            {
+              "where": "Deciding what to ship: 'Ship the winning reorder or deferral even if the lift is modest' versus 'the lift is at least the detectable effect'",
+              "problem": "The two rules conflict. Under the stated rule set, a modest but significant lift below 11 points fails the 'at least the detectable effect' condition and cannot ship, yet the next sentence says to ship it anyway.",
+              "severity": "major",
+              "fix": "Pick one rule for modest lifts: either the threshold applies to all variants, or reorders that keep every step get an explicit lower bar with a stated number. Remove the contradiction."
+            },
+            {
+              "where": "Experiment B sample: 'about 300 per arm, the same detectable effect as Experiment A'",
+              "problem": "The sample calculation for B assumes the same 60% baseline, but B's primary metric (first dashboard built within seven days) has no stated baseline. The team has per-step funnel data, so the baseline should be read from it. Without it, the 300-per-arm and 11-point figures for B are unsupported.",
+              "severity": "major",
+              "fix": "Use the observed step-5 completion rate as B's baseline, compute the per-arm sample and detectable effect from it, and show the calculation."
+            },
+            {
+              "where": "Ranked causes: 'Connect a data source (most likely)' and the recommendation 'most of the 40 percent loss is a connect-data-source and invite-teammates problem'",
+              "problem": "The answer asserts that connection and invites account for most of the 40% loss without any per-step figures. The team has per-step funnel numbers, yet the ranking and the headline claim are not tied to them, so the stated share of loss is unsupported.",
+              "severity": "major",
+              "fix": "Use the existing per-step funnel numbers to state the loss at each step and the share of the 40% each step accounts for, then base the ranking on that, with the diagnostic confirming it."
+            },
+            {
+              "where": "Experiment B: 'Primary metric: first dashboard built within seven days' with a sample-data dashboard offered after step 3",
+              "problem": "If the sample-data dashboard counts as a built dashboard, the variant can score on the primary metric without any user connecting a source. The metric definition does not separate a real first dashboard from the sample one, so a win could reflect a definition artefact rather than more users reaching value.",
+              "severity": "major",
+              "fix": "Define the primary metric to count only dashboards built on a connected source, or report sample and connected dashboards as separate outcomes, and make the guardrail (connections within 30 days) a readable 14-day measure inside the test."
+            },
+            {
+              "where": "Experiment A sample: 'A 10-point effect needs about 350 per arm'",
+              "problem": "Recomputing with 60% baseline, alpha 0.05 two-sided and 80% power: per-arm n = (1.96+0.84)^2 × 2 × 0.24 / 0.10^2 ≈ 376, so about 375 per arm, not 350. The 11-point figure (about 300 per arm) is correct.",
+              "severity": "minor",
+              "fix": "Correct the 10-point requirement to about 375 per arm and state the formula assumptions (two-sided alpha, power, baseline) so the threshold can be checked before launch."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3895,
+            "outputTokens": 2537,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00166877
+          },
+          "latencyMs": 10394,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1313,
+          "costUsd": 0.00166877,
+          "text": "Recommendation: treat the drop-off as mainly a connect-data-source and invite-teammates problem rather than a sign-up problem, and in weeks 3 and 4 run two reorderings that keep every step: defer invites until after the first dashboard, and offer a sample-data path so users reach a populated dashboard before connecting their own source. Ship whichever variant wins on criteria fixed before launch. The diagnostic in weeks 1 and 2 should confirm or reorder the ranking below before any test goes live.\n\nStep loss, from the per-step funnel: the team should first compute, for each step, the number of users lost there as a share of the roughly 480 monthly teams that do not finish. Those per-step counts are the baseline for the ranking. If the funnel shows that step 3 and step 4 together account for most of the loss, the headline claim holds; if most loss sits at step 1 or step 5, the ranking below moves and the experiments change with it. This check takes a day and comes before anything else.\n\nRanked causes of drop-off\n\n1. Connect a data source (most likely). Credentials, permissions and an empty source with nothing to show are the hardest asks in the flow, and they come before any visible payoff. Confirm: step-4 loss concentrated among users who opened the connector, with connector error codes or long time on the step. Rule out: most loss happens before step 4, or the connector error rate is negligible.\n\n2. Invite teammates. Small teams often sign up alone, and a required invite with no one to invite stalls the solo user. Confirm: completion clearly lower for accounts declaring one person, or for accounts that open the invite step and leave. Rule out: completion is similar across team sizes and roles.\n\n3. Build the first dashboard. After a successful connection, a blank canvas or a source with no rows gives no clear first chart. Confirm: loss concentrated at step 5 after a successful connection, and higher where the source returned zero rows. Rule out: nearly all step-4 completers also reach step 5.\n\n4. Account creation and email verification. If verification gates the next step, users who do not confirm their email in the session are lost. Confirm: many step-1 exits with unverified addresses. Rule out: verification is optional, or most loss happens after login.\n\n5. Workspace naming. Low effort, but naming can feel like a commitment for users still exploring. Confirm: short time on step 2 followed by exit. Rule out: near-zero step-2 loss, which the funnel will probably show.\n\nTwo-week diagnostic\n\nIn week one, pull per-step timings, error events and drop-off by team size, acquisition source, role and device. Add a one-question exit prompt at each step asking what stopped the user. Log connector errors and read recent support tickets for the same steps. Compute the per-step loss shares described above so the ranking rests on counts rather than impressions.\n\nIn week two, run eight to ten thirty-minute calls with recent non-finishers, recruited by email with a small incentive, and watch three to five pilot users work through steps 3 to 5. Pre-register the cut that settles each cause, for example a threshold on connector error rate or a completion gap between solo and team accounts, so the diagnostic ends with a ranked list rather than more open questions.\n\nExperiment A (weeks 3 and 4): defer invites. Hypothesis: making invites skippable and moving them after the first dashboard lets solo and small-team users reach value before the social ask, raising completion. Control: the current five steps. Variant: invite step moved to position five, skippable, with a prompt after the dashboard. Primary metric: share of sign-ups completing all setup within seven days of sign-up. Guardrail readable inside the test: invites sent within 14 days of sign-up. Tracked after the decision: 30-day activation.\n\nSample: roughly 600 sign-ups over two weeks split 50/50 gives about 300 per arm. With a 60 percent baseline completion, that detects an absolute effect of about 11 points at 80 percent power and 95 percent confidence. A 10-point effect would need about 350 per arm, so the 11-point threshold is stated before launch.\n\nExperiment B (weeks 3 and 4): sample data before connection. Hypothesis: letting users reach a populated dashboard before connecting their own source removes the step-4 barrier and shows value sooner, so more users finish step 5. Control: current flow. Variant: after step 3, a sample-data dashboard option with a banner to connect later. Connection stays in setup as a deferred step, not a removed one. Primary metric: first dashboard built on a connected source within seven days; sample-data dashboards are reported separately so a sample view cannot count as a win. Guardrail readable inside the test: connections within 14 days of sign-up.\n\nSample for B: take the observed step-5 completion rate from the week-one funnel as the baseline, since that is the rate the primary metric measures in the control. Per-arm size follows from that baseline at 80 percent power, 95 percent confidence, with the detectable effect set to the smallest lift worth shipping. If the observed baseline is near 40 percent, the per-arm figure is roughly 300 for an 11-point effect; the team should show the calculation with the real baseline before launch rather than reuse Experiment A's figures.\n\nEngineering scope: in week three the two engineers build both variants behind feature flags, and the designer writes the copy and empty states. Keep each build small: A is a reorder plus a skip, B is a sample dataset and a banner. Both variants must be flagged and QA'd by the end of day three of week three, so that enrolment and the seven-day outcome window fit inside week four. If one variant cannot meet that deadline, drop it and run the other at full traffic; a single test at full traffic roughly halves the time needed to reach the same per-arm sample, so the fallback still reads within the four weeks.\n\nTimeline: enrolment runs from launch through day 21 of the plan, and the seven-day outcome window closes on day 28. The 14-day guardrail is readable for sign-ups enrolled in the first week only, so use it as a directional check. The 30-day activation and connection guardrails cannot be observed inside four weeks and are tracked after the decision.\n\nDeciding what to ship\n\nSet the decision rules before launch. Ship a variant when its primary metric improves, the 95 percent confidence interval excludes zero, the lift reaches the detectable effect of 11 points for that test, and no readable guardrail worsens by more than two points. This applies to every variant alike, including reorders that keep every step. A significant lift below 11 points is not shipped on this rule; it is carried into a larger test or, if the team judges the change reversible and free on guardrails, treated as a separate decision made on the diagnostic evidence.\n\nIf results are inconclusive, meaning the interval spans zero and includes meaningful gains, do not ship on noise. Ship only if the change is reversible, costs nothing on readable guardrails, and the diagnostic evidence strongly supports it. Otherwise keep the control and carry the best-supported hypothesis into a larger test. Read the 30-day activation and connection guardrails after the decision and reverse a shipped change if they fall by more than two points.\n\nCaveats and open questions: the 40 percent figure may include test, duplicate or never-intended sign-ups, so clean those first. Two-week windows can miss weekday patterns, so run whole weeks. The two concurrent tests may interact, so check that the effect holds in both variant combinations. Funnel data says where users leave but not why, so treat the ranking as a hypothesis until the calls confirm it. The open question is whether deferring connection or invites changes 30-day retention, which a two-week test cannot show, so track that cohort after the decision.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3128,
+            "outputTokens": 5013,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3623,
+            "costUsd": 0.0028325100000000003
+          },
+          "latencyMs": 23496,
+          "attempts": 1,
+          "costUsd": 0.0028325100000000003,
+          "findings": [
+            {
+              "where": "Experiment A, Sample and Timeline: \"Enrolment runs from launch through day 21 of the plan, and the seven-day outcome window closes on day 28\" alongside \"roughly 600 sign-ups over two weeks split 50/50 gives about 300 per arm\"",
+              "problem": "Experiments run in weeks 3-4 (days 15-28). Enrolment through day 21 gives about 7 days of sign-ups, roughly 1,200/30 x 7 = 280 total, or about 140 per arm, not the 300 per arm the power calculation needs. Two weeks of enrolment would leave no room for the 7-day outcome window before day 28.",
+              "severity": "blocking",
+              "fix": "Reconcile enrolment length with the sample: state the sign-up count per arm the window can actually deliver, the enrolment dates, and the outcome-window close date, and show that the per-arm sample is reached by day 21 or change the design so it is."
+            },
+            {
+              "where": "Experiment B, Sample for B: \"If the observed baseline is near 40 percent, the per-arm figure is roughly 300\"",
+              "problem": "The 40% figure is the share of sign-ups who never finish setup, so the completion rate is about 60%, not 40%. The step-5 baseline is also not known yet, and the answer gives no computed sample for B, only an approximation built on the wrong rate.",
+              "severity": "major",
+              "fix": "State that the baseline is the measured control rate of first dashboard on a connected source within seven days, which must come from the week-one funnel, and show the per-arm calculation from that baseline with the chosen minimum detectable lift and enrolment dates that fit the window."
+            },
+            {
+              "where": "Deciding what to ship: \"the lift reaches the detectable effect of 11 points for that test\" applied to \"every variant alike\"",
+              "problem": "The 11-point threshold is derived only for Experiment A. Experiment B's detectable effect is set as \"the smallest lift worth shipping\", which is never fixed, so the rule cannot be applied to B as written and is inconsistent with the stated pre-launch threshold.",
+              "severity": "major",
+              "fix": "Fix a specific minimum detectable effect for B before launch, derive its sample from it, and state the ship threshold for each test from its own MDE."
+            },
+            {
+              "where": "Engineering scope fallback: \"If one variant cannot meet that deadline, drop it and run the other at full traffic; a single test at full traffic roughly halves the time\"",
+              "problem": "The answer runs both experiments on the same sign-ups, each with about 600 enrolments over two weeks, so each test already gets full traffic. Dropping one does not change the sign-ups available to the other, so the claim that the fallback halves time or still reads within four weeks is not supported.",
+              "severity": "major",
+              "fix": "Specify how traffic is allocated between the two concurrent tests, and recompute the time to the per-arm sample for the fallback case using that allocation."
+            },
+            {
+              "where": "Recommendation: \"The diagnostic in weeks 1 and 2 should confirm or reorder the ranking below before any test goes live\" versus Experiments A and B fixed in weeks 3-4",
+              "problem": "The experiments are fixed in advance and not gated on the diagnostic results. The answer says the ranking could move and the experiments would change, but it never says which diagnostic result changes which test, so the stated gate does not operate.",
+              "severity": "minor",
+              "fix": "Specify the diagnostic outcomes that would select, swap or cancel Experiment A or B before week 3, with the cut that triggers each."
+            },
+            {
+              "where": "Deciding what to ship: \"no readable guardrail worsens by more than two points\" with \"the 14-day guardrail readable for sign-ups enrolled in the first week only, so use it as a directional check\"",
+              "problem": "The ship rule requires no readable guardrail to worsen by more than two points, but the one in-test guardrail is only directional and covers a subset of enrolees. The rule cannot be applied as written, and it is unclear whether a directional drop blocks shipping.",
+              "severity": "minor",
+              "fix": "State whether the 14-day guardrail blocks shipping, which enrolees it uses, and what counts as a worsening on that subset."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 4178,
+            "outputTokens": 6812,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 4339,
+            "costUsd": 0.0038345700000000003
+          },
+          "latencyMs": 29861,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1262,
+          "costUsd": 0.0038345700000000003,
+          "text": "Recommendation: treat the drop-off as mainly a connect-data-source and invite-teammates problem rather than a sign-up problem. In weeks 3 and 4 run two reorderings that keep every step: defer invites until after the first dashboard (Experiment A), and offer a sample-data dashboard before the user connects their own source, with connection kept as a deferred step (Experiment B). Ship whichever variant clears the pre-registered rules. The diagnostic in weeks 1 and 2 should confirm or reorder the ranking below before either variant goes live.\n\nStep loss comes first. From the per-step funnel, compute for each step the number of users lost there as a share of the roughly 480 monthly teams that do not finish. Those counts are the baseline for the ranking. If steps 3 and 4 together account for most of the loss, the headline claim holds. If most loss sits at step 1 or step 5, the ranking moves and the experiments change with it. This takes a day and precedes everything else.\n\nRanked causes. 1. Connect a data source (most likely). Credentials, permissions and an empty source with nothing to show are the hardest asks in the flow, and they come before any visible payoff. Confirm: step-4 loss concentrated among users who opened the connector, with connector error codes or long time on the step. Rule out: most loss happens before step 4, or the connector error rate is negligible.\n\n2. Invite teammates. Small teams often sign up alone, and a required invite with no one to invite stalls the solo user. Confirm: completion clearly lower for accounts declaring one person, or for accounts that open the invite step and leave. Rule out: completion is similar across team sizes and roles.\n\n3. Build the first dashboard. After a successful connection, a blank canvas or a source with no rows gives no clear first chart. Confirm: loss concentrated at step 5 after a successful connection, and higher where the source returned zero rows. Rule out: nearly all step-4 completers also reach step 5.\n\n4. Account creation and email verification. If verification gates the next step, users who do not confirm in the session are lost. Confirm: many step-1 exits with unverified addresses. Rule out: verification is optional, or most loss happens after login.\n\n5. Workspace naming. Low effort, but naming can feel like a commitment for users still exploring. Confirm: short time on step 2 followed by exit. Rule out: near-zero step-2 loss, which the funnel will probably show.\n\nTwo-week diagnostic. In week one, pull per-step timings, error events and drop-off by team size, acquisition source, role and device. Add a one-question exit prompt at each step asking what stopped the user. Log connector errors, read recent support tickets for steps 3 to 5, and clean the sign-up base of test, duplicate and never-intended accounts first. In week two, run eight to ten thirty-minute calls with recent non-finishers, recruited by email with a small incentive, and watch three to five pilot users work through steps 3 to 5. Pre-register the cut that settles each cause, such as a connector error-rate threshold or a completion gap between solo and team accounts, so the diagnostic ends with a ranked list. Engineers start building both variants in week two so that flags and QA are finished by day 14.\n\nExperiment A (launch day 15, enrolment days 15 to 21). Hypothesis: making invites skippable and moving them after the first dashboard lets solo and small-team users reach value before the social ask, raising completion. Control: the current five steps. Variant: invite step moved to position five, skippable, with a prompt after the dashboard. Primary metric: share of sign-ups completing all setup within seven days of sign-up. In-test guardrail: invites sent within seven days of sign-up. Sample: at about 40 sign-ups a day, days 15 to 21 yield roughly 280 sign-ups, or 140 per arm. With a 60 percent baseline, 80 percent power and 95 percent confidence, a lift of 17 points needs about 130 per arm, so the minimum detectable effect is fixed at 17 points before launch.\n\nExperiment B (same window). Hypothesis: letting users reach a populated dashboard before connecting their own source removes the step-4 barrier and shows value sooner, so more users build a dashboard on a connected source. Control: current flow. Variant: after step 3, a sample-data dashboard option with a banner to connect later. Connection stays in setup as a deferred step. Primary metric: share of sign-ups building a first dashboard on a connected source within seven days; sample-data dashboards are reported separately so a sample view cannot count as a win. In-test guardrail: connections within seven days. Baseline: the control rate from the week-one funnel. Per-arm size is about 543 times b(1 minus b), where b is that baseline, at the same power and confidence, so 140 per arm reaches a 17-point minimum detectable effect for any baseline between 30 and 70 percent. The team confirms the real baseline before launch and drops B if it falls outside that band.\n\nTraffic and allocation. Each test randomises sign-ups 50/50 independently, so both tests draw on the same roughly 280 sign-ups and each gets 140 per arm. The four combinations give about 70 per cell, enough only to check for a large interaction, so the interaction check is directional. The 14-day guardrail cannot be read inside the plan for these enrolees, so the in-test guardrails use seven-day windows, and 14-day and 30-day activation and connection rates are tracked after the decision.\n\nEngineering and fallback. In week two, one engineer builds the invite reorder and skip, the other builds the sample dataset and banner, and the designer writes copy and empty states. Both variants are flagged and QA'd by day 14. If one variant fails QA, drop it and run the other alone. The remaining test still has the same 140 per arm, so it reads at day 28, not sooner; what is lost is only the interaction check. Dropping a variant does not speed up the other test.\n\nDeciding what to ship. Set the rules before launch. Ship a variant when its primary metric improves, the 95 percent confidence interval excludes zero, the lift reaches that test's minimum detectable effect of 17 points, and no in-test guardrail worsens by more than two points. This applies to every variant alike, including reorders that keep every step. A significant lift below 17 points is not shipped on this rule. It is carried into a larger test, or treated as a separate decision if the change is reversible and costs nothing on guardrails.\n\nIf results are inconclusive, meaning the interval spans zero and includes meaningful gains, do not ship on noise. Ship only if the change is reversible, costs nothing on guardrails, and the diagnostic evidence strongly supports it. Otherwise keep the control and carry the best-supported hypothesis into a larger test with a longer enrolment window. After the decision, read 14-day and 30-day activation and connection rates, and reverse a shipped change if they fall by more than two points.\n\nCaveats and open questions. The 40 percent non-completion figure may include test or duplicate sign-ups, so clean those first. Four weeks of run time covers only whole weeks, which limits weekday effects. The two tests may interact, and the 2 by 2 check is underpowered. Funnel data says where users leave but not why, so treat the ranking as a hypothesis until the calls confirm it. The open question is whether deferring connection or invites changes 30-day retention, which a two-week test cannot show, so track that cohort after the decision.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.013258260000000001,
+    "elapsedMs": 109279,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1262,
+  "wordBudget": 900
+}

@@ -1,0 +1,191 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:15:32.530Z",
+  "spentUsd": 0.00681926,
+  "outcome": "answered",
+  "text": "Recommendation: take the middle path. Move only the three shared libraries into one internal monorepo, keep the nine product repositories separate, and add a consumer-verification gate so a library change must pass the test suites of its consumers before it is published. Do not move all 12 repositories into one monorepo.\n\nThe deciding reasons are the shape of the pain and the constraints. The problem is that shared-library changes propagate slowly and break consumers late, after a version bump. That is a verification and release-ordering problem concentrated in three libraries, not a problem with the nine product repositories. A full monorepo would fix it too, but it would force a single build graph, shared tooling across TypeScript and Go, and a cross-team merge queue on 30 engineers in five teams, all within one sprint. That is a much larger change than the pain justifies, and it conflicts with teams keeping their own deploy schedules. Staying fully multi-repo with only process fixes leaves the cause in place: a library change is validated only after it is published.\n\nThe propagation problem is fixed by changing where and when validation happens. In the new setup, a change to any library in the shared monorepo triggers a CI job that checks out each affected consumer repository at its default branch head, using a local link or replace directive so the consumer builds against the library's branch rather than a published version. The job runs that consumer's test suite, invoked through the entry point each team already maintains (npm test or make test). A breaking change therefore fails before merge, and the author sees which consumer broke. The monorepo CI reaches consumer repositories through a read-only deploy token per repository, stored as a secret, and installs Node and pnpm for TypeScript consumers or the pinned Go version with module proxy access for Go consumers.\n\nPublishing is automated from the monorepo after merge, using per-package tags: for Go, a tag such as libs/parser/v1.4.0, which Go requires for subdirectory modules; for TypeScript, changesets. Renovate then opens grouped bump pull requests in each consumer repository within hours of a release instead of days, so the lag becomes a review step rather than a queue.\n\nGo consumers are the one place the move changes something a consumer must act on. A Go module at github.com/org/parser moved under a monorepo subdirectory would have a path such as github.com/org/libs/parser, so its import statements would break at cutover. To avoid this, the library keeps its original module path through a vanity import domain (for example go.org.internal/parser) that is set to point at the monorepo, so existing imports keep resolving. Where that is not possible, each Go consumer gets an import rewrite as a mechanical search-and-replace in its verification PR. Choosing the vanity domain and writing the rewrite runbook is part of day one, and the rewrites are counted in the team hours below.\n\nThe migration is planned as one sprint of stopped feature work, counted across everyone. Days one and two: the platform engineer imports the three libraries with history using git subtree or filter-repo, sets up the vanity module paths, and configures path-filtered CI so a change to one library runs only that library and its consumers. Day three: builds the TypeScript release pipeline with changesets and dry-run publishing to the internal registry. Day four: builds the Go release pipeline and proves the tagging convention with a test module. Day five: wires the verification job for one pilot consumer per language and confirms it fails on a deliberately breaking change. Days six to eight: each of the five teams spends about four hours on its own consumers, adding the verification job, applying any Go import rewrite, and enabling Renovate. That is about 20 team hours, roughly half a day of feature work per team, on top of about five days of platform time. Total stopped feature work is therefore about one sprint, within the limit, but only if the pilot passes on day five.\n\nContingency: the two open questions, consumer suite duration and copied code, can arrive late. If the suites are too slow for pre-merge runs, the plan switches to the nightly fallback described below and the cutover remains on schedule. If a product repository copies library code instead of using the registry, that copy is not covered by the gate; the team either replaces the copy with the package in its own cutover slot, or the gap is recorded as a known exception. If either issue needs more than the sprint, the extra work is planned as a separate backlog item and is not allowed to block the library migration. Old library repositories are archived with a pointer README after two weeks of parallel publishing, so nothing breaks during cutover.\n\nDeploy ownership does not change. Each product repository keeps its own pipeline, environments, and deploy trigger, so each team still chooses when to ship. Library releases are semver-versioned and published independently of any product deploy, so a team can stay on an older compatible version until it chooses to take a bump. Renovate opens the bump, but a human merges it. Security patch fixes can be configured to auto-merge where the verification suite passes. Each library gets CODEOWNERS entries per package so it has a named owning team.\n\nCI cost is the most important honest caveat, and I do not have a measured figure. Each library change now runs the suites of its consumers, so the library pipeline's minutes will rise by an amount that depends on consumer count and suite duration. Before the sprint ends, the platform engineer should record current minutes per library, the number of consumers per library, and the duration of each consumer suite, then estimate the increase as the sum of consumer suite minutes times the library's change frequency. Until that is done, finance should be told the increase is unknown, not given a percentage. Offsets are path filters, dependency and Go build caching, and fewer reruns and hotfix releases caused by late breakage.\n\nThe verification gate is only as strong as its trigger. Pre-merge verification runs on every library change, not on labelled changes. The monorepo CI compares each library's public surface against the base branch: for TypeScript it diffs generated declaration files, and for Go it runs apidiff on each module. Any removed or changed exported symbol forces the full consumer matrix to run before merge, and an override requires CODEOWNERS approval from the library owner. The residual risk is a behavioural break that keeps signatures intact; only consumer suites can catch it. If those suites are too slow for every merge, the fallback runs the full matrix only for diff-triggered changes and runs the complete matrix nightly. Under that fallback, a behaviourally broken library version can be published and offered to consumers through Renovate until the nightly run flags it. To close that gap, publishing is gated on the nightly result for the affected library, so a version that fails its consumer matrix is not released to the registry and Renovate never sees it.\n\nRisks and costs: the shared-library monorepo becomes a coordination point for five teams, so merge contention and review latency may rise, and CODEOWNERS and a review SLA are needed from the start. Two release pipelines must be maintained, and the Go subdirectory tagging convention is easy to get wrong. Consumer verification is only as good as the consumer suites; thin or flaky suites give false confidence or constant noise, so some teams may need to invest in tests first. Cross-repo read tokens are an extra credential surface that must be rotated and audited. Version skew persists because consumers choose when to upgrade. Finally, the middle path could become a permanent half-measure; if product repositories start suffering the same propagation problem, a fuller consolidation should be reconsidered.\n\nOpen questions for the first two days: how many consumers each library has and how long their suites take, which drives both CI cost and whether pre-merge verification is feasible; whether any product repository uses copied code rather than the registry; and whether teams accept Renovate pull requests in their repositories. The nightly fallback applies if the suites are too slow for pre-merge runs.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 1082,
+        "costUsd": 0.0016526,
+        "latencyMs": 17520,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2473,
+            "outputTokens": 2552,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1463,
+            "costUsd": 0.00153651
+          },
+          "latencyMs": 12683,
+          "attempts": 1,
+          "costUsd": 0.00153651,
+          "findings": [
+            {
+              "where": "Migration plan: 'In the first two days, one platform engineer imports the three libraries ... and sets up path-filtered CI'; 'Publishing is automated from the monorepo after merge'",
+              "problem": "The one-sprint plan schedules no time for building the monorepo's publish pipeline: per-package Go subdirectory tagging, changesets for TypeScript, and the cross-repo wiring. Two days of one engineer cannot plausibly cover history import, filter-repo, path-filtered CI and both release pipelines, so the plan is not shown to fit the one-sprint limit.",
+              "severity": "major",
+              "fix": "Give a day-by-day schedule for the platform engineer that includes building and testing both release pipelines and the Go tagging convention, and show it fits within one sprint of stopped feature work."
+            },
+            {
+              "where": "'add a consumer-verification gate ... runs the test suites of every consumer'; 'a change to any library in the shared monorepo triggers a CI job that checks out the library ... and runs the test suites of every consumer'",
+              "problem": "The consumers live in nine separate product repositories, each with its own toolchain (TypeScript and Go) and access controls. The answer never explains how the monorepo CI obtains checkouts, credentials and toolchains for those repositories, or how it runs their suites, so the core gate is underspecified.",
+              "severity": "major",
+              "fix": "Specify how the monorepo CI accesses each consumer repository (credentials, checkout method, toolchain per language) and how the consumer suites are invoked from it."
+            },
+            {
+              "where": "'fallback is to run verification as a required check only for breaking-change labels, with the full matrix nightly'",
+              "problem": "Gating only on author-applied breaking-change labels reintroduces the exact failure being fixed: an unlabelled breaking change passes pre-merge and breaks consumers after publication, as it does today. This fallback contradicts the claim that 'a breaking change therefore fails before merge'.",
+              "severity": "major",
+              "fix": "State the fallback's residual risk honestly, and either make the labelling enforceable (e.g. automatic detection of API changes) or set the nightly run as the only safety net for unlabelled changes, with the consequence stated."
+            },
+            {
+              "where": "'The old library repositories are archived with a README pointing to the new location after two weeks of parallel publishing'",
+              "problem": "Two weeks of parallel publishing is at least one full two-week sprint and runs past the stated migration window. The cost of publishing to two locations and of the teams' Renovate and verification setup during that period is not counted against the one-sprint limit.",
+              "severity": "minor",
+              "fix": "Count the parallel-publishing period and its maintenance effort in the migration cost, and state when the old repositories stop publishing relative to the sprint."
+            },
+            {
+              "where": "'Security fixes can be configured to auto-merge for patch versions where the verification suite passes'",
+              "problem": "Auto-merging security patches is presented as a safe default, but the verification suite only covers consumers whose tests are thin or flaky, which the answer itself flags as a risk. Auto-merge therefore rests on a gate the answer says may give false confidence.",
+              "severity": "minor",
+              "fix": "Condition auto-merge on consumer suites meeting a stated coverage or reliability bar, and say which consumers are excluded until they do."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3290,
+            "outputTokens": 2377,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00152827
+          },
+          "latencyMs": 9611,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1304,
+          "costUsd": 0.00152827,
+          "text": "Recommendation: take the middle path. Move only the three shared libraries into one internal monorepo, keep the nine product repositories separate, and add a consumer-verification gate so a library change must pass the test suites of its consumers before it is published. Do not move all 12 repositories into one monorepo.\n\nThe deciding reasons are the shape of the pain and the constraints. The problem is that shared-library changes propagate slowly and break consumers late, after a version bump. That is a verification and release-ordering problem concentrated in three libraries, not a problem with the nine product repositories. A full monorepo would fix it too, but it would also force a single build graph, shared tooling across TypeScript and Go, and a cross-team merge queue on 30 engineers in five teams, all within one sprint. That is a much larger change than the pain justifies, and it conflicts with teams keeping their own deploy schedules. Staying fully multi-repo with only process fixes leaves the cause in place: a library change is validated only after it is published.\n\nThe shared-library propagation problem is fixed by changing where and when validation happens. Today a library is changed, published, and only then discovered to break consumers. In the new setup, a change to any library in the shared monorepo triggers a CI job that checks out each affected consumer repository at its default branch head, using a local link or replace directive so the consumer builds against the library's branch rather than a published version. The job runs that consumer's test suite. A breaking change therefore fails before merge, and the author sees which consumer broke. The monorepo CI reaches the consumer repositories through a read-only deploy token per repository, stored as a secret in the monorepo, and each job installs the toolchain for the consumer's language: Node and pnpm for TypeScript consumers, and the pinned Go version with module proxy access for Go consumers. Consumer suites are invoked through a standard entry point each team already maintains, such as npm test or make test, so the platform engineer does not have to learn each project's layout.\n\nPublishing is automated from the monorepo after merge, using per-package tags (for example libs/parser/v1.4.0 for Go, which Go modules require for subdirectory modules, and changesets for the TypeScript packages). Renovate then opens grouped bump pull requests in each consumer repository within hours of a release instead of days, so the lag becomes a review step rather than a queue.\n\nThe migration fits in one sprint with feature work continuing for the product teams. Days one and two: the platform engineer imports the three libraries with their history using git subtree or filter-repo, and sets up path-filtered CI so that a change to one library runs only that library and its consumers. Day three: builds the TypeScript release pipeline with changesets and dry-run publishing to the internal registry. Day four: builds the Go release pipeline, proving the libs/<name>/vX.Y.Z tagging convention with a test module and checking that consumers resolve the tagged versions. Day five: wires the cross-repo verification job for one pilot consumer per language and confirms it fails on a deliberately breaking change. In the following days each of the five teams spends a few hours on its own consumer repositories: it adds the verification job that pulls the library from the monorepo and runs its suite, and it enables Renovate. Only the platform engineer's time is stopped from feature work, roughly one sprint in total, planned against the existing backlog. The old library repositories are archived with a README pointing to the new location after two weeks of parallel publishing, so nothing breaks during cutover.\n\nDeploy ownership does not change. Each product repository keeps its own pipeline, its own environments, and its own deploy trigger, so each team still chooses when to ship. Library releases are semver-versioned and published independently of any product deploy, so a team can stay on an older compatible version until it chooses to take a bump. Renovate opens the bump, but a human merges it, and the team decides whether to ship it alongside other work. Security fixes can be configured to auto-merge for patch versions where the verification suite passes. The libraries get CODEOWNERS entries per package so each library has a named owning team, which keeps the monorepo from becoming an unowned shared space.\n\nCI cost is the most important honest caveat. The verification job adds minutes: every library change runs the suites of its consumers, which can be more than running the library alone. I estimate this as a meaningful increase on library pipelines, probably in the range of 15 to 30 percent of current library CI minutes, though this depends on how many consumers each library has and how slow their suites are, and the company should measure it before forecasting. Partial offsets come from path filters, which avoid rebuilding unrelated packages, from dependency and Go build caching, and from removing the repeated reruns and hotfix releases that late breakage causes today, which are themselves a real cost. Finance should be told to expect a short-term rise and a review at the end of the first quarter.\n\nThe verification gate is only as strong as its trigger. Pre-merge verification runs on every library change, not on labelled changes. The monorepo CI compares the public surface of each library against the base branch: for TypeScript it diffs the generated declaration files, and for Go it runs the apidiff tool on each module. Any removed or changed exported symbol forces the full consumer matrix to run before merge, and the author cannot override it without a CODEOWNERS approval from the library owner. This makes breaking-change detection automatic rather than dependent on an author's label. The residual risk is that a behavioural break which keeps the signature intact passes the gate, and only the consumer suites can catch it. If the consumer suites prove too slow for every merge, the fallback is to run the full matrix on the diff-triggered changes only and to run the complete matrix nightly as the safety net for everything else. The consequence is that an unflagged behavioural break can reach a consumer's main branch for up to a day before the nightly run reports it.\n\nRisks and costs of this recommendation: the shared-libraries monorepo will become a coordination point for five teams, so merge contention and review latency could rise, and CODEOWNERS and a review SLA are needed from the start. Tooling is split across TypeScript and Go, which means two release pipelines to maintain, and the Go subdirectory tagging convention is easy to get wrong. Consumer verification is only as good as the consumer test suites; if those are thin or flaky, the gate gives false confidence or constant noise, so some teams may need to invest in tests before the gate is useful. Cross-repo read tokens are an additional credential surface that must be rotated and audited. Version skew will persist, since consumers still choose when to upgrade, and some will lag several majors. There is also a risk of the middle path becoming a permanent half-measure if the product repositories later start to suffer the same propagation problem, in which case a fuller consolidation would need to be reconsidered.\n\nOpen questions to resolve in the first two days of the sprint: how many consumers each of the three libraries has and how long their suites take, since that drives both CI cost and the feasibility of the verification gate; whether any product repository depends on the libraries through copied code rather than the package registry, since copied code will not be caught by the gate; and whether teams accept Renovate-driven pull requests in their repositories. If the consumer suites turn out to be too slow for pre-merge verification, the nightly fallback described above applies.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2909,
+            "outputTokens": 3571,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2187,
+            "costUsd": 0.00208961
+          },
+          "latencyMs": 17687,
+          "attempts": 1,
+          "costUsd": 0.00208961,
+          "findings": [
+            {
+              "where": "Migration plan: 'imports the three libraries with their history using git subtree or filter-repo' and 'old library repositories are archived... so nothing breaks during cutover'",
+              "problem": "Moving a Go module into a monorepo subdirectory changes its module path (github.com/org/parser becomes a path under the monorepo), so every Go consumer's imports break at cutover. The archive README does not fix this, and the plan never mentions import-path changes, vanity redirects, or consumer import rewrites.",
+              "severity": "major",
+              "fix": "State the new module paths and how existing Go consumers migrate, such as a vanity import path or a stated import rewrite per consumer, and include that work in the one-sprint budget."
+            },
+            {
+              "where": "Residual-risk paragraph: 'an unflagged behavioural break can reach a consumer's main branch for up to a day before the nightly run reports it'",
+              "problem": "This contradicts the mechanism described elsewhere. Library changes do not merge into consumer main branches; consumers receive them only through a Renovate bump PR that a human merges. The actual exposure is a bad library release reaching consumers, and the answer also says pre-merge verification runs on every change, so the nightly fallback is presented inconsistently.",
+              "severity": "major",
+              "fix": "Describe the real exposure accurately: a behaviourally broken library version is published and offered to consumers via Renovate until the nightly run flags it. Reconcile this with the claim that every library change is verified pre-merge, and say whether publishing is gated on the nightly run."
+            },
+            {
+              "where": "CI cost: 'probably in the range of 15 to 30 percent of current library CI minutes'",
+              "problem": "The figure is stated as a forecast with no measurement, and the answer itself says the number depends on consumer counts and suite durations that are still unknown. Finance is told to expect a specific range built on no data.",
+              "severity": "major",
+              "fix": "Either remove the numeric range and present it as unknown until measured, or show the basis: the current library minutes, consumer counts, and suite durations that produce the estimate, with a stated method."
+            },
+            {
+              "where": "Sprint plan: 'Only the platform engineer's time is stopped from feature work, roughly one sprint in total' and 'Day five: wires the cross-repo verification job for one pilot consumer per language'",
+              "problem": "The plan assumes one platform engineer can import history, build two release pipelines, configure cross-repo tokens and path filters, and pilot both languages in five days, with the consumer suite durations and copied-code dependencies still open questions on day two. The five teams' own hours of work are also stopped from feature work but are excluded from the 'one sprint in total' claim.",
+              "severity": "major",
+              "fix": "Show a day-by-day budget that counts all engineers' stopped feature time, and state a contingency for the unresolved consumer-suite and copied-code questions, including what the plan becomes if those answers arrive late."
+            },
+            {
+              "where": "Consumer verification and trigger: 'checks out each affected consumer repository at its default branch head' and 'a breaking change therefore fails before merge'",
+              "problem": "The gate tests consumers at their default-branch tip, not at the versions they actually pin. A failure may reflect unrelated consumer breakage, and a pass does not prove the library works for consumers still on older versions. The answer also never says how a consumer's own pending changes are excluded from the gate.",
+              "severity": "minor",
+              "fix": "Specify which consumer revision the gate tests (pinned or tip, and why), and how failures unrelated to the library change are distinguished from genuine breaks."
+            },
+            {
+              "where": "Pre-merge trigger: 'The monorepo CI compares the public surface of each library against the base branch... apidiff tool on each module'",
+              "problem": "Signature diffing catches only changes to exported symbols. The answer relies on this as the primary breaking-change detector, yet for Go and TypeScript, changes to generated declarations, struct tags, or dependency version ranges can break consumers without changing the exported surface, and those are not covered by the trigger.",
+              "severity": "minor",
+              "fix": "Note the categories of breakage the surface diff does not catch (dependency bumps, build output and runtime changes) and state that the consumer suites are the only check for them."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3956,
+            "outputTokens": 2517,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00166487
+          },
+          "latencyMs": 10475,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1363,
+          "costUsd": 0.00166487,
+          "text": "Recommendation: take the middle path. Move only the three shared libraries into one internal monorepo, keep the nine product repositories separate, and add a consumer-verification gate so a library change must pass the test suites of its consumers before it is published. Do not move all 12 repositories into one monorepo.\n\nThe deciding reasons are the shape of the pain and the constraints. The problem is that shared-library changes propagate slowly and break consumers late, after a version bump. That is a verification and release-ordering problem concentrated in three libraries, not a problem with the nine product repositories. A full monorepo would fix it too, but it would force a single build graph, shared tooling across TypeScript and Go, and a cross-team merge queue on 30 engineers in five teams, all within one sprint. That is a much larger change than the pain justifies, and it conflicts with teams keeping their own deploy schedules. Staying fully multi-repo with only process fixes leaves the cause in place: a library change is validated only after it is published.\n\nThe propagation problem is fixed by changing where and when validation happens. In the new setup, a change to any library in the shared monorepo triggers a CI job that checks out each affected consumer repository at its default branch head, using a local link or replace directive so the consumer builds against the library's branch rather than a published version. The job runs that consumer's test suite, invoked through the entry point each team already maintains (npm test or make test). A breaking change therefore fails before merge, and the author sees which consumer broke. The monorepo CI reaches consumer repositories through a read-only deploy token per repository, stored as a secret, and installs Node and pnpm for TypeScript consumers or the pinned Go version with module proxy access for Go consumers.\n\nPublishing is automated from the monorepo after merge, using per-package tags: for Go, a tag such as libs/parser/v1.4.0, which Go requires for subdirectory modules; for TypeScript, changesets. Renovate then opens grouped bump pull requests in each consumer repository within hours of a release instead of days, so the lag becomes a review step rather than a queue.\n\nGo consumers are the one place the move changes something a consumer must act on. A Go module at github.com/org/parser moved under a monorepo subdirectory would have a path such as github.com/org/libs/parser, so its import statements would break at cutover. To avoid this, the library keeps its original module path through a vanity import domain (for example go.org.internal/parser) that is set to point at the monorepo, so existing imports keep resolving. Where that is not possible, each Go consumer gets an import rewrite as a mechanical search-and-replace in its verification PR. Choosing the vanity domain and writing the rewrite runbook is part of day one, and the rewrites are counted in the team hours below.\n\nThe migration is planned as one sprint of stopped feature work, counted across everyone. Days one and two: the platform engineer imports the three libraries with history using git subtree or filter-repo, sets up the vanity module paths, and configures path-filtered CI so a change to one library runs only that library and its consumers. Day three: builds the TypeScript release pipeline with changesets and dry-run publishing to the internal registry. Day four: builds the Go release pipeline and proves the tagging convention with a test module. Day five: wires the verification job for one pilot consumer per language and confirms it fails on a deliberately breaking change. Days six to eight: each of the five teams spends about four hours on its own consumers, adding the verification job, applying any Go import rewrite, and enabling Renovate. That is about 20 team hours, roughly half a day of feature work per team, on top of about five days of platform time. Total stopped feature work is therefore about one sprint, within the limit, but only if the pilot passes on day five.\n\nContingency: the two open questions, consumer suite duration and copied code, can arrive late. If the suites are too slow for pre-merge runs, the plan switches to the nightly fallback described below and the cutover remains on schedule. If a product repository copies library code instead of using the registry, that copy is not covered by the gate; the team either replaces the copy with the package in its own cutover slot, or the gap is recorded as a known exception. If either issue needs more than the sprint, the extra work is planned as a separate backlog item and is not allowed to block the library migration. Old library repositories are archived with a pointer README after two weeks of parallel publishing, so nothing breaks during cutover.\n\nDeploy ownership does not change. Each product repository keeps its own pipeline, environments, and deploy trigger, so each team still chooses when to ship. Library releases are semver-versioned and published independently of any product deploy, so a team can stay on an older compatible version until it chooses to take a bump. Renovate opens the bump, but a human merges it. Security patch fixes can be configured to auto-merge where the verification suite passes. Each library gets CODEOWNERS entries per package so it has a named owning team.\n\nCI cost is the most important honest caveat, and I do not have a measured figure. Each library change now runs the suites of its consumers, so the library pipeline's minutes will rise by an amount that depends on consumer count and suite duration. Before the sprint ends, the platform engineer should record current minutes per library, the number of consumers per library, and the duration of each consumer suite, then estimate the increase as the sum of consumer suite minutes times the library's change frequency. Until that is done, finance should be told the increase is unknown, not given a percentage. Offsets are path filters, dependency and Go build caching, and fewer reruns and hotfix releases caused by late breakage.\n\nThe verification gate is only as strong as its trigger. Pre-merge verification runs on every library change, not on labelled changes. The monorepo CI compares each library's public surface against the base branch: for TypeScript it diffs generated declaration files, and for Go it runs apidiff on each module. Any removed or changed exported symbol forces the full consumer matrix to run before merge, and an override requires CODEOWNERS approval from the library owner. The residual risk is a behavioural break that keeps signatures intact; only consumer suites can catch it. If those suites are too slow for every merge, the fallback runs the full matrix only for diff-triggered changes and runs the complete matrix nightly. Under that fallback, a behaviourally broken library version can be published and offered to consumers through Renovate until the nightly run flags it. To close that gap, publishing is gated on the nightly result for the affected library, so a version that fails its consumer matrix is not released to the registry and Renovate never sees it.\n\nRisks and costs: the shared-library monorepo becomes a coordination point for five teams, so merge contention and review latency may rise, and CODEOWNERS and a review SLA are needed from the start. Two release pipelines must be maintained, and the Go subdirectory tagging convention is easy to get wrong. Consumer verification is only as good as the consumer suites; thin or flaky suites give false confidence or constant noise, so some teams may need to invest in tests first. Cross-repo read tokens are an extra credential surface that must be rotated and audited. Version skew persists because consumers choose when to upgrade. Finally, the middle path could become a permanent half-measure; if product repositories start suffering the same propagation problem, a fuller consolidation should be reconsidered.\n\nOpen questions for the first two days: how many consumers each library has and how long their suites take, which drives both CI cost and whether pre-merge verification is feasible; whether any product repository uses copied code rather than the registry; and whether teams accept Renovate pull requests in their repositories. The nightly fallback applies if the suites are too slow for pre-merge runs.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.008471860000000001,
+    "elapsedMs": 67976,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1363,
+  "wordBudget": 900
+}

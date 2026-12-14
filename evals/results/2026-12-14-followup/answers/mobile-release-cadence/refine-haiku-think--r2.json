@@ -1,0 +1,209 @@
+{
+  "problemId": "mobile-release-cadence",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:16:51.495Z",
+  "spentUsd": 0.00817756,
+  "outcome": "answered",
+  "text": "Recommendation: move to a fixed two-week release train with a rotating release manager, a staged rollout on both platforms, server-controlled feature flags for anything risky, and a hotfix path that avoids a new build wherever a flag covers the defect. Releases should go out on a calendar date, not when things feel ready, so the rhythm becomes routine and the team stops negotiating ship dates.\n\nWhy two weeks: each release needs up to three days of review, plus room for one rejection and resubmission, which can add another three to four days. A two-week cycle gives the review loop real slack, so a rejection costs days rather than the whole release. Weekly trains would mean a submission every week for six people with no QA, which is more overhead than this team can carry without heroics. Monthly or slower, which is roughly today's pattern, makes each batch large and risky, and large batches are what turn releases into events. Two weeks keeps batches small enough that a problem is traceable to a short list of changes.\n\nThe cadence works like this. On Monday of week one, cut a release branch and freeze scope. On Tuesday, submit the build to both stores. Review runs during the week, and the release goes out with a phased rollout as soon as approval arrives, which is normally by the following Monday. Anything not ready by the cut moves to the next train. Changes are never added after the cut except fixes, so the freeze is what makes the schedule hold. The release manager role rotates among the six engineers each cycle, with a written checklist, so the job does not depend on one person's memory.\n\nStaged rollout is the main way to stop users seeing bugs. On Android, release to 5 percent, then 20, 50 and 100 percent, pausing at each step for about a day. On iOS, use phased release, which Apple spreads over seven days, and watch the same signals. At each step, check crash-free sessions and key funnel events against the previous release. If either drops past a threshold agreed in advance, halt the rollout. A halt stops the bad build reaching any further users, which is the biggest reduction in harm available without more people. It does nothing for users already on the build, which is why flags and the hotfix path matter.\n\nCoverage: the release manager of the current cycle owns the rollout signals on weekdays. The on-call owner is the engineer assigned to that week's rotation, who holds the halt decision for every rollout step, including weekends and holidays. Each cycle's rotation sheet names the owner for each step and for the overlap when an iOS phased rollout runs into the next train, so the next release manager inherits the monitoring explicitly rather than by memory. The alert clock starts when a signal is first raised. The on-call owner acknowledges within 30 minutes, confirms or dismisses the signal within 60 minutes of the alert, and then executes the halt or flag change, which should take under 30 minutes once the decision is made. Allowing for the decision and for execution, the target below is set at four hours from the alert to the flag change or halt being live.\n\nFeature flags: a change goes behind a flag when it is user-visible and not yet finished, when it touches a critical path such as login, onboarding, payments or notifications, when it depends on a backend change that might be altered or rolled back, or when its failure would be expensive to undo by build. A change does not need a flag when it is a copy fix, a well-tested bug fix, an internal refactor, a dependency update, or an analytics change that has no user effect. Every flag needs an owner, a default state, a one-line description of what turning it off does, and an expiry date no more than six weeks out, with a ticket to remove the code path.\n\nFlag delivery: the first option is a managed flag service within the existing budget, which needs no platform team and can be integrated by one engineer in about two weeks. The fallback, if budget or procurement is slow, is a minimal in-house config endpoint: a single JSON file served from the existing backend with a cache in the app, owned by one named engineer, estimated at about three days. If neither is live in the first month, flags are still added to code but toggled only by a new build, so flag-based mitigation is unavailable and every defect falls back to the slower route for that month.\n\nHotfixes become rarer and faster by two routes. Rarer: the flag rule and staged rollout should catch most regressions before they reach the full user base, and the release checklist should include a short crash and regression pass on the release branch. Faster: a defect inside a flagged feature can be mitigated by turning the flag off, which takes minutes and needs no build. Flags cover only part of the change volume, so defects in copy fixes, bug fixes, refactors and unflagged code still need a new build. The team should expect most such defects to fall outside flags and should not assume a flag will usually be available. For those defects, cut the fix from the release branch and request expedited review for crashes or data-loss issues only, because Apple and Google grant it sparingly and the team should not assume it.\n\nHotfix timelines for a defect that needs a new build: in the clean-approval case, the fixed build is reviewed in one to three days and then reaches users through the store rollout, so users are harmed for roughly two to four days in total. In the rejection case, a rejection and resubmission adds three to four days, so the fix can take about a week to reach users. Expedited review, if granted, shortens the review step only. Until a flag or a fixed build is live, affected users remain exposed, which is the real cost the process must limit.\n\nMeasuring success in three months needs a baseline, and today's numbers are roughly these: release interval of three to five weeks, about one in four releases followed by a hotfix, and two days for a hotfix to reach users. Targets at three months are as follows. Trains ship on schedule: at most one slipped train across the roughly six releases in the quarter, where a slip is counted when a train's approval arrives after its scheduled Monday rollout start, and rejections that are resubmitted within the cycle count as on time. Hotfixes: at most one hotfix needing a new build across the quarter, which tests the process on six releases rather than a rate.\n\nMitigation: two separate measures, recorded by the on-call owner in the incident log. First, time from alert to halt or flag change being live, with a median under four hours. Second, time from alert to the affected users being out of exposure, meaning the flag is off for flagged defects, or a fixed build has reached the user base for unflagged defects. The second measure is reported separately because for unflagged defects it is measured in days, and the team should track it against the one-to-four-day hotfix timeline above rather than treat a halt as the end of harm.\n\nBugs a staged rollout should have caught: rather than a counterfactual, the monthly log records a checkable proxy. Each user-visible bug is logged with the rollout step at which it was first reported, and it counts as caught early if it was halted or flagged within the first 24 hours of its step, or if it was confined to 20 percent or less of users. The release manager classifies each entry within two working days of the monthly review, and a second engineer spot-checks one entry in three, so the classification is not self-graded.\n\nAdd a one-question survey each cycle asking the team to rate release stress from one to five, and expect that score to fall if the process is working. Also track the share of flags past their expiry date, which should be zero at each monthly review.\n\nCaveats: two-week trains will slip when review rejects a build, so the team should agree in advance that a slipped train moves to the next one rather than adding a rush. Holidays and store backlogs can stretch a cycle, and the cadence should be reviewed after the first three releases. Flags add code paths, so expired flags must be removed or the codebase accumulates risk. The rotating release manager needs protected time, perhaps a lighter feature load during that cycle, or the role becomes the new source of stress.\n\nOpen questions for the founders: does the current analytics or crash tool support per-version crash-free rates and rollout halts, and if not, which tool will be adopted within the existing budget? Which flag delivery option, managed service or in-house endpoint, will be chosen, and who owns it? Has the team checked its eligibility for expedited review with each store? The answers determine whether the stage gates and mitigation targets above are realistic in the first month, and they should be settled before the first train is cut.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 967,
+        "costUsd": 0.0015002000000000001,
+        "latencyMs": 17412,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2141,
+            "outputTokens": 5365,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3968,
+            "costUsd": 0.00290981
+          },
+          "latencyMs": 25683,
+          "attempts": 1,
+          "costUsd": 0.00290981,
+          "findings": [
+            {
+              "where": "Measuring success: \"at least 90 percent of trains ship on their scheduled date\"",
+              "problem": "Three months of two-week trains is about six releases. 90% of six is 5.4, so every train must ship on time, yet the caveats say trains will slip when review rejects a build. The target is likely to fail on the first rejection and conflicts with the answer's own caveat.",
+              "severity": "major",
+              "fix": "Set the on-time target to a count or rate that survives the rejections the answer expects, for example at most one slip in three months, and state how slips are counted against it."
+            },
+            {
+              "where": "Measuring success: \"hotfix rate below 10 percent of releases\"",
+              "problem": "With about six releases in three months, 10% is 0.6 releases, so any single hotfix fails the target. The metric cannot distinguish a good process from a lucky quarter.",
+              "severity": "major",
+              "fix": "Use a count-based target that fits the sample size, or measure over a longer window, and state how many releases the target covers."
+            },
+            {
+              "where": "Measuring success: \"the count of user-visible bugs that a staged rollout would have caught, reviewed monthly in a short log\"",
+              "problem": "\"Would have been caught by a staged rollout\" is a counterfactual that nobody can observe, so the log has no operational definition and cannot show whether the process works, which is the success criterion.",
+              "severity": "major",
+              "fix": "Define a checkable proxy, such as bugs first seen at a halt threshold, bugs reported in the first 24 hours of a rollout step, or crashes per version, and state exactly who classifies each event and how."
+            },
+            {
+              "where": "Feature flags: \"Flags should be evaluated from a remote config service the team controls\" alongside the constraint of no platform team, and the open question about the backend",
+              "problem": "The flag-based mitigation, which is the basis for the \"hours not days\" hotfix claim and the under-four-hours target, depends on a remote config service that six engineers with no platform team would have to build or operate. The answer defers this to an open question but builds the design on it with no fallback.",
+              "severity": "major",
+              "fix": "Name the concrete option the team will use (a managed flag service within budget or a minimal in-house config endpoint with its owner and effort estimate) and say what the hotfix path is if that is not ready in the first month."
+            },
+            {
+              "where": "Staged rollout and the hotfix path: \"the release manager role rotates\" and \"median time from detecting a serious problem to mitigation... under four hours\"",
+              "problem": "The answer does not say who watches the rollout signals and makes the halt decision on weekends or holidays, or how a rotating manager's monitoring carries over when a rollout runs seven days on iOS and overlaps the next cycle. The four-hour mitigation target depends on this coverage, which is never assigned.",
+              "severity": "major",
+              "fix": "Name the on-call owner for each rollout step, including weekends and the overlap with the next train, and state the response expectation that the four-hour target assumes."
+            },
+            {
+              "where": "Staged rollout: \"Android... release to 5 percent, then 20, 50 and 100 percent\" with halt thresholds \"agreed in advance\"",
+              "problem": "The answer gives no user count or minimum sample size for the 5% step. A small consumer app may not have enough sessions at 5% for a crash-free rate drop to be detectable, so the halt gate may never fire or may fire on noise.",
+              "severity": "minor",
+              "fix": "State the approximate active user base and the minimum sessions per step needed for the threshold to be meaningful, and what happens when the sample is too small to judge."
+            },
+            {
+              "where": "Hotfixes: \"Hotfixes become rarer and faster by two routes. Rarer: the flag rule and staged rollout should catch most regressions\"",
+              "problem": "The claim that hotfixes become rarer rests on the flag rule and staged rollout catching regressions, but no baseline or mechanism is given for how many of today's hotfixes a flag or staged rollout would have prevented. For unflagged defects, the answer concedes a new build still takes one to three days, which is no faster than today's two.",
+              "severity": "minor",
+              "fix": "Use the hotfix log from the baseline to say which past hotfixes were flagged-feature defects, which were plain defects, and what share of each the new process addresses."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3194,
+            "outputTokens": 2297,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00147867
+          },
+          "latencyMs": 9075,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1316,
+          "costUsd": 0.00147867,
+          "text": "Recommendation: move to a fixed two-week release train with a rotating release manager, a staged rollout on both platforms, server-controlled feature flags for anything risky, and a hotfix path that usually avoids a new build altogether. Releases should go out on a calendar date, not when things feel ready, so the rhythm becomes routine and the team stops negotiating ship dates.\n\nWhy two weeks: each release needs up to three days of review, plus room for one rejection and resubmission, which can add another three to four days. A two-week cycle gives the review loop real slack, so a rejection costs days rather than the whole release. Weekly trains would mean a submission every week for six people with no QA, which is more overhead than this team can carry without heroics. Monthly or slower, which is roughly today's pattern, makes each batch large and risky, and large batches are what turn releases into events. Two weeks keeps batches small enough that a problem is traceable to a short list of changes.\n\nThe cadence works like this. On Monday of week one, cut a release branch and freeze scope. On Tuesday, submit the build to both stores. Review runs during the week, and the release goes out with a phased rollout as soon as approval arrives, which is normally by the following Monday. Anything not ready by the cut moves to the next train. Changes are never added after the cut except fixes, so the freeze is what makes the schedule hold. The release manager role rotates among the six engineers each cycle, with a written checklist, so the job does not depend on one person's memory.\n\nStaged rollout is the main way to stop users seeing bugs. On Android, release to 5 percent, then 20, 50 and 100 percent, pausing at each step for about a day. On iOS, use phased release, which Apple spreads over seven days, and watch the same signals. At each step, check crash-free sessions and key funnel events against the previous release. If either drops past a threshold agreed in advance, halt the rollout. A halt on a staged rollout is immediate and reaches no further users, which is the single biggest reduction in harm available without more people.\n\nCoverage: the release manager of the current cycle owns the rollout signals on weekdays. The on-call owner is the engineer assigned to that week's rotation, who holds the halt decision for every rollout step, including weekends and holidays. Each cycle's rotation sheet names the owner for each step and for the overlap when an iOS phased rollout runs into the next train, so the next release manager inherits the monitoring explicitly rather than by memory. The response expectation is that the on-call owner acknowledges an alert within one hour and decides on a halt or flag change within four hours of a confirmed serious signal, and that expectation is what the four-hour mitigation target assumes.\n\nFeature flags: a change goes behind a flag when it is user-visible and not yet finished, when it touches a critical path such as login, onboarding, payments or notifications, when it depends on a backend change that might be altered or rolled back, or when its failure would be expensive to undo by build. A change does not need a flag when it is a copy fix, a well-tested bug fix, an internal refactor, a dependency update, or an analytics change that has no user effect. Every flag needs an owner, a default state, a one-line description of what turning it off does, and an expiry date no more than six weeks out, with a ticket to remove the code path.\n\nFlag delivery: the first option is a managed flag service within the existing budget, which needs no platform team and can be integrated by one engineer in about two weeks. The fallback, if budget or procurement is slow, is a minimal in-house config endpoint: a single JSON file served from the existing backend with a cache in the app, owned by one named engineer, estimated at about three days. If neither is live in the first month, flags are still added to code but toggled only by a new build, and the hotfix path below then falls back to the slower route for the first month.\n\nHotfixes become rarer and faster by two routes. Rarer: the flag rule and staged rollout should catch most regressions before they reach the full user base, and the release checklist should include a short crash and regression pass on the release branch. Faster: most urgent problems in a flagged feature can be mitigated by turning the flag off, which takes minutes and needs no build. For defects outside flags, cut the fix from the release branch and request expedited review for crashes or data-loss issues only, because Apple and Google grant it sparingly and the team should not assume it. Where a fix is truly urgent and expedited review is refused, the team still ships the normal way, so a hotfix that needs a new build still takes one to three days, while a flag-based mitigation takes hours.\n\nMeasuring success in three months needs a baseline, and today's numbers are roughly these: release interval of three to five weeks, about one in four releases followed by a hotfix, and two days for a hotfix to reach users. Targets at three months are as follows. Trains ship on schedule: at most one slipped train across the roughly six releases in the quarter, where a slip is counted when a train's approval arrives after its scheduled Monday rollout start, and rejections that are resubmitted within the cycle count as on time. Hotfixes: at most one hotfix needing a new build across the quarter, which tests the process on six releases rather than a rate. Median time from detecting a serious problem to mitigation, meaning flag off or rollout halted, under four hours, with the on-call owner recording detection and mitigation timestamps in the incident log.\n\nBugs a staged rollout should have caught: rather than a counterfactual, the monthly log records a checkable proxy. Each user-visible bug is logged with the rollout step at which it was first reported, and it counts as caught early if it was halted or flagged within the first 24 hours of its step, or if it was confined to 20 percent or less of users. The release manager classifies each entry within two working days of the monthly review, and a second engineer spot-checks one entry in three, so the classification is not self-graded.\n\nAdd a one-question survey each cycle asking the team to rate release stress from one to five, and expect that score to fall if the process is working. Also track the share of flags past their expiry date, which should be zero at each monthly review.\n\nCaveats: two-week trains will slip when review rejects a build, so the team should agree in advance that a slipped train moves to the next one rather than adding a rush. Holidays and store backlogs can stretch a cycle, and the cadence should be reviewed after the first three releases. Flags add code paths, so expired flags must be removed or the codebase accumulates risk. The rotating release manager needs protected time, perhaps a lighter feature load during that cycle, or the role becomes the new source of stress.\n\nOpen questions for the founders: does the current analytics or crash tool support per-version crash-free rates and rollout halts, and if not, which tool will be adopted within the existing budget? Which flag delivery option, managed service or in-house endpoint, will be chosen, and who owns it? Has the team checked its eligibility for expedited review with each store? The answers determine whether the stage gates and mitigation targets above are realistic in the first month, and they should be settled before the first train is cut.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2760,
+            "outputTokens": 3569,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1960,
+            "costUsd": 0.00207371
+          },
+          "latencyMs": 16611,
+          "attempts": 1,
+          "costUsd": 0.00207371,
+          "findings": [
+            {
+              "where": "Recommendation: \"a hotfix path that usually avoids a new build altogether\"; Hotfixes section: \"most urgent problems in a flagged feature can be mitigated by turning the flag off\"",
+              "problem": "The claim that hotfixes usually avoid a new build is unsupported. Flags only cover changes that were flagged, and the flag rule exempts copy fixes, well-tested bug fixes, refactors and analytics changes. Defects outside flags still need a new build, and the answer gives no basis for expecting most urgent problems to fall inside flagged code.",
+              "severity": "major",
+              "fix": "State the share of recent defects that sat behind flags, or drop the claim. Say plainly that unflagged defects still need a new build, and give the expected hotfix rate that follows from the flag coverage."
+            },
+            {
+              "where": "Hotfixes section: \"a hotfix that needs a new build still takes one to three days\"",
+              "problem": "This leaves out the rejection case the problem describes. Review can reject the build and the answer itself says a rejection plus resubmission can add three to four days. A hotfix that hits a rejection therefore takes about a week, not one to three days.",
+              "severity": "major",
+              "fix": "Give the hotfix timeline for both the clean-approval case and the rejection-and-resubmission case, and note that expedited review is not assumed."
+            },
+            {
+              "where": "Staged rollout: \"halt on a staged rollout is immediate and reaches no further users\"; Measuring success: \"Median time ... to mitigation, meaning flag off or rollout halted\"",
+              "problem": "A halt stops new users from getting the bad build but does nothing for users already on it. Counting a halt as mitigation hides the harm that continues for those users until a fixed build ships, which for an unflagged defect is one to three days or more. The four-hour metric therefore does not measure when users stop being harmed.",
+              "severity": "major",
+              "fix": "Define mitigation as ending exposure for existing users, or report halt time and time-to-user-recovery separately. Say what happens to users already on a bad build when the defect is not behind a flag."
+            },
+            {
+              "where": "Coverage: \"decides on a halt or flag change within four hours of a confirmed serious signal\" and \"that expectation is what the four-hour mitigation target assumes\"",
+              "problem": "The decision window starts at a confirmed signal, but the measured target starts at detection, and the decision alone uses the whole four-hour budget. Executing a flag change or halt, and the time to confirm the signal, have no allowance, so the target cannot be met even when the on-call owner follows the stated expectation.",
+              "severity": "major",
+              "fix": "Make the detection and confirmation clock match the measured target, and allow time for execution. Set the target so it reflects the decision expectation plus execution and confirmation."
+            },
+            {
+              "where": "Success criteria / Measuring success: \"Hotfixes: at most one hotfix needing a new build across the quarter\"; baseline \"about one in four releases followed by a hotfix\"",
+              "problem": "The target is inconsistent with the baseline it claims to improve on. At the new cadence the quarter has about six releases, so one in four is about 1.5 hotfixes. The target of at most one is a tighter bar than the baseline and is not stated as a rate change, and the answer says the process is tested on six releases rather than a rate, which makes the measure hard to compare with the baseline.",
+              "severity": "minor",
+              "fix": "Express the target as a rate of new-build hotfixes per release, use the same unit as the baseline, and show how the one-in-four baseline converts to the six-release quarter."
+            },
+            {
+              "where": "Rollout steps: \"iOS, use phased release, which Apple spreads over seven days\"; bug-catch log: \"confined to 20 percent or less of users\" and \"within the first 24 hours of its step\"",
+              "problem": "The bug-catch proxy is defined by rollout step and percentage, but iOS phased release has no fixed 5/20/50 steps and runs over seven days, so the first-24-hours window and the 20-percent cutoff are not defined for iOS. The metric cannot be applied consistently across the two platforms.",
+              "severity": "minor",
+              "fix": "Define the equivalent step boundaries for iOS phased release in percentage-of-users terms, and state how the 24-hour window applies to a seven-day rollout."
+            },
+            {
+              "where": "Flag delivery: \"a managed flag service within the existing budget, which needs no platform team and can be integrated by one engineer in about two weeks\"",
+              "problem": "The answer asserts the managed service fits the existing budget and takes two weeks, yet the open questions admit budget and procurement are unconfirmed. The first-month plan rests on this assumption, so the timeline is unsupported.",
+              "severity": "minor",
+              "fix": "Mark the two-week integration and budget fit as unverified assumptions, and state what the team does if procurement is not done by the first train cut."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3756,
+            "outputTokens": 2658,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00171537
+          },
+          "latencyMs": 10170,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1540,
+          "costUsd": 0.00171537,
+          "text": "Recommendation: move to a fixed two-week release train with a rotating release manager, a staged rollout on both platforms, server-controlled feature flags for anything risky, and a hotfix path that avoids a new build wherever a flag covers the defect. Releases should go out on a calendar date, not when things feel ready, so the rhythm becomes routine and the team stops negotiating ship dates.\n\nWhy two weeks: each release needs up to three days of review, plus room for one rejection and resubmission, which can add another three to four days. A two-week cycle gives the review loop real slack, so a rejection costs days rather than the whole release. Weekly trains would mean a submission every week for six people with no QA, which is more overhead than this team can carry without heroics. Monthly or slower, which is roughly today's pattern, makes each batch large and risky, and large batches are what turn releases into events. Two weeks keeps batches small enough that a problem is traceable to a short list of changes.\n\nThe cadence works like this. On Monday of week one, cut a release branch and freeze scope. On Tuesday, submit the build to both stores. Review runs during the week, and the release goes out with a phased rollout as soon as approval arrives, which is normally by the following Monday. Anything not ready by the cut moves to the next train. Changes are never added after the cut except fixes, so the freeze is what makes the schedule hold. The release manager role rotates among the six engineers each cycle, with a written checklist, so the job does not depend on one person's memory.\n\nStaged rollout is the main way to stop users seeing bugs. On Android, release to 5 percent, then 20, 50 and 100 percent, pausing at each step for about a day. On iOS, use phased release, which Apple spreads over seven days, and watch the same signals. At each step, check crash-free sessions and key funnel events against the previous release. If either drops past a threshold agreed in advance, halt the rollout. A halt stops the bad build reaching any further users, which is the biggest reduction in harm available without more people. It does nothing for users already on the build, which is why flags and the hotfix path matter.\n\nCoverage: the release manager of the current cycle owns the rollout signals on weekdays. The on-call owner is the engineer assigned to that week's rotation, who holds the halt decision for every rollout step, including weekends and holidays. Each cycle's rotation sheet names the owner for each step and for the overlap when an iOS phased rollout runs into the next train, so the next release manager inherits the monitoring explicitly rather than by memory. The alert clock starts when a signal is first raised. The on-call owner acknowledges within 30 minutes, confirms or dismisses the signal within 60 minutes of the alert, and then executes the halt or flag change, which should take under 30 minutes once the decision is made. Allowing for the decision and for execution, the target below is set at four hours from the alert to the flag change or halt being live.\n\nFeature flags: a change goes behind a flag when it is user-visible and not yet finished, when it touches a critical path such as login, onboarding, payments or notifications, when it depends on a backend change that might be altered or rolled back, or when its failure would be expensive to undo by build. A change does not need a flag when it is a copy fix, a well-tested bug fix, an internal refactor, a dependency update, or an analytics change that has no user effect. Every flag needs an owner, a default state, a one-line description of what turning it off does, and an expiry date no more than six weeks out, with a ticket to remove the code path.\n\nFlag delivery: the first option is a managed flag service within the existing budget, which needs no platform team and can be integrated by one engineer in about two weeks. The fallback, if budget or procurement is slow, is a minimal in-house config endpoint: a single JSON file served from the existing backend with a cache in the app, owned by one named engineer, estimated at about three days. If neither is live in the first month, flags are still added to code but toggled only by a new build, so flag-based mitigation is unavailable and every defect falls back to the slower route for that month.\n\nHotfixes become rarer and faster by two routes. Rarer: the flag rule and staged rollout should catch most regressions before they reach the full user base, and the release checklist should include a short crash and regression pass on the release branch. Faster: a defect inside a flagged feature can be mitigated by turning the flag off, which takes minutes and needs no build. Flags cover only part of the change volume, so defects in copy fixes, bug fixes, refactors and unflagged code still need a new build. The team should expect most such defects to fall outside flags and should not assume a flag will usually be available. For those defects, cut the fix from the release branch and request expedited review for crashes or data-loss issues only, because Apple and Google grant it sparingly and the team should not assume it.\n\nHotfix timelines for a defect that needs a new build: in the clean-approval case, the fixed build is reviewed in one to three days and then reaches users through the store rollout, so users are harmed for roughly two to four days in total. In the rejection case, a rejection and resubmission adds three to four days, so the fix can take about a week to reach users. Expedited review, if granted, shortens the review step only. Until a flag or a fixed build is live, affected users remain exposed, which is the real cost the process must limit.\n\nMeasuring success in three months needs a baseline, and today's numbers are roughly these: release interval of three to five weeks, about one in four releases followed by a hotfix, and two days for a hotfix to reach users. Targets at three months are as follows. Trains ship on schedule: at most one slipped train across the roughly six releases in the quarter, where a slip is counted when a train's approval arrives after its scheduled Monday rollout start, and rejections that are resubmitted within the cycle count as on time. Hotfixes: at most one hotfix needing a new build across the quarter, which tests the process on six releases rather than a rate.\n\nMitigation: two separate measures, recorded by the on-call owner in the incident log. First, time from alert to halt or flag change being live, with a median under four hours. Second, time from alert to the affected users being out of exposure, meaning the flag is off for flagged defects, or a fixed build has reached the user base for unflagged defects. The second measure is reported separately because for unflagged defects it is measured in days, and the team should track it against the one-to-four-day hotfix timeline above rather than treat a halt as the end of harm.\n\nBugs a staged rollout should have caught: rather than a counterfactual, the monthly log records a checkable proxy. Each user-visible bug is logged with the rollout step at which it was first reported, and it counts as caught early if it was halted or flagged within the first 24 hours of its step, or if it was confined to 20 percent or less of users. The release manager classifies each entry within two working days of the monthly review, and a second engineer spot-checks one entry in three, so the classification is not self-graded.\n\nAdd a one-question survey each cycle asking the team to rate release stress from one to five, and expect that score to fall if the process is working. Also track the share of flags past their expiry date, which should be zero at each monthly review.\n\nCaveats: two-week trains will slip when review rejects a build, so the team should agree in advance that a slipped train moves to the next one rather than adding a rush. Holidays and store backlogs can stretch a cycle, and the cadence should be reviewed after the first three releases. Flags add code paths, so expired flags must be removed or the codebase accumulates risk. The rotating release manager needs protected time, perhaps a lighter feature load during that cycle, or the role becomes the new source of stress.\n\nOpen questions for the founders: does the current analytics or crash tool support per-version crash-free rates and rollout halts, and if not, which tool will be adopted within the existing budget? Which flag delivery option, managed service or in-house endpoint, will be chosen, and who owns it? Has the team checked its eligibility for expedited review with each store? The answers determine whether the stage gates and mitigation targets above are realistic in the first month, and they should be settled before the first train is cut.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00967776,
+    "elapsedMs": 78951,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1540,
+  "wordBudget": 900
+}

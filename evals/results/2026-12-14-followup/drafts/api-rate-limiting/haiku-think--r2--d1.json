@@ -1,0 +1,33 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku-think",
+  "run": 2,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:18:27.096Z",
+  "elapsedMs": 17608,
+  "spentUsd": 0.001654,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1055,
+      "outputTokens": 3097,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 1493,
+      "costUsd": 0.001654
+    },
+    "latencyMs": 17606,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: enforce a token bucket per customer, with bucket capacity equal to the plan's per-minute allowance and refill rate equal to that allowance divided by 60 per second. Each region enforces the bucket from local memory on the request path, and the shared store is used asynchronously to reconcile usage across regions. Fail open to local enforcement when the store is slow or unreachable, and tell clients their limits through standard headers and Retry-After on 429 responses.\n\nWhy a token bucket: a bucket that holds a full minute's allowance lets a client that has been idle spend all 600 or 6,000 tokens in two seconds, which is exactly the scheduled-job pattern the team described. Then it refills steadily, so sustained traffic is still capped at the plan rate. Fixed windows also allow bursts, but they let a client send nearly twice its limit across a window boundary. Sliding-window logs are exact but store every timestamp, which is costly at 6,000 requests per minute across many customers. Sliding-window counters are cheap but approximate. A leaky bucket smooths output and would queue or reject the legitimate burst, which is the wrong behaviour for these clients. GCRA is equivalent to a token bucket and can store a single timestamp per customer instead of a token count, which is a reasonable implementation choice.\n\nWhere state lives: each region keeps an in-process bucket per customer, so the hot path performs a memory lookup and arithmetic, typically well under 0.1 ms and far inside the 5 ms budget. Each region also has its own store (for example a replicated in-memory cluster) that holds per-region consumption counters. Every second, each region publishes its consumption for each customer to the other regions and updates its local share. Shares are proportional to recent demand with a floor of about 20 percent so that a region is never starved. The request path never waits on a cross-region call.\n\nWhat the design gets wrong, and by how much: because regions reconcile about once per second, a customer can exceed its plan for a short time. If a customer's burst lands on all three regions at once, the overshoot is bounded by the traffic that arrives during one sync interval. For a 6,000-per-minute plan sending its burst at 100 requests per second, that can be roughly 100 to 300 extra requests in the worst second, which is a few percent of the minute's quota. Over a full minute the error is usually smaller than that, but it is not zero. In the other direction, a customer whose traffic moves suddenly to a region with a small share may be throttled at about one third of its plan for up to a second or two until shares rebalance. Clients that pin to one region see the most accurate behaviour.\n\nWhen the store is slow or down: each region's store call has a short deadline, about 2 ms, and runs off the request path wherever possible. If the store times out or the circuit breaker opens after repeated failures, the region keeps enforcing from its last known local bucket and its own share, and it queues consumption updates to replay when the store recovers. The API continues to serve requests with normal responses, and no request waits on the limiter. The cost is that enforcement becomes purely local during the outage, so a customer may exceed its global plan by up to roughly the number of regions times its share, and an abusive client could benefit. Paying customers are protected by the local shares; free tier clients can be fail-open too, since their limit is small and the abuse risk is low. The team should alert on breaker opens so an extended outage is visible.\n\nHow clients learn their limits: every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, following the IETF draft fields, so that clients can pace themselves. Remaining is the regional view and may lag the global count by about one sync interval, which should be stated in the documentation. Free and paid tiers return different limits, so clients can read their own plan from the headers instead of hard-coding values.\n\nWhen to retry: a 429 response includes Retry-After in whole seconds. For a token bucket, the time to the next token is one over the refill rate, which is about 100 ms for a 600-per-minute plan, so Retry-After is a floor rather than a full reset. Clients should wait at least that long, add random jitter, and back off exponentially if they keep receiving 429 responses. A scheduled job that knows its allowance should spread its requests over the minute rather than spending the whole allowance in two seconds, because the bucket permits the burst but the backend still has to absorb it.\n\nRemaining caveats and open questions: the bucket limits quota but not backend capacity, so a 600-request burst can still overload a service, and a separate concurrency or load-shedding limit is needed. The team must decide how large the fail-open overshoot may be before they prefer failing closed for paying customers. They also need to confirm the sync interval and share floor with load tests that replay real bursty traffic, and to measure the actual overshoot and the 5 ms budget under store latency spikes, not just in steady state.",
+  "words": 881
+}

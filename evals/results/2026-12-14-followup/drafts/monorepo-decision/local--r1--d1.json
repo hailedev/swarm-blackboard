@@ -1,0 +1,34 @@
+{
+  "problemId": "monorepo-decision",
+  "alias": "local",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:40:04.472Z",
+  "elapsedMs": 13095,
+  "spentUsd": 0,
+  "text": "I strongly recommend a middle path: adopting a structured monorepo architecture using Turborepo (for TypeScript) and Bazel or Pants (for Go), integrated with a unified CI pipeline that supports parallelism, while strictly preserving independent deploy schedules for each application. This approach directly addresses the core friction point—the delayed propagation and late-breaking changes of shared libraries—without incurring the organizational chaos of a full monolithic repository or the persistent technical debt of fragmented multi-repo publishing. By unifying the build graph, you eliminate the manual version bumping and separate release cycles that currently cause delays, while keeping the deployment boundary at the application level to respect team autonomy.\n\nThe shared-library propagation problem is solved by shifting from version-based coupling to workspace-based compilation. In your current setup, a library change requires publishing a new version, updating consumer package.json or go.mod files, merging those PRs, and waiting for CI, which takes days. In a middle-path monorepo, all code resides in a single repository with a unified dependency graph. When an engineer modifies a shared library, the build system immediately identifies all dependent applications and runs their tests in parallel within the same CI run. If a consumer breaks, it is caught instantly during the feature branch validation, not days later after merge. This 'fail-fast' mechanism eliminates the propagation lag because the dependency is resolved at compile time against the exact current state of the library, removing the need for intermediate version releases until final production deployment.",
+  "words": 241,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-a3b-q8_0",
+    "maxOutputTokens": 2699,
+    "usage": {
+      "inputTokens": 545,
+      "outputTokens": 311,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 6073,
+    "attempts": 2,
+    "truncated": false,
+    "thinkingRoomTokens": 0,
+    "overlongAttempts": 0
+  },
+  "outcome": "void",
+  "why": "241 words of about 900 asked for, after a second attempt"
+}

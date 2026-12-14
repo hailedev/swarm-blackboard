@@ -1,0 +1,191 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:09:42.081Z",
+  "spentUsd": 0.00801256,
+  "outcome": "answered",
+  "text": "Recommendation: run an open-weight model locally on the firm's own hardware for all contracts, and use a hosted API only for contracts whose clients have consented in writing, as an optional quality backstop for the hardest long documents. This split keeps non-consenting clients' text inside the firm, does not make consent routing a single point of failure, and fits the budget with room to spare.\n\nNon-consenting clients: their contract text never leaves the firm's machines. The local-only route is conditional on written confirmation from the firm's lawyers, given before any non-consenting contract is processed, that processing on the firm's own hardware is not sharing with a third party under its client agreements. If lawyers do not give that confirmation for a client, that client's contracts are handled manually by lawyers and are not processed by any model. Each matter carries a consent flag in the document system, and the pipeline fails closed: anything not explicitly flagged as consented is routed only to the local model. Vendor telemetry is disabled, the machine has no outbound route for document content, and access to summaries follows the existing matter permissions.\n\nCost model, with assumptions visible. Volume is 300 contracts a month averaging 40 pages, at about 650 tokens per page, so about 26,000 input tokens per contract and about 7.8 million input tokens a month. Each summary is about 1,500 output tokens, so about 0.45 million output tokens a month. Hosted pricing is assumed at 3 dollars per million input tokens and 15 dollars per million output tokens, so one full-volume pass costs about 30 dollars a month. Doubling for retries, re-runs and chunking gives about 60 dollars, which is the ceiling. The API backstop is assumed to cover 30 percent of volume, so the expected API share is about 20 dollars a month.\n\nLocal hardware is a single workstation with a 24 GB to 48 GB GPU at about 3,500 dollars all-in, amortised over 36 months to about 97 dollars a month. Power is about 400 watts for roughly 20 active hours a month, about 2 dollars. The open-source model and runner cost nothing in licences. Maintenance is priced as a vendor support contract at an assumed 60 dollars a month, plus a spares reserve of 20 dollars a month, for 80 dollars in total.\n\nBase case total: 20 API plus 97 hardware, 2 power and 80 maintenance is about 199 dollars a month, leaving about 100 dollars of headroom against the 300 dollar limit. Worst case, with the API share at the full 60 dollars: 60 plus 97 plus 2 plus 80 is 239 dollars, leaving about 61 dollars of headroom. Both are inside the limit. If the vendor quote exceeds 60 dollars a month, the firm must re-check the total against the 300 dollar limit before signing.\n\nStaff and lawyer time are not cash lines in this budget but must fit the firm's capacity. Technical work for the staff member is estimated at roughly 6 hours a week in steady state: about 2 hours on pipeline upkeep and queue checks, 1 hour on the monthly dashboard, 1 hour on gold-set reruns after model, runner or prompt changes, and about 2 hours on hardware issues and vendor liaison, leaving the rest of the day as slack. Lawyer review of a random 5 percent sample is 15 contracts a month, which is 5 percent of 300, at about 20 minutes each, or about 5 hours a month. Flagged summaries add an estimated 5 hours, so lawyer review is budgeted at about 10 hours a month. The firm should record actual hours in the first two months and re-check these figures.\n\nGold set set-up: build a gold set of 50 contracts across the firm's common types. Both lawyers independently extract the same fixed field list for each of the 50 contracts (parties, effective and expiry dates, renewal and notice periods, termination rights, liability caps, indemnities, governing law, payment terms, exclusivity, data protection terms), recording the page for each. That is 100 reviews, roughly 33 hours at about 20 minutes each, so set-up is budgeted at 30 to 35 hours of lawyer time, and full field extraction may take longer than the sample check. Where the two lawyers disagree, they first compare page citations; a disagreement that remains is adjudicated by a third senior lawyer, and the agreed answer becomes ground truth. The agreement rate between the two lawyers is recorded as a measure of how hard the field list is.\n\nQuality checks: score the model against the gold set with a target of at least 95 percent field accuracy and zero unsupported claims. Every summary must cite page numbers, and a script checks that each quoted phrase appears verbatim in the source and that every date parses. Failing items go to human review. In operation, a lawyer reviews a random 5 percent sample each week plus every summary the automated checks flag, and the gold set is rerun whenever the model, runner or prompt changes. Summaries are aids to review, not replacements for reading the clauses that matter most, which are always checked against source.\n\nWhat would change the recommendation: volume above roughly 1,000 contracts a month, or page counts growing sharply, would push the local queue past an overnight window and require a second GPU or a larger API share. A high consent rate makes a pure API setup simpler and cheaper for consented matters. A local model that falls short of the gold-set target, even after prompt and chunking work, pushes more consented work to the API, though non-consenting contracts still need a local answer or manual handling. A fivefold API price cut favours API-only for consented work, while a price rise strengthens the local case. A lawyer decision that processing on the firm's hardware is sharing would remove the local route and turn non-consenting clients into manual handling.\n\nHow the firm would notice: a monthly dashboard showing contract counts, tokens and API invoices, GPU hours, queue wait, the share of contracts with a consent flag set, the sampled error rate, lawyer review hours and staff hours spent. Trigger points: queue wait over 24 hours in two consecutive months; sampled error rate above 5 percent for two weeks; API spend above 150 dollars a month; staff time above one day a week for a month; lawyer review above 30 hours a month; or any consent flag found missing or wrong. Hardware failure is a known risk for a single machine: the fallback is to hold non-consenting contracts in queue and send consented ones to the API until repairs are done, and the vendor maintenance contract should be arranged up front given that the staff member is not a software engineer.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 779,
+        "costUsd": 0.0022138,
+        "latencyMs": 22270,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2001,
+            "outputTokens": 3097,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1731,
+            "costUsd": 0.00176181
+          },
+          "latencyMs": 15459,
+          "attempts": 1,
+          "costUsd": 0.00176181,
+          "findings": [
+            {
+              "where": "\"Staff time is not a cash line in this budget, but the firm should record it, since one day a week is a real constraint.\" and \"a lawyer reviews a random 5 percent sample each week\"",
+              "problem": "The plan's feasibility is not shown. The staff member's one day a week must run the pipeline, consent flags, dashboard, gold-set reruns and hardware issues. Lawyer review of 5% of 300 contracts is about 15 per week, roughly 65 per month, plus gold-set creation by two lawyers on 50 contracts. None of this lawyer time is estimated or assigned, and the answer does not show that the constraint holds.",
+              "severity": "major",
+              "fix": "Estimate hours per month for each recurring task (pipeline upkeep, dashboard, sampling review, gold-set build and reruns, hardware issues) and for lawyer review, and show that the staff member's day a week covers the technical work and that lawyer time is budgeted separately."
+            },
+            {
+              "where": "\"a maintenance and spares reserve of 40 dollars a month is included\" alongside \"a maintenance contract with a local vendor should be arranged up front\"",
+              "problem": "The $40 reserve is the only maintenance allowance in the total, but a vendor maintenance contract is recommended with no price. If such a contract costs more than about $40 a month, the total exceeds the budget. The answer's headroom claim does not cover it.",
+              "severity": "major",
+              "fix": "Price the vendor maintenance contract, or show that it fits within the reserve, and state the resulting total against the $300 limit."
+            },
+            {
+              "where": "\"The restriction concerns sharing with third parties, so processing on the firm's own hardware is the firm's own processing\"",
+              "problem": "The non-consenting clients' route depends on this reading of the contract, which the answer asserts and then defers to lawyers. The recommendation as stated relies on an unconfirmed legal interpretation for the case the firm most needs to get right, with no fallback if lawyers disagree.",
+              "severity": "major",
+              "fix": "State that the local-only route is conditional on written lawyer confirmation before any non-consenting contract is processed, and name the fallback (manual handling) if confirmation is not given."
+            },
+            {
+              "where": "Cost model: \"doubling for retries... gives about 60 dollars. The API backstop is assumed to cover 30 percent of volume, about 20 dollars a month.\"",
+              "problem": "The API line is computed two ways. The $60 figure is for 100% of volume, and the $20 is 30% of it, which is then used in the total. The model never states that the $20 is the 30% share of the $60 (about $18), so a reader cannot trace the total back to its inputs.",
+              "severity": "minor",
+              "fix": "Show the API cost as one traceable chain: full-volume token cost, retry multiplier, backstop share, and the resulting monthly figure that goes into the total."
+            },
+            {
+              "where": "\"Hardware failure is a known risk... hold non-consenting contracts in queue and send consented ones to the API\"",
+              "problem": "Holding non-consenting contracts in queue during a repair has no stated limit. With 300 contracts a month, an open-ended outage would create an unbounded backlog and missed deadlines for those clients.",
+              "severity": "minor",
+              "fix": "State a maximum acceptable outage or queue duration and the manual-handling capacity that covers non-consenting contracts beyond it."
+            },
+            {
+              "where": "\"Hosted pricing is assumed at 3 dollars per million input tokens and 15 dollars per million output tokens\" and \"Local hardware is a single workstation with a 24 GB to 48 GB GPU at about 3,500 dollars all-in\"",
+              "problem": "The hardware cost is a single figure for a range of GPUs, and the model is not named, so the 26,000-token input per contract cannot be checked against the 24 GB card's memory or throughput. The cost and capacity claims rest on unstated hardware and model assumptions.",
+              "severity": "minor",
+              "fix": "Name the model and a specific GPU that fits it at the stated context length, and give its cost and measured throughput, so the 20-active-hour and overnight-queue claims can be checked."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2802,
+            "outputTokens": 2032,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00130697
+          },
+          "latencyMs": 8249,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1055,
+          "costUsd": 0.00130697,
+          "text": "Recommendation: run an open-weight model locally on the firm's own hardware for all contracts, and use a hosted API only for contracts whose clients have consented in writing, as an optional quality backstop for the hardest long documents. This split keeps non-consenting clients' text inside the firm, does not make consent routing a single point of failure, and fits the budget with room to spare.\n\nNon-consenting clients: their contract text never leaves the firm's machines. The local-only route is conditional on written confirmation from the firm's lawyers, given before any non-consenting contract is processed, that processing on the firm's own hardware is not sharing with a third party under its client agreements. If lawyers do not give that confirmation for a client, that client's contracts are handled manually by lawyers and are not processed by any model. Each matter carries a consent flag in the document system, and the pipeline fails closed: anything not explicitly flagged as consented is routed only to the local model. Vendor telemetry is disabled, the machine has no outbound route for document content, and access to summaries follows the existing matter permissions.\n\nCost model, with assumptions visible. Volume is 300 contracts a month averaging 40 pages, at about 650 tokens per page, so about 26,000 input tokens per contract and about 7.8 million input tokens a month. Each summary is about 1,500 output tokens, so about 0.45 million output tokens. Hosted pricing is assumed at 3 dollars per million input tokens and 15 dollars per million output tokens, giving about 30 dollars a month; doubling for retries, re-runs and chunking gives about 60 dollars. The API backstop is assumed to cover 30 percent of volume, about 20 dollars a month. Local hardware is a single workstation with a 24 GB to 48 GB GPU at about 3,500 dollars all-in, amortised over 36 months to about 97 dollars a month. Power is about 400 watts for roughly 20 active hours a month, about 2 dollars. Open-source model and runner cost nothing. Maintenance is priced as a vendor support contract at an assumed 60 dollars a month, plus a spares reserve of 20 dollars a month, for 80 dollars in total. The total is about 200 dollars a month (60 API at full volume scaled to the 30 percent backstop plus 97 hardware, 2 power and 80 maintenance, with the API share at 20 dollars and the 60 dollar retry-inclusive figure as a ceiling), inside the 300 dollar limit with about 100 dollars of headroom even if the API share were at the full 60 dollars: 60 plus 97 plus 2 plus 80 is 239 dollars. If the vendor quote exceeds 60 dollars a month, the firm must re-check the total against the 300 dollar limit before signing.\n\nStaff and lawyer time are not cash lines in this budget but must fit the firm's capacity. Technical work for the staff member, about one day a week, is estimated at roughly 6 hours a week in steady state: about 2 hours on pipeline upkeep and queue checks, 1 hour on the monthly dashboard, 1 hour on gold-set reruns after model, runner or prompt changes, and about 2 hours on hardware issues and vendor liaison, leaving the rest of the day as slack. Lawyer review is budgeted separately: a random 5 percent sample is about 15 contracts a week, roughly 65 a month, at about 20 minutes each, or about 20 hours a month. The gold set takes two lawyers about 25 contract-reviews each, roughly 15 to 20 hours in total during set-up. The firm should record actual hours in the first two months and re-check these figures.\n\nQuality checks before anyone relies on a summary. Before go-live, build a gold set of about 50 contracts across the firm's common types. Two lawyers independently extract a fixed field list (parties, effective and expiry dates, renewal and notice periods, termination rights, liability caps, indemnities, governing law, payment terms, exclusivity, data protection terms), recording the page for each. Score the model against that set, with a target of at least 95 percent field accuracy and zero unsupported claims. Every summary must cite page numbers, and a simple script checks that each quoted phrase appears verbatim in the source and that every date parses. Failing items go to human review. In operation, a lawyer reviews a random 5 percent sample each week plus every summary the automated checks flag, and the gold set is rerun whenever the model, runner or prompt changes. Summaries are aids to review, not replacements for reading the clauses that matter most, which are always checked against source.\n\nWhat would change the recommendation. Volume above roughly 1,000 contracts a month, or page counts growing sharply, would push the local queue past an overnight window and require a second GPU or a larger API share. A high consent rate makes a pure API setup simpler and cheaper, and the firm should move to it for consented matters. A local model that falls short of the gold-set target, even after prompt and chunking work, pushes more work to the API for consented clients, though non-consenting contracts still need a local answer or manual handling. Model prices matter in both directions: a fivefold API price cut favours API-only for consented work, while a price rise strengthens the local case. A lawyer decision that processing on the firm's hardware is sharing would remove the local route for non-consenting clients and turn them into manual handling.\n\nHow the firm would notice. A monthly dashboard should show contract counts, tokens and API invoices, GPU hours, queue wait, the share of contracts with a consent flag set, the sampling error rate, lawyer review hours and staff hours spent. Trigger points: queue wait over 24 hours in two consecutive months; sampled error rate above 5 percent for two weeks; API spend above 150 dollars a month; staff time above one day a week for a month; lawyer review above 30 hours a month; or any consent flag found missing or wrong. Hardware failure is a known risk for a single machine: the fallback is to hold non-consenting contracts in queue and send consented ones to the API until repairs are done, and the vendor maintenance contract should be arranged up front given that the staff member is not a software engineer.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2561,
+            "outputTokens": 3633,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2410,
+            "costUsd": 0.00208581
+          },
+          "latencyMs": 16736,
+          "attempts": 1,
+          "costUsd": 0.00208581,
+          "findings": [
+            {
+              "where": "Cost model: \"inside the 300 dollar limit with about 100 dollars of headroom even if the API share were at the full 60 dollars: 60 plus 97 plus 2 plus 80 is 239 dollars.\"",
+              "problem": "The stated worst case is 239 dollars, which leaves 300 - 239 = 61 dollars of headroom, not about 100. The headroom claim contradicts the answer's own arithmetic.",
+              "severity": "major",
+              "fix": "State headroom consistently with the worst-case total (about 61 dollars at full 60 dollar API share) and the base case (about 100 dollars at 200 dollars total), and show both calculations."
+            },
+            {
+              "where": "Quality and staffing: \"a random 5 percent sample is about 15 contracts a week, roughly 65 a month, at about 20 minutes each, or about 20 hours a month.\"",
+              "problem": "With 300 contracts a month, 5 percent is 15 contracts a month, not 15 a week. The lawyer review load is overstated about fourfold (65 instead of 15 reviews a month), so the stated 20 hours a month and the 30-hour trigger are built on the wrong sample size.",
+              "severity": "major",
+              "fix": "Recompute the sample as 5 percent of monthly volume (about 15 contracts a month, about 5 hours at 20 minutes each), add the review time for flagged summaries separately, and set the lawyer-hours trigger from that corrected base."
+            },
+            {
+              "where": "Quality checks: \"Two lawyers independently extract a fixed field list... The gold set takes two lawyers about 25 contract-reviews each, roughly 15 to 20 hours in total.\"",
+              "problem": "Fifty contracts reviewed independently by two lawyers requires 100 reviews, but two lawyers at about 25 reviews each provide only 50. The gold set is therefore single-reviewed, which undermines the independence the answer relies on, and the 15 to 20 hour estimate does not match 100 reviews.",
+              "severity": "major",
+              "fix": "Specify that each of the 50 contracts is extracted independently by both lawyers (100 reviews), recompute the set-up hours from that, and state how disagreements between the two lawyers are resolved to form the ground truth."
+            },
+            {
+              "where": "Cost model total: \"about 200 dollars a month (60 API at full volume scaled to the 30 percent backstop plus 97 hardware, 2 power and 80 maintenance, with the API share at 20 dollars...)\"",
+              "problem": "The base-case build-up is muddled: it describes the API line as both a 60 dollar full-volume figure scaled to 30 percent and a 20 dollar share. The components actually sum to 20+97+2+80 = 199, but the text does not say so cleanly and mixes the ceiling with the base case.",
+              "severity": "minor",
+              "fix": "Give a single line-item table with each component, its assumption, and its monthly value, and identify the base case and the ceiling separately."
+            },
+            {
+              "where": "Recommendation and gold set: \"build a gold set of about 50 contracts across the firm's common types\" against a target of \"at least 95 percent field accuracy\" for all summaries.",
+              "problem": "The gold set does not say it includes 60 to 80 page contracts, yet the local model must handle them (about 52,000 input tokens at 650 tokens per page) on a 24 to 48 GB GPU. The 95 percent target therefore may not hold for the longest documents, and the answer does not test or report accuracy by length.",
+              "severity": "minor",
+              "fix": "Stratify the gold set by page count, include long contracts, and report accuracy by length band, with a check that the chosen model and context setting fit the largest contracts in VRAM."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3382,
+            "outputTokens": 5018,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2858,
+            "costUsd": 0.0028579699999999996
+          },
+          "latencyMs": 17003,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1119,
+          "costUsd": 0.0028579699999999996,
+          "text": "Recommendation: run an open-weight model locally on the firm's own hardware for all contracts, and use a hosted API only for contracts whose clients have consented in writing, as an optional quality backstop for the hardest long documents. This split keeps non-consenting clients' text inside the firm, does not make consent routing a single point of failure, and fits the budget with room to spare.\n\nNon-consenting clients: their contract text never leaves the firm's machines. The local-only route is conditional on written confirmation from the firm's lawyers, given before any non-consenting contract is processed, that processing on the firm's own hardware is not sharing with a third party under its client agreements. If lawyers do not give that confirmation for a client, that client's contracts are handled manually by lawyers and are not processed by any model. Each matter carries a consent flag in the document system, and the pipeline fails closed: anything not explicitly flagged as consented is routed only to the local model. Vendor telemetry is disabled, the machine has no outbound route for document content, and access to summaries follows the existing matter permissions.\n\nCost model, with assumptions visible. Volume is 300 contracts a month averaging 40 pages, at about 650 tokens per page, so about 26,000 input tokens per contract and about 7.8 million input tokens a month. Each summary is about 1,500 output tokens, so about 0.45 million output tokens a month. Hosted pricing is assumed at 3 dollars per million input tokens and 15 dollars per million output tokens, so one full-volume pass costs about 30 dollars a month. Doubling for retries, re-runs and chunking gives about 60 dollars, which is the ceiling. The API backstop is assumed to cover 30 percent of volume, so the expected API share is about 20 dollars a month.\n\nLocal hardware is a single workstation with a 24 GB to 48 GB GPU at about 3,500 dollars all-in, amortised over 36 months to about 97 dollars a month. Power is about 400 watts for roughly 20 active hours a month, about 2 dollars. The open-source model and runner cost nothing in licences. Maintenance is priced as a vendor support contract at an assumed 60 dollars a month, plus a spares reserve of 20 dollars a month, for 80 dollars in total.\n\nBase case total: 20 API plus 97 hardware, 2 power and 80 maintenance is about 199 dollars a month, leaving about 100 dollars of headroom against the 300 dollar limit. Worst case, with the API share at the full 60 dollars: 60 plus 97 plus 2 plus 80 is 239 dollars, leaving about 61 dollars of headroom. Both are inside the limit. If the vendor quote exceeds 60 dollars a month, the firm must re-check the total against the 300 dollar limit before signing.\n\nStaff and lawyer time are not cash lines in this budget but must fit the firm's capacity. Technical work for the staff member is estimated at roughly 6 hours a week in steady state: about 2 hours on pipeline upkeep and queue checks, 1 hour on the monthly dashboard, 1 hour on gold-set reruns after model, runner or prompt changes, and about 2 hours on hardware issues and vendor liaison, leaving the rest of the day as slack. Lawyer review of a random 5 percent sample is 15 contracts a month, which is 5 percent of 300, at about 20 minutes each, or about 5 hours a month. Flagged summaries add an estimated 5 hours, so lawyer review is budgeted at about 10 hours a month. The firm should record actual hours in the first two months and re-check these figures.\n\nGold set set-up: build a gold set of 50 contracts across the firm's common types. Both lawyers independently extract the same fixed field list for each of the 50 contracts (parties, effective and expiry dates, renewal and notice periods, termination rights, liability caps, indemnities, governing law, payment terms, exclusivity, data protection terms), recording the page for each. That is 100 reviews, roughly 33 hours at about 20 minutes each, so set-up is budgeted at 30 to 35 hours of lawyer time, and full field extraction may take longer than the sample check. Where the two lawyers disagree, they first compare page citations; a disagreement that remains is adjudicated by a third senior lawyer, and the agreed answer becomes ground truth. The agreement rate between the two lawyers is recorded as a measure of how hard the field list is.\n\nQuality checks: score the model against the gold set with a target of at least 95 percent field accuracy and zero unsupported claims. Every summary must cite page numbers, and a script checks that each quoted phrase appears verbatim in the source and that every date parses. Failing items go to human review. In operation, a lawyer reviews a random 5 percent sample each week plus every summary the automated checks flag, and the gold set is rerun whenever the model, runner or prompt changes. Summaries are aids to review, not replacements for reading the clauses that matter most, which are always checked against source.\n\nWhat would change the recommendation: volume above roughly 1,000 contracts a month, or page counts growing sharply, would push the local queue past an overnight window and require a second GPU or a larger API share. A high consent rate makes a pure API setup simpler and cheaper for consented matters. A local model that falls short of the gold-set target, even after prompt and chunking work, pushes more consented work to the API, though non-consenting contracts still need a local answer or manual handling. A fivefold API price cut favours API-only for consented work, while a price rise strengthens the local case. A lawyer decision that processing on the firm's hardware is sharing would remove the local route and turn non-consenting clients into manual handling.\n\nHow the firm would notice: a monthly dashboard showing contract counts, tokens and API invoices, GPU hours, queue wait, the share of contracts with a consent flag set, the sampled error rate, lawyer review hours and staff hours spent. Trigger points: queue wait over 24 hours in two consecutive months; sampled error rate above 5 percent for two weeks; API spend above 150 dollars a month; staff time above one day a week for a month; lawyer review above 30 hours a month; or any consent flag found missing or wrong. Hardware failure is a known risk for a single machine: the fallback is to hold non-consenting contracts in queue and send consented ones to the API until repairs are done, and the vendor maintenance contract should be arranged up front given that the staff member is not a software engineer.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.01022636,
+    "elapsedMs": 79717,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1119,
+  "wordBudget": 900
+}

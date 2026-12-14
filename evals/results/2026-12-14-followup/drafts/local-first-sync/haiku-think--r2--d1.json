@@ -1,0 +1,33 @@
+{
+  "problemId": "local-first-sync",
+  "alias": "haiku-think",
+  "run": 2,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:17:09.570Z",
+  "elapsedMs": 18074,
+  "spentUsd": 0.0015498,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 988,
+      "outputTokens": 2902,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 1203,
+      "costUsd": 0.0015498
+    },
+    "latencyMs": 18073,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: store each note on the device in a local SQLite database that is the single source of truth. Hold each note's text as a CRDT document (Automerge is a reasonable choice, Yjs the main alternative), so that concurrent edits merge instead of overwriting each other. Store attachments as content-addressed files named by their SHA-256 hash, with only metadata rows in SQLite. Design sync from the first release as an exchange of changes between replicas, each identified by a stable device ID, so that a future hosted service is just another always-on replica rather than a different system.\n\nWhy this storage choice: SQLite is mature on iOS, Android, macOS, Windows and Linux, it is fast, and it supports migrations, which the team will need. Keeping attachments out of the database as immutable hashed files avoids bloating the database with 10 MB blobs and makes deduplication and resumable transfer straightforward. Rejected alternatives: whole-note last-writer-wins timestamps would silently discard one device's text, which the customers have said they will not accept. Operational transform needs a central server to order operations, which contradicts the offline-first goal. A single JSON file per account is simple but rewrites everything on each save and is fragile under concurrent sync. Platform-only sync such as iCloud or CloudKit locks the product to one vendor and gives the team no control over the hosted service they plan to sell. Shared-folder sync with conflicted-copy files is tempting because it needs no server, but file-level sync can corrupt a database and produces copies users find confusing; it is acceptable at most as a temporary export path.\n\nSync strategy: each replica keeps a version vector recording what it has seen from every other replica. When two replicas connect, by any transport (local network, a file drop, later HTTPS or WebSocket to the hosted service), each sends the changes the other lacks, and the CRDT merge is deterministic, so both end in the same state regardless of order. Transport is pluggable and the protocol is versioned from day one, so that the transport can change without changing the data.\n\nReconciling concurrent edits: text inserted or deleted on two devices is merged character by character, so both users' typing survives. Where two edits touch the same words, the merge keeps both versions interleaved rather than picking one, and the note is flagged as having been merged. Metadata such as title or folder is a per-field register with last-writer-wins, but the losing value is kept in history and can be restored. Attachments are immutable and keyed by hash, so two devices adding different files keep both. If one device deletes an attachment while another edits the note, the attachment is kept and the deletion is shown as a suggestion the user can accept, because losing a file is worse than keeping one extra.\n\nWhat the user sees: in the ordinary case, nothing; the merged note simply contains both edits. After a merge that combined conflicting edits, a quiet banner appears on that note reading something like edited on two devices, with a review action that shows the merged text beside the pre-merge versions and offers one-tap restore of either. Nothing is blocked behind a modal dialog, and no text is discarded without a recoverable copy. Version history is kept per note with a retention limit, so the review is still available days later.\n\nMigration from no server to hosted sync: because the local format never changes shape for sync, existing users need no migration. The hosted service adds three things: an account identity that is attached to existing device IDs, a relay or storage replica that accepts the change stream, and a switch that turns on sync for an account. On first sign-in, the device uploads its existing change history to the service, which is the same operation as any later sync, so users notice only a sign-in prompt. Sync stays optional throughout: the app never requires the network, and a user who never signs in keeps working exactly as before. Schema migrations for the local database are versioned and run on launch, and the team should test upgrading from every shipped version.\n\nRisks and how to find out early. First, history bloat: CRDT documents grow with every edit, so a heavily edited note could become large. Measure document size after thousands of simulated edits and add compaction before launch. Second, library maturity: CRDT libraries have bugs and performance cliffs. Run randomized tests that apply offline edits in shuffled orders across three or more replicas and check that all converge and no inserted text is lost. Third, attachment cost: 10 MB files multiplied across devices and a hosted service carry bandwidth and storage costs. Track transfer volume in dogfooding and decide whether to chunk files and defer large transfers to Wi-Fi. Fourth, end-to-end encryption: if the paid service promises that the server cannot read notes, the server cannot merge CRDT text, so the team must decide early whether it can store opaque encrypted change logs and do merging only on devices. Resolve this before the first paying customer, because changing it later is a migration.\n\nEarly tests: put the sync protocol between two real devices on a local network with no server in the first beta, and have the two developers use it daily. If merged-note banners appear rarely and no user reports lost text over a month, the design holds. If they appear often or text goes missing even once, stop and reassess before building the hosted service. Keep a written kill criterion for each risk so the decision is made on evidence rather than optimism.",
+  "words": 932
+}

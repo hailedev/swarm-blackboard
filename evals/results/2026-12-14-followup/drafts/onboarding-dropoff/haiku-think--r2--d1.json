@@ -1,0 +1,33 @@
+{
+  "problemId": "onboarding-dropoff",
+  "alias": "haiku-think",
+  "run": 2,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:26:40.275Z",
+  "elapsedMs": 33083,
+  "spentUsd": 0.0034205,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2689,
+    "usage": {
+      "inputTokens": 1115,
+      "outputTokens": 6618,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 4710,
+      "costUsd": 0.0034205
+    },
+    "latencyMs": 33075,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: treat this as a step 3 and step 4 problem first, not a messaging problem. Use weeks one and two to confirm where users stall and why, then run two experiments in weeks three and four that make the two riskiest steps optional or deferred, measured on 7-day setup completion. Ship only what clears thresholds agreed before launch, and treat anything unclear as a reversible, low-cost change rather than a mandate.\n\nCauses, ranked by likelihood. (1) Connect a data source (step 4). It asks for credentials, permissions and data that a new user may not have yet, and it has no fallback, so one failed or unavailable connection ends setup. Confirming evidence: step 4 is the largest per-step drop; abandoners' last event is a connector screen or error; connector error rates are high in logs; drop is highest among accounts without an admin or data-owner role. Ruled out if connector errors are rare and step 4 completers still abandon at the same rate as everyone else. (2) Invite teammates (step 3). Small teams often sign up alone to evaluate, and an invite step with no obvious value to a solo user reads as a blocker. Confirming evidence: step 3 abandonment concentrated in single-user accounts; users who skip invites complete far less often; long median time on step 3. Ruled out if solo and multi-user accounts complete at similar rates. (3) Build the first dashboard (step 5). A blank canvas needs data, and if the first sync is still running the user sees empty tables. Confirming evidence: exits within minutes of connecting, especially when sync is slow, and empty-state views immediately before exit. Ruled out if completion is high among accounts whose data loaded. (4) Account creation and workspace naming (steps 1 and 2). Low effort, but unverified emails and an unclear reason for naming the workspace can leak users. Confirming evidence: step 1 drop concentrated in unverified accounts; step 2 drop long after sign-up. Ruled out if steps 1 and 2 each exceed about 95 percent completion.\n\nDiagnostic plan, weeks one and two. Days 1 to 3: segment the funnel by team size, role, acquisition source, device and plan; compute median time per step; pull connector error logs and support tickets tagged to setup. Engineers add per-step timing and connector error events in week one so that data exists before the experiments. Days 4 to 7: add a one-question exit survey on setup pages (why did you stop?), email 15 to 20 abandoned accounts offering an incentive for a 20-minute call, and have the designer run five task walkthroughs of setup with new people. Week two: code survey answers and calls against the ranked causes, check each prediction against the segmented data, and write a one-page decision note by day 10 naming the two steps to test.\n\nExperiment A, weeks three and four: deferred invites. Hypothesis: solo and evaluating users stall at the invite step, so moving invites after the first dashboard, with a persistent prompt, will raise setup completion. Control: current order. Variant: invites are optional and appear after the dashboard. Primary metric: share of new accounts completing all five steps within 7 days. Guardrail: invites sent within 14 days. Sample: about 280 sign-ups a week gives roughly 560 over two weeks, or about 280 per arm. Detecting a 12-point lift from a 60 percent baseline at 80 percent power and 5 percent significance needs about 240 per arm, so only effects of roughly 12 points or larger are readable.\n\nExperiment B, weeks three and four: sample-data path. Hypothesis: users blocked by missing credentials can reach value now if they can build a dashboard on sample data and connect later. Control: step 4 required as now. Variant: step 4 offers skip-with-sample-data, and the dashboard shows a deferred connect prompt. Primary metric: first dashboard created within 7 days. Guardrail: data source connection within 14 days among variant users, to confirm deferral does not simply stop connections. Sample: same as A, about 280 per arm and the same readable effect size. Run both concurrently with independent randomisation, and check for interaction on the shared funnel; if an interaction appears, judge the combined arm.\n\nDeciding what to ship at day 28. Write thresholds before launch. Ship a variant if its primary lift is at least 12 points with a confidence interval excluding zero and no guardrail falls by more than 3 points. Revert if a variant is worse with an interval excluding zero or any guardrail breaks. If the result is inconclusive (positive point estimate, interval spanning zero), do not present it as a win. Instead ship only changes that are reversible, cheap and backed by the diagnostic evidence, such as clearer connector error messages and workspace names pre-filled from the email domain, and plan a larger version of the stronger idea for the next cycle. If neither experiment reads, keep the current flow, fix the highest-ranked defect found in diagnostics, and schedule a longer test. Report lifts with intervals rather than significance alone, and note any seasonal effects in the period.\n\nCaveats. Two-week reads are underpowered for small effects: a true 5-point gain would need roughly 1,500 per arm, so the team should not claim small wins. The 40 percent figure may include test or internal sign-ups, so define a qualified sign-up before measuring. Deferring steps can raise completion while lowering real connections, so judge any full rollout on 30-day activation, which will not be available inside four weeks; plan a follow-up read. Open questions: whether sample-data dashboards mislead users into thinking the product already works on their data; whether solo accounts are a real segment or noise; and whether the 40 percent drop is concentrated in a few team types, which the segmentation in week one should show.",
+  "words": 959
+}

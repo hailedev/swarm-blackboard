@@ -1,0 +1,33 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku-think",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:05:10.206Z",
+  "elapsedMs": 21678,
+  "spentUsd": 0.002168,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1055,
+      "outputTokens": 4125,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 2598,
+      "costUsd": 0.002168
+    },
+    "latencyMs": 21677,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: enforce a token bucket per customer inside each region's gateway processes, with capacity equal to the plan's per-minute allowance (600 to 6,000 for paying plans, 60 for free) and a refill rate of that allowance divided by 60 per second. The request path only touches local memory, so the limiter adds microseconds, well inside the 5 ms budget, and no network call to shared storage is ever on the request path. A global budget is shared between regions asynchronously, and that sharing is the main source of approximation.\n\nWhy a token bucket suits bursty clients: a 600-token bucket lets a scheduled job spend its whole minute's allowance in two seconds, then refills at 10 tokens per second, so the client is served fully and then throttled smoothly. The alternatives fit worse. A fixed window permits the same burst but allows up to double the limit across a window boundary and resets abruptly, so a client can be rejected just after its window reopens. A sliding log is exact but stores a timestamp per request, which is costly at 6,000 requests per minute across three regions. A leaky bucket smooths output by queuing or rejecting the burst, which is precisely the traffic we must accept, and queuing adds latency that breaks the 5 ms budget. A sliding window counter is cheaper but still approximates and needs shared counts on the hot path.\n\nWhere state lives: each gateway node keeps per-customer buckets in memory, so the hot path never leaves the process. The authoritative budget for each customer lives in a small replicated key-value store. Regions do not ask it on every request. Instead, a region leases blocks of tokens, sized to its recent demand for the next second or so, and reports consumption back in batches every 500 ms to one second. Leases follow demand, so a customer whose traffic lands mostly in one region can use most of its quota there rather than being stranded in a fixed one-third share.\n\nWhat this gets wrong, and by how much: because regions see the budget with a lag, a customer that hits all three regions at once can exceed its minute allowance by roughly what it can spend in one sync interval. For a 6,000-per-minute plan (100 per second) with a one-second lag, that is on the order of 100 extra requests in a tight window, so a few percent over a minute if traffic is spread out, and more in a pathological synchronized burst. For a free 60-per-minute client the absolute overshoot is one to three requests, which is small in absolute terms but large relative to the plan. Under-admission is the opposite risk: a region with stale leases can reject a request the customer is entitled to, so a bursty client may see an early 429. These figures are bounds from the design, not measurements; they should be checked in load tests.\n\nWhen the state store is slow or unreachable: the request path never waits on it. Each region keeps serving from its current leases. Store calls have a short timeout, around 2 ms, and a circuit breaker, so a slow store cannot slow requests. When leases run out and the store is unavailable, a region falls back to a conservative local allowance, its equal share of the plan, and keeps enforcing that until the store recovers. The client sees normal 200 responses within its share and 429s only when its local share is exhausted. The cost is deliberate fail-open behaviour: during an outage a customer can exceed its total by up to the fallback share times the number of regions. Failing closed would instead block legitimate traffic during an infrastructure fault, which is the outcome the team has been asked to avoid.\n\nHow clients learn their limits: every response carries the limit, remaining count, and reset time in headers, using the IETF RateLimit draft fields, so well-behaved clients can pace themselves before they are throttled. When a bucket is empty, the server returns 429 with a Retry-After value in seconds equal to the time until the next token refills, plus a small random jitter so that clients do not retry in lockstep. Because the values are region-local, they can be off by the sync lag, so clients should honour Retry-After rather than poll. A bursty client that has spent its allowance should wait for Retry-After and should not retry in a tight loop, since each rejected retry still costs the limiter a lookup.\n\nOpen questions: whether burst capacity should be configurable separately from the sustained rate, since the design currently ties them together; whether region-level headers are worth exposing or only the customer-level totals; how the store should be sharded if the number of customers grows; and how much lag the team will accept before the overshoot becomes a billing or fairness problem. Before rollout, the design needs p99 latency tests against the 5 ms budget, and fault-injection tests that slow and then kill the store to confirm that the API keeps serving and that overshoot stays within the bounds above.",
+  "words": 843
+}

@@ -1,0 +1,203 @@
+{
+  "problemId": "confidential-llm-summaries",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:23:50.962Z",
+  "spentUsd": 0.013612660000000002,
+  "outcome": "answered",
+  "text": "Recommendation: use a split. Contracts from clients who have consented in writing go to a hosted API under an agreement with zero data retention and no training on firm data. Contracts from non-consenting clients, and any contract whose consent status is unknown, are summarised only by a locally run open-weight model on one firm-owned machine with no route to the internet for document text. Unknown status defaults to local.\n\nReasoning: the consent rule is a per-client legal gate, so the pipeline enforces it in configuration rather than relying on staff memory. A consent register keyed by client ID is read by a router before any file is opened. API credentials exist only on the consenting path, and each routing decision is logged. Local-only meets every clause but gives weaker summaries on the consenting majority; API-only is forbidden for non-consenting clients. The split uses each where it fits.\n\nNon-consenting contracts never leave the local machine and are never copied to the API path, even temporarily. Chunk files and intermediate outputs are written to local disk only and deleted after the summary is approved. If the local model fails the quality gate for a document type, the firm does not fall back to the API for those clients. The document goes to a lawyer for manual summary, or to a larger local machine if the sizing test and budget allow.\n\nCost assumptions: an average contract is 35 pages at about 500 tokens per page, roughly 17,500 input tokens. Including prompt overhead and chunk-merge passes, I budget 25,000 input tokens and 1,500 output tokens per contract. Worst case, all 300 monthly contracts go to a mid-premium API at $5 per million input tokens and $25 per million output: 7.5M input tokens cost $37.50 and 0.45M output tokens cost $11.25, about $49. A 50 percent contingency for retries and re-runs brings this to about $75.\n\nLocal cost: a workstation with a 48GB GPU at about $3,500, amortised over 36 months, is about $97 a month. Assumed throughput is a 30B-class open-weight model at 4-bit quantisation, with prefill at about 400 tokens per second and decode at about 20 tokens per second, deliberately conservative for single-request processing. Worst-case monthly volume then needs about 5.2 hours of prefill (7.5M divided by 400) and 6.3 hours of decode (0.45M divided by 20), roughly 12 hours in total. Power is budgeted against a 120-hour ceiling, giving a tenfold margin: 350W for 120 hours is 42 kWh, or $10.50 at $0.25/kWh. Local total is about $107. These speeds are assumptions to be measured on the target hardware before go-live.\n\nSetup: outside help for pipeline build, router, logging and the sizing test is estimated at $3,000 one-off. Amortised over 36 months this is about $83 a month. Combined worst case is $75 API plus $107 local plus $83 setup, about $265, leaving roughly $35 of headroom. This adds the full volume to both paths, so it is a ceiling rather than a forecast. Setup must be a one-off engagement; the firm should confirm there is no retainer or recurring fee.\n\nPrice sensitivity: at full worst-case volume, the combined cost exceeds $300 once API spend passes $110, about 1.45 times today's contingent API estimate. Tripled API prices break the cap even without contingency ($147 plus $190 is $337). When the firm sees invoices approaching that level, it first cuts the contingency, then moves consenting document types that pass the local gate onto the local machine. Monthly invoices are compared with this model to catch the change early.\n\nStaff time: one day a week is about 34 hours a month for the technical staff member. Planned use is about 30 hours: pipeline monitoring and logs 10, flagged-summary reruns and fixes 4, consent register 4, monthly gold-set runs 6, testing after model or prompt changes 4, and script maintenance 2. Lawyer time is separate and is not in the cash figure: weekly sampling of about 4 random summaries plus about 8 flagged ones at 10 minutes each is roughly 10 hours a month, manual summaries are capped at about 10 contracts a month at 2 hours each, and the gold set needs about 50 lawyer hours once, spread over two or three months. The firm must commit about 30 lawyer hours a month, and the named lawyer must agree to this.\n\nQuality check before reliance: build a gold set of about 40 contracts spanning short and long lengths and several types. A lawyer writes reference answers for 12 fields: parties, effective and expiry dates, term and renewal mechanics, notice periods, termination rights, liability caps, indemnities, governing law, payment terms, data protection, IP ownership, and assignment. Each field is scored correct, incorrect or missing. Thresholds are at least 98 percent on critical fields (liability, termination, renewal dates), at least 95 percent overall, and zero invented clauses.\n\nThe checking script's scope is narrow. It confirms that each cited clause number and page reference exists and that quoted phrases appear verbatim in the source. It cannot detect invented claims or a misreading of a real clause. Those are found by a lawyer who checks each claim in the gold set and in the weekly sample against the cited text. Any unsupported claim counts as invented. Any invented claim in the weekly sample pauses the affected path until the cause is found.\n\nOngoing: each week the lawyer examines a random 5 percent of summaries (about 4 of roughly 70) and every summary the script flags, such as missing citations or empty fields where the contract contains a term. The firm tracks the error rate and pauses the affected path if it exceeds threshold. The gold set is re-run whenever the model, prompt, quantisation or API version changes. Summaries are labelled as review aids, and a lawyer checks the cited clause text before advising on any point.\n\nWhat would change the recommendation: volume above about 440 contracts a month at today's prices and full contingency breaks the cap, and API cost rises linearly. Local hours scale too, reaching about 40 hours at 1,000 contracts, still under the 120-hour ceiling. Longer contracts raise both costs, and the 120-hour ceiling is reached at roughly ten times current volume or its equivalent page count. The firm would notice through turnaround times, backlog counts and monthly token totals logged per contract.\n\nConsent rates cut both ways. If nearly all clients consent, the API carries most load and the local machine may be oversized. If most refuse and the local model fails the gate, lawyer manual work rises sharply and the firm should reconsider staffing. A provider changing its retention or sub-processor terms should trigger an immediate stop on the API path.\n\nOpen questions for counsel: whether the consent wording covers an API vendor and its sub-processors, whether zero-retention terms satisfy the firm's obligations, and whether the local model's licence permits commercial use. These must be resolved before any contract is processed.\n\nHardware sizing is a technical question, not a legal one. The technical staff member or an outside engineer should test the longest 80-page contracts from the firm's mix on the 48GB machine before go-live. If it fails, the fallback is smaller chunks or manual summary. A 96GB machine at about $7,000 would add about $194 a month, which fits only if API spend falls to about a third of the worst case, so it is not affordable alongside full API volume.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 852,
+        "costUsd": 0.0024638000000000004,
+        "latencyMs": 25005,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2192,
+            "outputTokens": 4521,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2680,
+            "costUsd": 0.0024929099999999997
+          },
+          "latencyMs": 21733,
+          "attempts": 1,
+          "costUsd": 0.0024929099999999997,
+          "findings": [
+            {
+              "where": "Final paragraph under 'What would change the recommendation': 'if API prices rose about threefold, the combined cost still fits'",
+              "problem": "The answer's own figures contradict this. The API share of the $182 combined worst case is the $75 API figure including contingency. Tripled, that is $225, and adding the $107 local cost gives $332, which exceeds $300. Only the uncontingencied $49 API figure fits after tripling ($147 + $107 = $254).",
+              "severity": "major",
+              "fix": "Recompute the price-sensitivity case on the same basis as the headline figure, state the API price multiple at which the combined cost exceeds $300, and say what the firm does when that threshold is reached."
+            },
+            {
+              "where": "Final paragraph under 'Staff workload' and the open-questions paragraph: 'The one-off setup may need outside help; that cost is not in the monthly figure and should be budgeted separately'",
+              "problem": "The brief sets a $300-a-month all-in budget for this capability. Setup help is excluded from the monthly figure and given no amount, so the answer never shows that the total cost of the capability fits the constraint. The answer also does not show that the one-off setup cost is affordable within the firm's means.",
+              "severity": "major",
+              "fix": "Give an estimated setup cost, state how it is amortised or funded, and show that the all-in cost (monthly run cost plus setup amortised over a stated period) stays within $300 a month, or state that the constraint cannot be met for setup."
+            },
+            {
+              "where": "'Staff time is excluded from the cash figure and is assumed to fit within the one day a week'; 'Quality check' paragraph (gold set of 40 contracts, lawyer reference answers for 12 fields)",
+              "problem": "The one day a week is never costed. Writing reference answers for 40 contracts across 12 fields, sampling about 5% of 300 summaries (roughly 15 a week) plus every flagged summary, consent-register upkeep, monthly gold-set runs, and manual lawyer summaries for failed documents all compete for about 4.3 staff-days a month. The answer gives no hours for any of these and no evidence that they fit, and the lawyer-time demands fall on people outside the one technical staff member.",
+              "severity": "major",
+              "fix": "Give an hours-per-task estimate for each recurring and one-off workload item, show the total against the available time, and say who performs the lawyer-side tasks and how much of their time the firm is committing."
+            },
+            {
+              "where": "'Local worst case … about $107' and 'Power at 350W for about 120 hours a month'",
+              "problem": "The 120 hours of GPU time is asserted, not derived. The answer gives no tokens-per-second basis for a 48GB GPU processing about 7.5M input tokens and 0.45M output tokens a month. The power cost, the claim that local fits in 120 hours, and the queue warning all depend on this unsupported figure.",
+              "severity": "major",
+              "fix": "Show the throughput assumption (model size, quantisation, tokens per second for prefill and decode) and the resulting hours, and show the power figure follows from those hours."
+            },
+            {
+              "where": "'whether the 48GB hardware assumption holds for the longest 80-page contracts' listed under open questions for counsel; fallback 'to a larger local model if the hardware allows'",
+              "problem": "Whether a 48GB GPU can handle 80-page contracts is a technical question, not a legal one, and the answer hands it to counsel. It also gives no cost for a larger local machine, so the fallback is unbudgeted and could break the $300 limit. The 80-page case is a stated part of the problem's contract range.",
+              "severity": "major",
+              "fix": "Assign the hardware sizing test to the technical staff member or an outside engineer before go-live, test the longest contracts on the target hardware, and budget a larger-machine option within the $300 limit or state that it is not affordable."
+            },
+            {
+              "where": "'a checking script confirms each cited clause exists in the source text' together with 'zero invented clauses' threshold",
+              "problem": "A script that checks only that a cited clause exists cannot detect an invented clause or a wrong summary of a real one. The claim that the script supports the zero-invented-clauses threshold overstates what the check can do.",
+              "severity": "major",
+              "fix": "Describe the script's scope accurately, and specify how invented content is detected (for example, the reviewer checks each summary claim against the cited clause text on the sample, with a defined error count)."
+            },
+            {
+              "where": "'at least 98 percent on critical fields (liability, termination, renewal dates)' with a gold set of about 40 contracts",
+              "problem": "With about 40 contracts and three critical fields each, there are roughly 120 critical items. A 98 percent threshold permits about two errors, and the answer gives no statistical basis for choosing 40 contracts or for the threshold. The result will be noisy and could pass or fail by chance.",
+              "severity": "minor",
+              "fix": "State the sample size basis and the confidence interval, or set the gold-set size and threshold so the pass/fail decision is statistically meaningful for the critical fields."
+            },
+            {
+              "where": "'average contract 35 pages at about 500 tokens per page' and 'budget at 25,000 input tokens per contract'",
+              "problem": "The problem gives a range of 10 to 80 pages and no average. The answer takes 35 pages as the average without a stated basis, and the 25,000-token budget is a flat assumption with no distribution. If the real mean is higher, the API and local figures are understated.",
+              "severity": "minor",
+              "fix": "State the basis for the 35-page average, or show the cost at the 80-page length, and show the cost model holds at a stated upper page mean."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3751,
+            "outputTokens": 9388,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 6938,
+            "costUsd": 0.005079870000000001
+          },
+          "latencyMs": 42406,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1230,
+          "costUsd": 0.005079870000000001,
+          "text": "Recommendation: use a split. Contracts from clients who have consented in writing go to a hosted API under an agreement with zero data retention and no training on firm data. Contracts from non-consenting clients, and any contract whose consent status is unknown, are summarised only by a locally run open-weight model on one firm-owned machine with no route to the internet for document text. Unknown status defaults to local.\n\nReasoning: the consent rule is a per-client legal gate, so the pipeline enforces it in configuration rather than relying on staff memory. A consent register keyed by client ID is read by a router before any file is opened. API credentials exist only on the consenting path, and each routing decision is logged. Local-only meets every clause but gives weaker summaries on the consenting majority; API-only is forbidden for non-consenting clients. The split uses each where it fits.\n\nNon-consenting contracts never leave the local machine and are never copied to the API path, even temporarily. Chunk files and intermediate outputs are written to local disk only and deleted after the summary is approved. If the local model fails the quality gate for a document type, the firm does not fall back to the API for those clients. The document goes to a lawyer for manual summary, or to a larger local machine if the sizing test and budget allow.\n\nCost assumptions: an average contract is 35 pages at about 500 tokens per page, roughly 17,500 input tokens. Including prompt overhead and chunk-merge passes, I budget 25,000 input tokens and 1,500 output tokens per contract. Worst case, all 300 monthly contracts go to a mid-premium API at $5 per million input tokens and $25 per million output: 7.5M input tokens cost $37.50 and 0.45M output tokens cost $11.25, about $49. A 50 percent contingency for retries and re-runs brings this to about $75.\n\nLocal cost: a workstation with a 48GB GPU at about $3,500, amortised over 36 months, is about $97 a month. Assumed throughput is a 30B-class open-weight model at 4-bit quantisation, with prefill at about 400 tokens per second and decode at about 20 tokens per second, deliberately conservative for single-request processing. Worst-case monthly volume then needs about 5.2 hours of prefill (7.5M divided by 400) and 6.3 hours of decode (0.45M divided by 20), roughly 12 hours in total. Power is budgeted against a 120-hour ceiling, giving a tenfold margin: 350W for 120 hours is 42 kWh, or $10.50 at $0.25/kWh. Local total is about $107. These speeds are assumptions to be measured on the target hardware before go-live.\n\nSetup: outside help for pipeline build, router, logging and the sizing test is estimated at $3,000 one-off. Amortised over 36 months this is about $83 a month. Combined worst case is $75 API plus $107 local plus $83 setup, about $265, leaving roughly $35 of headroom. This adds the full volume to both paths, so it is a ceiling rather than a forecast. Setup must be a one-off engagement; the firm should confirm there is no retainer or recurring fee.\n\nPrice sensitivity: at full worst-case volume, the combined cost exceeds $300 once API spend passes $110, about 1.45 times today's contingent API estimate. Tripled API prices break the cap even without contingency ($147 plus $190 is $337). When the firm sees invoices approaching that level, it first cuts the contingency, then moves consenting document types that pass the local gate onto the local machine. Monthly invoices are compared with this model to catch the change early.\n\nStaff time: one day a week is about 34 hours a month for the technical staff member. Planned use is about 30 hours: pipeline monitoring and logs 10, flagged-summary reruns and fixes 4, consent register 4, monthly gold-set runs 6, testing after model or prompt changes 4, and script maintenance 2. Lawyer time is separate and is not in the cash figure: weekly sampling of about 4 random summaries plus about 8 flagged ones at 10 minutes each is roughly 10 hours a month, manual summaries are capped at about 10 contracts a month at 2 hours each, and the gold set needs about 50 lawyer hours once, spread over two or three months. The firm must commit about 30 lawyer hours a month, and the named lawyer must agree to this.\n\nQuality check before reliance: build a gold set of about 40 contracts spanning short and long lengths and several types. A lawyer writes reference answers for 12 fields: parties, effective and expiry dates, term and renewal mechanics, notice periods, termination rights, liability caps, indemnities, governing law, payment terms, data protection, IP ownership, and assignment. Each field is scored correct, incorrect or missing. Thresholds are at least 98 percent on critical fields (liability, termination, renewal dates), at least 95 percent overall, and zero invented clauses.\n\nThe checking script's scope is narrow. It confirms that each cited clause number and page reference exists and that quoted phrases appear verbatim in the source. It cannot detect invented claims or a misreading of a real clause. Those are found by a lawyer who checks each claim in the gold set and in the weekly sample against the cited text. Any unsupported claim counts as invented. Any invented claim in the weekly sample pauses the affected path until the cause is found.\n\nOngoing: each week the lawyer examines a random 5 percent of summaries (about 4 of roughly 70) and every summary the script flags, such as missing citations or empty fields where the contract contains a term. The firm tracks the error rate and pauses the affected path if it exceeds threshold. The gold set is re-run whenever the model, prompt, quantisation or API version changes. Summaries are labelled as review aids, and a lawyer checks the cited clause text before advising on any point.\n\nWhat would change the recommendation: volume above about 440 contracts a month at today's prices and full contingency breaks the cap, and API cost rises linearly. Local hours scale too, reaching about 40 hours at 1,000 contracts, still under the 120-hour ceiling. Longer contracts raise both costs, and the 120-hour ceiling is reached at roughly ten times current volume or its equivalent page count. The firm would notice through turnaround times, backlog counts and monthly token totals logged per contract.\n\nConsent rates cut both ways. If nearly all clients consent, the API carries most load and the local machine may be oversized. If most refuse and the local model fails the gate, lawyer manual work rises sharply and the firm should reconsider staffing. A provider changing its retention or sub-processor terms should trigger an immediate stop on the API path.\n\nOpen questions for counsel: whether the consent wording covers an API vendor and its sub-processors, whether zero-retention terms satisfy the firm's obligations, and whether the local model's licence permits commercial use. These must be resolved before any contract is processed.\n\nHardware sizing is a technical question, not a legal one. The technical staff member or an outside engineer should test the longest 80-page contracts from the firm's mix on the 48GB machine before go-live. If it fails, the fallback is smaller chunks or manual summary. A 96GB machine at about $7,000 would add about $194 a month, which fits only if API spend falls to about a third of the worst case, so it is not affordable alongside full API volume.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2979,
+            "outputTokens": 3622,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2554,
+            "costUsd": 0.00212211
+          },
+          "latencyMs": 17293,
+          "attempts": 1,
+          "costUsd": 0.00212211,
+          "findings": [
+            {
+              "where": "Final paragraph: \"A 96GB machine at about $7,000 would add about $194 a month, which fits only if API spend falls to about a third of the worst case\"",
+              "problem": "The arithmetic does not hold. A 96GB machine costs about $194 hardware + $10.50 power + $83 setup = about $288 before any API spend, leaving about $12 for the API. The API worst case is $75, so the API must fall to about a sixth of worst case, not a third (a third would be about $25, giving roughly $313 total).",
+              "severity": "major",
+              "fix": "Restate the 96GB option with its correct threshold: API spend must stay under about $12 a month, and say the option is therefore only viable for a near-local-only design, or drop it."
+            },
+            {
+              "where": "Cost model: \"a workstation with a 48GB GPU at about $3,500, amortised over 36 months, is about $97 a month\"",
+              "problem": "The hardware price is unsourced and looks optimistic. A 48GB professional GPU alone typically costs several thousand dollars, so a complete workstation at $3,500 is implausible. The entire budget headroom ($35) is smaller than a plausible error in this one figure, and at roughly $6,000 the combined worst case (about $265 + $69 extra amortisation) would exceed $300.",
+              "severity": "major",
+              "fix": "Give a sourced quote for a complete 48GB-class workstation, use that price in the cost model, and show the combined total still fits $300 with it; if it does not, say so and state the revised ceiling on volume or API spend."
+            },
+            {
+              "where": "Fallback: \"If the local model fails the quality gate for a document type... The document goes to a lawyer for manual summary\" versus \"manual summaries are capped at about 10 contracts a month\"",
+              "problem": "The fallback for non-consenting clients routes failures to lawyers, but manual capacity is capped at 10 contracts a month (20 lawyer hours). If the local model fails for a sizeable share of the 300 contracts, the backlog grows with no defined overflow, and the answer does not state what happens to documents beyond the cap or the deadline impact for clients.",
+              "severity": "major",
+              "fix": "State the expected failure share the local path must meet, what happens to contracts over the manual cap (queue, client notice, deadline handling), and a threshold at which the firm stops accepting non-consenting work."
+            },
+            {
+              "where": "Price sensitivity: \"once API spend passes $110, about 1.45 times today's contingent API estimate\"",
+              "problem": "110 / 75 = 1.47, not 1.45. Small numerical error in a figure the firm would use to decide when to act.",
+              "severity": "minor",
+              "fix": "Correct the ratio to about 1.47 (or state the contingent estimate precisely as $73 and recompute the ratio, which gives 1.5)."
+            },
+            {
+              "where": "Cost assumptions: \"A 50 percent contingency... brings this to about $75\"",
+              "problem": "$48.75 × 1.5 = $73.13, not about $75. The stated figure is loosely rounded, and the $35 headroom and later thresholds are derived from it.",
+              "severity": "minor",
+              "fix": "Use $73 in the total and recompute headroom (about $37) and the break-even API spend consistently."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3835,
+            "outputTokens": 7047,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 4289,
+            "costUsd": 0.00391777
+          },
+          "latencyMs": 26315,
+          "attempts": 1,
+          "truncated": true,
+          "words": 1386,
+          "costUsd": 0.00391777,
+          "text": "Recommendation: use a split. Contracts from clients who have consented in writing go to a hosted API under an agreement with zero data retention and no training on firm data. Contracts from non-consenting clients, and any contract whose consent status is unknown, are summarised only by a locally run open-weight model on one firm-owned machine with no route to the internet for document text. Unknown status defaults to local.\n\nReasoning: consent is a per-client legal gate, so the pipeline enforces it in configuration rather than relying on staff memory. A consent register keyed by client ID is read by a router before any file is opened. API credentials exist only on the consenting path, and each routing decision is logged. Local-only meets every clause but gives weaker summaries on the consenting majority; API-only is forbidden for non-consenting clients. The split uses each where it fits.\n\nNon-consenting contracts never leave the local machine and are never copied to the API path, even temporarily. Chunk files and intermediate outputs are written to local disk only and deleted after the summary is approved. If the local model fails the quality gate for a document type, the firm does not fall back to the API for those clients.\n\nFailure handling: the local path must pass the gate for at least 90 percent of non-consenting documents by type. Contracts of a failing type go to a lawyer for manual summary, capped at about 10 contracts a month (20 lawyer hours). Contracts beyond the cap wait in a queue, and affected clients are told of a revised date under the engagement terms; counsel should approve that notice wording. If the queue exceeds two weeks of manual capacity, or the pass rate falls below 90 percent, the firm stops accepting new non-consenting work of that type until a fix or a larger local machine is in place.\n\nCost assumptions: an average contract is 35 pages at about 500 tokens per page, roughly 17,500 input tokens. Including prompt overhead and chunk-merge passes, I budget 25,000 input tokens and 1,500 output tokens per contract. Worst case, all 300 monthly contracts go to a mid-premium API at $5 per million input tokens and $25 per million output: 7.5M input tokens cost $37.50 and 0.45M output tokens cost $11.25, about $49. A 50 percent contingency for retries and re-runs brings this to about $75.\n\nLocal cost: a workstation with a 48GB GPU is assumed at $3,500. This is not yet a quote and must be replaced by a written price before purchase. Amortised over 36 months it is about $97 a month. Throughput is assumed for a 30B-class open-weight model at 4-bit quantisation: prefill about 400 tokens per second and decode about 20 tokens per second, deliberately conservative. Worst-case volume needs about 5.2 hours of prefill (7.5M divided by 400) and 6.3 hours of decode (0.45M divided by 20), roughly 12 hours. Power is budgeted against a 120-hour ceiling: 350W for 120 hours is 42 kWh, or $10.50 at $0.25/kWh. Local total is about $107. These speeds must be measured on the target hardware before go-live.\n\nSetup: outside help for the pipeline build, router, logging and sizing test is estimated at $3,000 one-off. Amortised over 36 months this is about $83 a month. Combined worst case is $75 API plus $107 local plus $83 setup, about $265, leaving roughly $35 of headroom. This adds full volume to both paths, so it is a ceiling rather than a forecast. Setup must be a one-off engagement; the firm should confirm there is no retainer or recurring fee.\n\nHardware sensitivity: with worst-case API spend and contingency, the cap holds for a machine price up to about $4,700, since 300 equals 75 plus 83 plus 10.50 plus price divided by 36. At a written quote of $6,000 (about $167 a month), the API allowance falls to about $39 a month, roughly 160 contracts a month with contingency or 240 without. The firm would then have to cut API volume, buy a cheaper machine, or reduce setup cost. A 96GB machine at about $7,000 adds $194 a month; with power and setup that leaves about $12 for API spend, so it works only as a near-local-only design and is not recommended on this budget.\n\nPrice sensitivity: at full worst-case volume and the $3,500 machine, the combined cost exceeds $300 once API spend passes $110, about 1.45 times the contingent API estimate. Tripled API prices break the cap even without contingency ($147 plus $190 is $337). When invoices approach that level, the firm first cuts the contingency, then moves consenting document types that pass the local gate onto the local machine. Monthly invoices are compared with this model to catch the change early.\n\nStaff time: one day a week is about 34 hours a month for the technical staff member. Planned use is about 30 hours: pipeline monitoring and logs 10, flagged-summary reruns and fixes 4, consent register 4, monthly gold-set runs 6, testing after model or prompt changes 4, and script maintenance 2. Lawyer time is separate and not in the cash figure: weekly sampling of about 4 random and 8 flagged summaries at 10 minutes each is roughly 10 hours a month, manual summaries add up to 20 hours a month, and the gold set needs about 50 lawyer hours once, spread over two or three months. The firm must commit about 30 lawyer hours a month, and the named lawyer must agree to this.\n\nQuality check before reliance: build a gold set of about 40 contracts spanning short and long lengths and several types. A lawyer writes reference answers for 12 fields: parties, effective and expiry dates, term and renewal mechanics, notice periods, termination rights, liability caps, indemnities, governing law, payment terms, data protection, IP ownership, and assignment. Each field is scored correct, incorrect or missing. Thresholds are at least 98 percent on critical fields (liability, termination, renewal dates), at least 95 percent overall, and zero invented clauses.\n\nThe checking script's scope is narrow. It confirms that each cited clause number and page reference exists and that quoted phrases appear verbatim in the source. It cannot detect invented claims or a misreading of a real clause. A lawyer finds those by checking each claim in the gold set and in the weekly sample against the cited text. Any unsupported claim counts as invented, and any invented claim in the weekly sample pauses the affected path until the cause is found.\n\nOngoing: each week the lawyer examines a random 5 percent of summaries (about 4 of roughly 70) and every summary the script flags, such as missing citations or empty fields where the contract contains a term. The firm tracks the error rate and pauses the affected path if it exceeds threshold. The gold set is re-run whenever the model, prompt, quantisation or API version changes. Summaries are labelled as review aids, and a lawyer checks the cited clause text before advising on any point.\n\nWhat would change the recommendation: volume above about 440 contracts a month at today's prices and full contingency breaks the cap, and API cost rises linearly. Local hours scale too, reaching about 40 hours at 1,000 contracts, still under the 120-hour ceiling. Longer contracts raise both costs, and the 120-hour ceiling is reached at roughly ten times current volume or its equivalent page count. The firm would notice through turnaround times, backlog counts and monthly token totals logged per contract.\n\nConsent rates cut both ways. If nearly all clients consent, the API carries most load and the local machine may be oversized. If most refuse and the local model fails the gate, lawyer manual work rises sharply and the firm should reconsider staffing. A provider changing its retention or sub-processor terms should trigger an immediate stop on the API path.\n\nOpen questions for counsel: whether the consent wording covers an API vendor and its sub-processors, whether zero-retention terms satisfy the firm's obligations, whether the local model's licence permits commercial use, and what notice queued clients receive. These must be resolved before any contract is processed.\n\nHardware sizing is a technical question. The technical staff member or an outside engineer should test the longest 80-page contracts from the firm's mix on the 48GB machine before go-live. If it fails, the fallback is smaller chunks or manual summary.",
+          "kept": false
+        }
+      }
+    ],
+    "revisions": 1,
+    "stopped": "rewrite_cut_off",
+    "calls": 5,
+    "costUsd": 0.01607646,
+    "elapsedMs": 132752,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1230,
+  "wordBudget": 900
+}

@@ -1,0 +1,33 @@
+{
+  "problemId": "flaky-test-suite",
+  "alias": "qwen3.8-27b-mlx",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T09:36:47.489Z",
+  "elapsedMs": 56138,
+  "spentUsd": 0,
+  "text": "# Six-Week Plan for Flaky Tests and CI Speed\n\n## Week One: Measurement and Diagnosis\n\nIn week one, do not fix a single test. Instead, instrument the CI system to log every run with a timestamp, commit SHA, branch, and test-level pass/fail status. The immediate target is to establish a baseline: record the flaky rate (currently estimated at 8%) by running the suite 20 times on a stable main branch without code changes. For each flaky test, tag it in the CI logs. Simultaneously, audit the 400 tests to categorize them: identify how many are browser-based (likely the largest source of flakiness), how many are integration, and how many are unit. The success criterion for week one is not a lower flaky rate, but a complete map: you must know which 30–40 tests are responsible for the 8% failure rate and why. To diagnose 'why,' inspect the stack traces of the 20 runs. Common causes include race conditions in async tests, hard-coded timeouts, order-dependence, external API calls, or browser environment instability. For each flaky test, determine if it is a timing issue, a resource leak, or a genuine bug masked by the flakiness.\n\n## Intervention Prioritization and Cost\n\nWith the diagnosis complete, rank interventions by effort-to-impact ratio. The two engineer-weeks must be spent over six weeks, meaning roughly one hour per engineer per week, or focused sprints by two engineers for two weeks. Do not spread the work thinly; concentrate it. The priority order is as follows:\n\n1. **Fix the 20% of tests causing 80% of flakiness (0.5 engineer-weeks).** These are likely the browser tests with race conditions or the integration tests hitting external services. Replace hard-coded sleeps with event-based waits. Mock external dependencies in integration tests. If a test is flaky because it tests unstable behavior, delete it only if a stable test covers the same user-facing outcome. Cost: 40 hours.\n\n2. **Introduce retry-on-flake for non-unit tests (0.25 engineer-weeks).** Configure the test runner to retry a failed test once before marking the suite as failed. This is a stop-gap that reduces the *perceived* flakiness (engineers stop re-running the whole pipeline) while the root causes are fixed. Ensure retries are logged. Cost: 20 hours.\n\n3. **Parallelize and shard CI (0.75 engineer-weeks).** 45 minutes is too long. If tests are independent, shard them across three parallel containers. This reduces CI time to ~15 minutes. If sharding is not possible, remove the slowest 20% of tests from the default CI run and move them to a scheduled nightly job, as long as they do not gate merge. This is allowed if the behavior is covered by the remaining 80% in CI. Cost: 60 hours.\n\nTotal cost: 120 hours, or 1.5 engineer-weeks. The remaining 0.5 engineer-week is a buffer for unexpected complexity.\n\n## Reducing CI Time\n\nThe 45-minute runtime is a multiplier for flakiness pain. If CI takes 15 minutes, a re-run is a 15-minute interruption instead of 45. Sharding is the highest-leverage move. If the tests are coupled, identify the slowest 10 tests (likely browser e2e tests) and move them to a separate, less frequent pipeline. Do not delete them unless the feature is removed; instead, decouple their scheduling. The target for CI time at week six is 15 minutes for the main gate, with nightly e2e runs taking up to 30 minutes but not blocking merges unless critical.\n\n## Week Six Targets and the Maintenance Rule\n\nBy week six, the targets are: flaky rate below 1% (measured by 20 consecutive stable runs on main), CI time under 15 minutes for the merge gate, and zero full-pipeline re-runs by engineers. The 8% flakiness should be reduced to <1% through fixing the top 20 offenders and enabling retries for the rest. The suite size may remain ~400 tests, or drop slightly if 10–20 tests are deleted due to redundancy or removed features, but not due to flakiness alone.\n\n## The Rule to Prevent Decay\n\nThe single most important intervention is a policy rule: **no new test may be merged if it fails on a re-run without a documented, time-boxed flaky-fix ticket.** Additionally, enforce a 'flaky tag' system. If a test is flaky, it must be tagged and auto-disabled in CI for a max of 48 hours, with a P2 ticket assigned. If not fixed, it is deleted. This prevents the 're-run and hope' culture from returning. Finally, measure flakiness weekly in the team retro. If the flaky rate exceeds 2%, the team pauses feature work to fix the suite. This rule ensures that flakiness is a debt item, not a habit.\n\n## Summary of Costs and Constraints\n\nTotal engineer time: 1.5 weeks, leaving 0.5 week for emergencies. This fits the 2-week budget. No tests are deleted without coverage. The diagnosis in week one ensures that fixes are targeted, not random. The retry mechanism provides immediate relief, reducing the psychological burden of re-runs. Sharding provides long-term speed. The rule prevents regression. This plan respects the constraint of shipping features by limiting dedicated work to focused sprints, not continuous effort.\n\n## Open Questions and Caveats\n\nThe plan assumes that 80% of flakiness comes from 20% of tests, which is typical but not guaranteed. If flakiness is diffuse, the 0.5 engineer-week for fixing top offenders may need to expand, eating into the sharding budget. In that case, prioritize sharding and accept a slightly higher flaky rate for two more weeks. Also, if browser tests are the only flaky source, sharding may not help if they cannot run in parallel due to resource contention. In that case, move browser tests to a nightly job and accept that CI will not catch browser regressions until the next day. This is a trade-off: speed vs. coverage. Finally, the 'retry once' approach can mask genuine bugs. Mitigate by logging retry failures separately and alerting on them. Do not treat a retry success as a clean pass. This plan is a start, not a permanent solution; the rule is what sustains it.",
+  "words": 991,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.8:27b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 553,
+      "outputTokens": 1463,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 56137,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

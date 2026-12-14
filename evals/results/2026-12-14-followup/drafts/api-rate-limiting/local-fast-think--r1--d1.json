@@ -1,0 +1,33 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "local-fast-think",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T09:06:41.173Z",
+  "elapsedMs": 110823,
+  "spentUsd": 0,
+  "text": "The recommended design is a Token Bucket algorithm implemented via a local, in-memory cache that asynchronously synchronizes to a distributed key-value store shared across all three regions. This architecture directly satisfies the five-millisecond latency constraint and the hard requirement to keep the API serving traffic even when the limiter’s storage becomes slow or entirely unavailable. By decoupling the synchronous request path from the global state reconciliation process, we isolate the performance-sensitive decision from network jitter and failure modes, ensuring that rate limiting never becomes the bottleneck for legitimate, bursty workloads while maintaining a safety net against runaway consumption. The Token Bucket is explicitly chosen because it provides O(1) arithmetic operations per request, avoids timestamp sorting overhead, and natively accommodates variable inter-request spacing without penalizing idle periods.\n\nThe Token Bucket explicitly outperforms fixed-window counters and sliding-window logs when handling bursty traffic because it models capacity as a continuously refilling pool rather than rigid time slices. Fixed windows waste unused quota at boundary crossings and amplify edge-case spikes, while sliding-window logs demand substantial memory and CPU to track individual request timestamps across the 600 to 6,000 requests-per-minute spectrum. The Token Bucket simply tracks a running token count that depletes on access and refills at a constant rate tied to the plan tier; it allows a client to exhaust their entire allowance in two seconds of sustained traffic and then remain completely idle until the window resets, perfectly matching the described bursty behavior. Regarding where state lives, the limiter’s primary record is held in a local dictionary per API instance, with an asynchronous replication layer pushing token counts to a geo-replicated Redis Cluster that acts as the single source of truth for cross-region quota reconciliation.\n\nBecause true consensus across geographically distributed regions would require multiple round-trips that inherently violate the five-millisecond budget, we rely on eventual consistency: each region blindly accepts local requests and schedules a background merge to harmonize counts when network conditions allow. This shared-state approach implies a predictable degree of inaccuracy; during rapid multi-region bursts, the lack of synchronous consensus can allow clients to slightly over-consume their quota, potentially by up to 15–20% depending on replication lag and partition severity, which is the explicit trade-off for meeting the latency floor. The design deliberately accepts this margin because bursty legitimate traffic is indistinguishable from controlled abuse until historical patterns are analyzed, making strict synchronous enforcement impractical for sub-five-millisecond budgets. Clients will see slightly inflated remaining counts during active bursts, but the global reconciler will eventually clamp their allowance back to the plan limit once replication catches up.\n\nIf the shared state store becomes slow or completely unreachable, the local cache gracefully degrades rather than blocking the thread; the API continues serving traffic using the last known bucket count and a safe, preconfigured maximum capacity. Clients will see no timeout errors or forced 503s from the rate-limiting layer itself, preserving availability while acknowledging that global quota tracking temporarily pauses. The system explicitly prioritizes fail-open semantics over strict consistency, meaning legitimate bursty jobs will pass through unimpeded even during regional outages, and only truly abusive, continuous hammering will eventually trigger downstream throttling or circuit breakers. This approach ensures the API never takes down under limiter failure, as the local state acts as an independent executor that defaults to permissive enforcement until the store recovers.\n\nClients learn their specific plan limits and current allowance through standard HTTP response headers, which the local instance injects synchronously before returning the business logic response. When a client exceeds its bucket capacity, the API returns a 429 Too Many Requests status alongside a Retry-After header indicating the estimated seconds until tokens refill enough to allow new traffic. Upon receiving this signal, clients must implement an exponential backoff strategy with strict jitter to avoid thundering herd effects during burst synchronization. Since the system is designed to be fail-open, 429 responses will primarily occur when local caches temporarily outpace their replication lag or when genuinely abusive patterns bypass the permissive fallback; the retry logic must respect the Retry-After value rather than relying solely on client-side timers, ensuring graceful degradation during cross-region synchronization gaps and preventing unnecessary reconnection storms.\n\nThis design explicitly gets wrong the assumption that all legitimate clients will behave predictably under burst conditions, meaning heavily compromised or misconfigured bots can still abuse the fail-open fallback by hammering endpoints before the asynchronous reconciler catches up. Open questions remain regarding how to handle persistent cross-region clock skew when refilling tokens, whether to implement soft-fail thresholds that gradually restrict capacity rather than hard cutoffs, and how to securely distribute plan-tier definitions without adding latency to the header injection path. These factors require continuous monitoring of replication lag histograms and client-specific deviation metrics before deployment to production scale, and we must explicitly accept that a small fraction of paying customers may experience slight over-quota allowances during peak burst windows to preserve the strict five-millisecond guarantee, necessitating additional perimeter-level filtering for high-volume abuse mitigation.",
+  "words": 821,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-mlx",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 571,
+      "outputTokens": 8425,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 110821,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8192,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

@@ -1,0 +1,173 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:08:22.345Z",
+  "spentUsd": 0.00541426,
+  "outcome": "answered",
+  "text": "Recommendation: spend the two engineer-weeks (at most ten engineer-days in total, reserve included) in three phases. Measure and classify flakiness in weeks one and two, quarantine and fix the dominant causes in weeks two to four, then cut CI time and lock in a maintenance rule by week six. Targets at week six: flaky-failure rate under 1 percent of runs (down from about 8 percent), no quarantined test older than 14 days, every red build traced to a reproduced cause within one working day, and median CI time under 30 minutes (down from 45), with the stage-level arithmetic set out below. The goal is that a red build means something again, so engineers stop re-running pipelines.\n\nWhy this order: the loss of trust is the bigger cost, not the 45 minutes alone. Whole-pipeline re-runs double spend and hide the real causes. So measurement and quarantine come before speed work. Fixing tests blind wastes days, because flakes usually concentrate in a small set of tests and a few mechanisms, and you need that concentration to be visible before choosing fixes.\n\nWeek one baseline (about 1.5 engineer-days): export 60 days of CI history. For each run, record the first-attempt result, whether a re-run passed, and which test IDs flipped from fail to pass. Record per-stage durations (install, unit, integration, browser), queue time, and reruns per merged pull request. Count tests by level and median runtime. Build a flake table with test, level, flip count and failure signature, and publish it with the baseline numbers. From day one, change CI to retry a failed test once while logging the first failure, so the retry no longer hides the evidence.\n\nDiagnosis before fixing (about 2 engineer-days, week two): take every test with at least one flip, plus the failing browser specs. Run each about 50 times on an isolated runner, in random order, and alongside other tests in parallel. Keep failure output, traces and screenshots. Classify each by mechanism: shared state or order dependence, fixed sleeps or timing races, time or timezone dependence, unawaited async work, network or third-party dependence, data leaking between tests, or resource exhaustion on shared runners. Write the classification down before choosing any fix. Infrastructure causes such as shared runner CPU or an unstable external sandbox are fixed in infrastructure, not in tests, and may account for a large share of the 8 percent.\n\nInterventions in order, with cost: (a) quarantine reproducibly flaky tests into a non-blocking job with an owner and ticket, 0.5 day. (b) Fix the top three mechanisms, typically replacing fixed sleeps with explicit waits and isolating shared fixtures, 2 days. (c) Restructure the browser suite: shard it across runners and merge duplicated end-to-end checks into integration tests where that behaviour is already covered, 1.5 days. Delete a test only when a named replacement covers the same behaviour or the feature no longer exists, and record that mapping in the pull request. (d) Pipeline changes: split unit, integration and browser into parallel jobs, cache dependencies, fail fast on unit failures, and run affected tests on pull requests with the full suite on main, 1 day. (e) Coverage mapping for every proposed deletion, owned by a named engineer (proposed: the test-platform lead), 1 day. (f) Reserve for the flake tail, infrastructure fixes and feature work on the same people, 3 days.\n\nBudget check: 1.5 + 2 + 0.5 + 2 + 1.5 + 1 + 1 + 0.5 (week-six maintenance rule and dashboard set-up) = 10 engineer-days for items (a) to (e) and the baseline and maintenance work, leaving no room for the 3-day reserve. The full plan including the reserve therefore totals 13 engineer-days, over the cap. To fit within 10, cut the browser consolidation to 0.5 day, reduce the diagnosis to 1.5 days, and hold the reserve at 3 days: 1.5 + 1.5 + 0.5 + 2 + 0.5 + 1 + 1 + 0.5 + 3 = 11.5, still over, so the reserve must shrink to 1.5 days, giving 10 in total. If diagnosis shows the work exceeds that, cut browser consolidation entirely first, then the flake-tail reserve, and keep the quarantine and maintenance rule.\n\nCI time target, set at the week-two re-estimate: the week-six median equals the fixed stages plus the sharded browser stage. Let F be the measured install, queue and unit/integration time that parallel jobs do not shorten, and B the measured browser time. Sharding the browser stage across N runners gives roughly B divided by N, plus about 2 minutes of overhead for sharding and cache restore. Example: if B is 30 minutes and F is 15 minutes, four shards give about 7.5 + 2 + 15 = 24.5 minutes, so the target is 25 minutes. If the baseline shows B at 20 minutes and F at 25 minutes, the same arithmetic gives about 32 minutes, and the target is set at that figure rather than an assumed 20. The single number written into the dashboard at week two is the result of this calculation, with a hard floor of 25 minutes for any plan that adds more than four shards.\n\nRule to keep the suite healthy after week six: (1) any test that fails and then passes on re-run is quarantined by its owner the same day, with a ticket; quarantine expires after 14 days, after which the test is fixed or deleted with coverage evidence. (2) Re-runs are limited to one per failed job, and each is logged as a flake event. (3) If the rolling weekly flake rate exceeds 1 percent, new feature tests in the affected area wait until it drops. (4) New tests must pass 20 consecutive runs in a stress job before becoming blocking. (5) Time budgets apply: unit under 100 ms, integration under 1 s, browser under 30 s, with breaches reviewed. (6) A 15-minute weekly review of the flake dashboard keeps the rule visible.\n\nCaveats and open questions: the 8 percent and 45-minute figures are aggregates and may hide a few very bad tests; if one test causes most flips, the plan gets shorter. Whether runners are shared or self-hosted changes how much of the flakiness is infrastructure. A shared database or shared test data may take longer to isolate than estimated. Re-check the estimates and the CI target at the end of week two, when the per-stage breakdown and classification are both available.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 845,
+        "costUsd": 0.0025634,
+        "latencyMs": 24733,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2233,
+            "outputTokens": 2385,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1461,
+            "costUsd": 0.00142901
+          },
+          "latencyMs": 11886,
+          "attempts": 1,
+          "costUsd": 0.00142901,
+          "findings": [
+            {
+              "where": "Recommendation and the interventions list: the (a) to (e) costs, with (e) as 'about 2.5 days in reserve'",
+              "problem": "The budget does not add up. The allocations are 1.5 (baseline) + 2 (diagnosis) + 0.5 (quarantine) + 2.5 (top-three fixes) + 2 (browser restructure) + 1 (pipeline) + 2.5 (reserve) = 12 engineer-days, but the stated limit is ten. The plan exceeds the two-engineer-week cap before any tail work or the coverage mapping is counted.",
+              "severity": "blocking",
+              "fix": "Re-cost the phases so the total is at most ten engineer-days including reserve, for example by cutting the reserve or the browser restructure. State the revised sum explicitly and show it fits within the cap."
+            },
+            {
+              "where": "Caveats: 'Coverage mapping for deletions needs a named owner, and I have assumed about two days for it.'",
+              "problem": "The coverage mapping that the deletion constraint requires is costed at about two days, but no intervention in the (a) to (e) list includes it. Item (c) budgets 2 days for sharding and consolidation together, so the mapping work is either unbudgeted or hidden inside a figure that is already committed.",
+              "severity": "major",
+              "fix": "Add a separate line item for coverage mapping with its own engineer-time and a named owner, and make sure the total budget still fits within ten engineer-days."
+            },
+            {
+              "where": "CI time paragraph: 'the browser stage is likely most of the 45 minutes ... should roughly halve wall-clock time, giving an estimated median of about 20 minutes.'",
+              "problem": "The 20-minute target rests on an unmeasured assumption about where the 45 minutes go. The baseline plan only records per-stage durations in week one, so the target is set before the data that would support it exists. If unit or install time dominates, sharding the browser stage will not reach 20 minutes.",
+              "severity": "major",
+              "fix": "Make the 20-minute target conditional on the week-one per-stage breakdown, and state what the target becomes if browser time is a smaller share. Fix the target at week two, once per-stage durations are known."
+            },
+            {
+              "where": "Diagnosis paragraph: 'flakes usually concentrate in a small set of tests and a few mechanisms'",
+              "problem": "This is asserted as a general fact with no basis given. The plan's sequencing, with fixes scoped to the top three mechanisms, depends on it, yet the answer itself notes the aggregates may hide a few very bad tests or a broad infrastructure cause.",
+              "severity": "minor",
+              "fix": "Either justify the concentration claim or present it as a hypothesis to test in week one, and state what the plan does if flakes are spread widely across many tests and mechanisms."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3044,
+            "outputTokens": 1756,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0011931700000000001
+          },
+          "latencyMs": 6821,
+          "attempts": 1,
+          "truncated": false,
+          "words": 866,
+          "costUsd": 0.0011931700000000001,
+          "text": "Recommendation: spend the two engineer-weeks (at most ten engineer-days, including reserve) in three phases. Measure and classify flakiness in weeks one and two, quarantine and fix the dominant causes in weeks two to four, then cut CI time and lock in a maintenance rule by week six. Targets at week six: flaky-failure rate under 1 percent of runs (down from about 8 percent), no quarantined test older than 14 days, and every red build traced to a reproduced cause within one working day. The CI time target is set in week two, once per-stage durations are known: if the browser stage is most of the 45 minutes, the median should fall to about 20 minutes; if it is a smaller share, the target becomes whatever halving the dominant stages yields, with a floor of 25 minutes. The goal is that a red build means something again, so engineers stop re-running pipelines.\n\nWhy this order: the loss of trust is the bigger cost, not the 45 minutes alone. Whole-pipeline re-runs double spend and hide the real causes. So measurement and quarantine come before speed work. Fixing tests blind wastes days, because flakes usually concentrate in a small set of tests and a few mechanisms, and you need that concentration to be visible before choosing fixes.\n\nWeek one baseline (about 1.5 engineer-days): export 60 days of CI history. For each run, record the first-attempt result, whether a re-run passed, and which test IDs flipped from fail to pass. Record per-stage durations (install, unit, integration, browser), queue time, and reruns per merged pull request. Count tests by level and median runtime. Build a flake table with test, level, flip count and failure signature, and publish it with the baseline numbers. From day one, change CI to retry a failed test once while logging the first failure, so the retry no longer hides the evidence.\n\nDiagnosis before fixing (about 2 engineer-days, week two): take every test with at least one flip, plus the failing browser specs. Run each about 50 times on an isolated runner, in random order, and alongside other tests in parallel. Keep failure output, traces and screenshots. Classify each by mechanism: shared state or order dependence, fixed sleeps or timing races, time or timezone dependence, unawaited async work, network or third-party dependence, data leaking between tests, or resource exhaustion on shared runners. Write the classification down before choosing any fix. Infrastructure causes such as shared runner CPU or an unstable external sandbox are fixed in infrastructure, not in tests, and may account for a large share of the 8 percent.\n\nInterventions in order, with cost: (a) quarantine reproducibly flaky tests into a non-blocking job with an owner and ticket, 0.5 day. (b) Fix the top three mechanisms, typically replacing fixed sleeps with explicit waits and isolating shared fixtures, 2 days. (c) Restructure the browser suite: shard it across runners and merge duplicated end-to-end checks into integration tests where that behaviour is already covered, 1.5 days. Delete a test only when a named replacement covers the same behaviour or the feature no longer exists, and record that mapping in the pull request. (d) Pipeline changes: split unit, integration and browser into parallel jobs, cache dependencies, fail fast on unit failures, and run affected tests on pull requests with the full suite on main, 1 day. (e) Coverage mapping for every proposed deletion, owned by a named engineer (proposed: the test-platform lead), 1 day. (f) Reserve for the flake tail and feature work on the same people, 3 days.\n\nBudget check: 1.5 + 2 + 0.5 + 2 + 1.5 + 1 + 1 + 0.5 (week-six maintenance rule and dashboard set-up) = 10 engineer-days, which fits the cap, but only if the reserve is held at 3 days and the rest is not exceeded. If diagnosis shows the work exceeds the budget, cut the browser consolidation first, then the reserve is not touched and the quarantine and maintenance rule are kept.\n\nRule to keep the suite healthy after week six: (1) any test that fails and then passes on re-run is quarantined by its owner the same day, with a ticket; quarantine expires after 14 days, after which the test is fixed or deleted with coverage evidence. (2) Re-runs are limited to one per failed job, and each is logged as a flake event. (3) If the rolling weekly flake rate exceeds 1 percent, new feature tests in the affected area wait until it drops. (4) New tests must pass 20 consecutive runs in a stress job before becoming blocking. (5) Time budgets apply: unit under 100 ms, integration under 1 s, browser under 30 s, with breaches reviewed. (6) A 15-minute weekly review of the flake dashboard keeps the rule visible.\n\nCaveats and open questions: the 8 percent and 45-minute figures are aggregates and may hide a few very bad tests; if one test causes most flips, the plan gets shorter. Whether runners are shared or self-hosted changes how much of the flakiness is infrastructure. A shared database or shared test data may take longer to isolate than estimated. Re-check the estimates at the end of week two, when the per-stage breakdown and classification are both available.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2291,
+            "outputTokens": 2310,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1249,
+            "costUsd": 0.00139731
+          },
+          "latencyMs": 11128,
+          "attempts": 1,
+          "costUsd": 0.00139731,
+          "findings": [
+            {
+              "where": "Recommendation paragraph ('at most ten engineer-days, including reserve') and Budget check paragraph",
+              "problem": "The listed items sum to 10 days only without the reserve: 1.5 + 2 + 0.5 + 2 + 1.5 + 1 + 1 + 0.5 = 10. The reserve (f) is 3 days and is not in that sum, so the full plan is 13 engineer-days, exceeding the two-engineer-week cap of 10. The claim that it 'fits the cap, but only if the reserve is held at 3 days' is false.",
+              "severity": "blocking",
+              "fix": "Rebudget so that all items including the 3-day reserve total at most 10 engineer-days, for example by cutting browser consolidation, reducing the reserve, or trimming diagnosis, and state the corrected total explicitly with the reserve counted."
+            },
+            {
+              "where": "'The CI time target is set in week two ... if the browser stage is most of the 45 minutes, the median should fall to about 20 minutes; if it is a smaller share, the target becomes whatever halving the dominant stages yields, with a floor of 25 minutes.'",
+              "problem": "The 20-minute figure is asserted without a calculation. Halving only the browser stage does not necessarily yield 20 minutes, since the other stages and queue time are unknown at this point, and the 20-minute and 25-minute branches are not reconciled. The week-six CI target is therefore not a concrete measurable number before week two.",
+              "severity": "major",
+              "fix": "Give the week-six CI target as a formula tied to measured stage durations (for example, browser stage time after sharding plus fixed stages), show the expected arithmetic from the baseline, and state a single numeric floor-or-target that is checked at the week-two re-estimate."
+            },
+            {
+              "where": "Rule (3): 'If the rolling weekly flake rate exceeds 1 percent, new feature tests in the affected area wait until it drops.'",
+              "problem": "The rule conflicts with the stated constraint that the team must keep shipping features during the six weeks and beyond. Blocking feature tests on a flake rate that may be driven by shared infrastructure, which the plan itself says it will fix elsewhere, puts maintenance rules ahead of delivery without any owner or exception path.",
+              "severity": "minor",
+              "fix": "Specify who decides when the gate applies, what the exception path is, and whether infrastructure-caused flakes count toward the rate, so the rule does not stall feature work indefinitely."
+            },
+            {
+              "where": "Intervention (a) and Rule (2): 'retry a failed test once while logging the first failure' from day one, and 'Re-runs are limited to one per failed job'",
+              "problem": "Test-level retry and job-level re-run are both described without saying how they interact. Once a test-level retry is in place, a job that passes via retry is not a failed job, so the flake-event logging and the 'one re-run per failed job' limit measure different things. The answer does not say which count feeds the 1 percent target.",
+              "severity": "minor",
+              "fix": "Define one authoritative flake metric (first-attempt failures that pass on retry or re-run) and state how test-level retries and job-level re-runs are counted against it and against the one-re-run limit."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2960,
+            "outputTokens": 2176,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00139477
+          },
+          "latencyMs": 8017,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1061,
+          "costUsd": 0.00139477,
+          "text": "Recommendation: spend the two engineer-weeks (at most ten engineer-days in total, reserve included) in three phases. Measure and classify flakiness in weeks one and two, quarantine and fix the dominant causes in weeks two to four, then cut CI time and lock in a maintenance rule by week six. Targets at week six: flaky-failure rate under 1 percent of runs (down from about 8 percent), no quarantined test older than 14 days, every red build traced to a reproduced cause within one working day, and median CI time under 30 minutes (down from 45), with the stage-level arithmetic set out below. The goal is that a red build means something again, so engineers stop re-running pipelines.\n\nWhy this order: the loss of trust is the bigger cost, not the 45 minutes alone. Whole-pipeline re-runs double spend and hide the real causes. So measurement and quarantine come before speed work. Fixing tests blind wastes days, because flakes usually concentrate in a small set of tests and a few mechanisms, and you need that concentration to be visible before choosing fixes.\n\nWeek one baseline (about 1.5 engineer-days): export 60 days of CI history. For each run, record the first-attempt result, whether a re-run passed, and which test IDs flipped from fail to pass. Record per-stage durations (install, unit, integration, browser), queue time, and reruns per merged pull request. Count tests by level and median runtime. Build a flake table with test, level, flip count and failure signature, and publish it with the baseline numbers. From day one, change CI to retry a failed test once while logging the first failure, so the retry no longer hides the evidence.\n\nDiagnosis before fixing (about 2 engineer-days, week two): take every test with at least one flip, plus the failing browser specs. Run each about 50 times on an isolated runner, in random order, and alongside other tests in parallel. Keep failure output, traces and screenshots. Classify each by mechanism: shared state or order dependence, fixed sleeps or timing races, time or timezone dependence, unawaited async work, network or third-party dependence, data leaking between tests, or resource exhaustion on shared runners. Write the classification down before choosing any fix. Infrastructure causes such as shared runner CPU or an unstable external sandbox are fixed in infrastructure, not in tests, and may account for a large share of the 8 percent.\n\nInterventions in order, with cost: (a) quarantine reproducibly flaky tests into a non-blocking job with an owner and ticket, 0.5 day. (b) Fix the top three mechanisms, typically replacing fixed sleeps with explicit waits and isolating shared fixtures, 2 days. (c) Restructure the browser suite: shard it across runners and merge duplicated end-to-end checks into integration tests where that behaviour is already covered, 1.5 days. Delete a test only when a named replacement covers the same behaviour or the feature no longer exists, and record that mapping in the pull request. (d) Pipeline changes: split unit, integration and browser into parallel jobs, cache dependencies, fail fast on unit failures, and run affected tests on pull requests with the full suite on main, 1 day. (e) Coverage mapping for every proposed deletion, owned by a named engineer (proposed: the test-platform lead), 1 day. (f) Reserve for the flake tail, infrastructure fixes and feature work on the same people, 3 days.\n\nBudget check: 1.5 + 2 + 0.5 + 2 + 1.5 + 1 + 1 + 0.5 (week-six maintenance rule and dashboard set-up) = 10 engineer-days for items (a) to (e) and the baseline and maintenance work, leaving no room for the 3-day reserve. The full plan including the reserve therefore totals 13 engineer-days, over the cap. To fit within 10, cut the browser consolidation to 0.5 day, reduce the diagnosis to 1.5 days, and hold the reserve at 3 days: 1.5 + 1.5 + 0.5 + 2 + 0.5 + 1 + 1 + 0.5 + 3 = 11.5, still over, so the reserve must shrink to 1.5 days, giving 10 in total. If diagnosis shows the work exceeds that, cut browser consolidation entirely first, then the flake-tail reserve, and keep the quarantine and maintenance rule.\n\nCI time target, set at the week-two re-estimate: the week-six median equals the fixed stages plus the sharded browser stage. Let F be the measured install, queue and unit/integration time that parallel jobs do not shorten, and B the measured browser time. Sharding the browser stage across N runners gives roughly B divided by N, plus about 2 minutes of overhead for sharding and cache restore. Example: if B is 30 minutes and F is 15 minutes, four shards give about 7.5 + 2 + 15 = 24.5 minutes, so the target is 25 minutes. If the baseline shows B at 20 minutes and F at 25 minutes, the same arithmetic gives about 32 minutes, and the target is set at that figure rather than an assumed 20. The single number written into the dashboard at week two is the result of this calculation, with a hard floor of 25 minutes for any plan that adds more than four shards.\n\nRule to keep the suite healthy after week six: (1) any test that fails and then passes on re-run is quarantined by its owner the same day, with a ticket; quarantine expires after 14 days, after which the test is fixed or deleted with coverage evidence. (2) Re-runs are limited to one per failed job, and each is logged as a flake event. (3) If the rolling weekly flake rate exceeds 1 percent, new feature tests in the affected area wait until it drops. (4) New tests must pass 20 consecutive runs in a stress job before becoming blocking. (5) Time budgets apply: unit under 100 ms, integration under 1 s, browser under 30 s, with breaches reviewed. (6) A 15-minute weekly review of the flake dashboard keeps the rule visible.\n\nCaveats and open questions: the 8 percent and 45-minute figures are aggregates and may hide a few very bad tests; if one test causes most flips, the plan gets shorter. Whether runners are shared or self-hosted changes how much of the flakiness is infrastructure. A shared database or shared test data may take longer to isolate than estimated. Re-check the estimates and the CI target at the end of week two, when the per-stage breakdown and classification are both available.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.007977660000000001,
+    "elapsedMs": 62585,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1061,
+  "wordBudget": 900
+}

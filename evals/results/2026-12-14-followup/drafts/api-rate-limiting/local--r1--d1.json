@@ -1,0 +1,33 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "local",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:37:00.611Z",
+  "elapsedMs": 23572,
+  "spentUsd": 0,
+  "text": "I recommend implementing a distributed Sliding Window Log algorithm with a strict 'fail-open' circuit breaker policy. The Sliding Window Log tracks the exact timestamp of every request within the current time window, rather than relying on fixed intervals or simple counters. This approach is superior for bursty clients because it allows instantaneous bursts that fit within the quota without being throttled by rigid bucket boundaries. Unlike the Token Bucket algorithm, which may reject a burst if tokens were not pre-filled sufficiently due to lag in state propagation, the Sliding Window Log permits a client to exhaust their entire minute-long allowance (e.g., 600 requests) in a single two-second spike, provided no more than 600 requests occur within any rolling 60-second period. This aligns perfectly with legitimate behavior where scheduled jobs dump data rapidly and then pause, ensuring that valid high-throughput sessions are not artificially constrained by the mechanics of the rate limiter.\n\nThe state for this algorithm must live in a globally consistent, low-latency key-value store such as Redis Cluster or DynamoDB, replicated across the three regions. Each customer’s quota is represented by a list of timestamps stored under their unique API key ID. When a request arrives in any region, that region queries the global store to count how many timestamps fall within the current minute minus sixty seconds. Because the storage is distributed, the three regions share a single logical view of the quota. However, this introduces inherent inaccuracy due to network latency and replication lag. In a worst-case scenario where one region writes successfully but another region reads from a stale replica before replication completes, the second region might incorrectly allow a request that should have been denied. This over-allowance typically amounts to the size of the client’s burst plus a small margin for propagation delay. For a high-end plan with 6,000 requests per minute, this inaccuracy is negligible relative to the total volume, but for free-tier clients at 60 requests, even a single extra request represents a ~1.6% error rate in strict terms, though practically it remains within acceptable tolerance limits given the low latency requirements.\n\nTo satisfy the critical constraint that the limiter adds no more than five milliseconds and never takes the API down during storage failures, the system must implement an aggressive fail-open strategy using local caching and circuit breakers. The primary latency budget is consumed by the network round-trip to the global store; however, because most requests for a specific client will be close together in time, we can utilize a local in-memory cache (such as Caffeine or Guava Cache) within each API instance. The API checks this local cache first; if the window data is fresh (within, say, 100ms), it uses the cached state, adding negligible latency (<1ms). If the cache misses or is stale, it queries the global store. To handle slow or unavailable storage, we employ a circuit breaker pattern. If the global store response time exceeds 2ms or times out, the circuit opens, and subsequent requests bypass the global check entirely. In this degraded state, the API relies solely on the last known good local cache or a very permissive default allowance. Crucially, if even the local cache is invalidated by failure, the system defaults to allowing the request. This ensures availability at all costs: the API never blocks or returns 503 errors due to limiter unavailability, effectively treating the rate limit as best-effort during disasters rather than a hard gate.\n\nClients must learn their limits and backoff strategies through explicit HTTP headers, adhering to the Retry-After standard. Every response from the API must include `X-RateLimit-Limit` (the maximum requests per window), `X-RateLimit-Remaining` (requests left in the current window based on local or global state), and `X-RateLimit-Reset` (the timestamp when the window resets). If a client exceeds their limit, the API returns a 429 Too Many Requests status code along with a `Retry-After` header indicating how many seconds to wait. To handle the 'thundering herd' problem where thousands of clients resume simultaneously after being throttled, clients should implement exponential backoff with jitter. This design explicitly accepts that during storage failures, the system becomes inaccurate and permissive, potentially allowing bursts slightly larger than the plan limits. The trade-off is justified: a temporary overage for legitimate bursty traffic is preferable to a complete outage or high-latency degradation caused by waiting on a slow global store. The inaccuracy during failure is unbounded but short-lived, as normal operations resume quickly once the store stabilizes.\n\nDespite its robustness, this design has specific weaknesses. First, the Sliding Window Log can be memory-intensive if storing every individual timestamp for high-traffic users; for 60,000 requests per minute (if a plan were scaled higher), storing all timestamps is impractical. While our caps are lower (6,000), it still requires pruning old entries efficiently, adding CPU overhead. Second, the fail-open strategy means that in a total outage of the rate limiter’s storage, any malicious actor or misconfigured client can send unlimited requests, potentially overwhelming backend services. The system lacks a secondary fallback mechanism, such as a hardware-based network throttle, to mitigate this specific risk during downtime. Finally, the local caching introduces a window where different regions may have slightly divergent views of the 'remaining' count until the next successful global sync. This divergence is minor (milliseconds) but means that `X-RateLimit-Remaining` might be slightly inaccurate between region switches, though it never permits over-quota usage by more than the propagation delay allows.",
+  "words": 899,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-a3b-q8_0",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 573,
+      "outputTokens": 1185,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 23571,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

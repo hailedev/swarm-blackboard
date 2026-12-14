@@ -1,0 +1,34 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet-think"
+  },
+  "run": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:30:01.505Z",
+  "spentUsd": 0.036596,
+  "outcome": "answered",
+  "text": "**Recommendation**\n\nStore everything in SQLite on every device, with each note's text held as a CRDT document (Automerge or Yjs, whichever has solid bindings for your UI stack). Keep attachments as immutable files addressed by content hash, with only metadata in SQLite. Sync by exchanging append-only change records, which are the same unit whether the other side is a folder, a nearby device, or later your server. Give every note a random ID and every install a replica ID from day one. Generate a per-library encryption key at first launch too, so the future server only ever stores ciphertext.\n\n**Why this storage and sync design**\n\nSQLite is the same engine on phone and laptop, transactional, and works fully offline, which satisfies the offline constraint. A CRDT is the one approach that merges two offline edits of the same note without a coordinator and without a common ancestor, so it directly meets the no-lost-text requirement. Because the sync unit is a change record rather than a server API call, the first release needs no server. The hosted service later is just another place to put the same records.\n\nAttachments never conflict: a file is identified by its hash, so two devices adding the same file agree automatically, and a note references it through a set where an add beats a concurrent remove. Transfer blobs separately from text, in chunks and resumable, so a 10 MB photo never blocks text sync. Garbage-collect unreferenced blobs only after a retention period.\n\nFor release one, with no server, sync needs some transport. The cheapest is a user-chosen shared folder (iCloud Drive, Dropbox, Syncthing) in which each device writes only its own change files and reads the others'. Per-device files mean the folder service never has to resolve a file-level conflict. If you would rather skip that, ship single-device first and a nearby-device transfer later, but test the merge logic with simulated peers from the start.\n\n**Alternatives rejected**\n\nWhole-note last-writer-wins is simplest but silently discards one side's text, which breaks your core promise. Dropbox-style conflict copies lose nothing but push the cleanup onto users and multiply clutter. Three-way text merge needs a common base version and still produces conflict markers. Operational transformation needs a central server, so it fails the no-server start. CouchDB/PouchDB exposes revision-tree conflicts to your app and is server-shaped. Firebase, Realm, or Supabase need a server or lock you to a vendor. Writing your own CRDT is a trap for two developers; use a library.\n\n**What happens when edits collide**\n\nText merges automatically at character level, so both devices' insertions survive. Titles, tags, and other scalar fields use last-writer-wins per field, ordered by a hybrid logical clock rather than wall time, because phone clocks drift. A delete concurrent with an edit resolves in favour of the edit: the note moves to Trash and is restored with the edit intact, since losing text is the worse error.\n\nThe user mostly sees nothing: the note just contains both changes. When two devices changed the same region, show a small non-blocking banner such as \"Merged edits from Pixel\" with a View changes action showing what each device contributed, and an Undo that reverts the merge. Before every remote merge into an open note, keep a snapshot in version history, so \"I lost my paragraph\" always has a recovery path. Interleaved edits at the very same spot can read awkwardly; the banner and history are the mitigation, not a promise of perfect prose.\n\n**Path from no server to hosted sync**\n\nBecause the change-record format, note IDs, and replica IDs are identical in both worlds, the hosted service is a store-and-forward relay for encrypted records and blobs. When an existing user signs up, the app uploads its local log and any other device downloads it; nothing is transformed or imported by hand. Users who never subscribe keep the folder transport. Version every record and the library format so older clients can ignore fields they do not understand. Keep the transport behind one interface (push records, pull records since a cursor) so the server is a new implementation, not a redesign. Because it holds opaque data and does no merging, a relay is modest to build, which matters with two developers and paying customers at six months.\n\n**Risks and how to find out early**\n\n**1. History growth and speed.** CRDTs keep edit history, so large long-lived notes can bloat and load slowly on low-end phones. In the first two weeks, replay a synthetic year of heavy editing into a few large notes and measure file size, load time, and memory on the oldest phone you support. If it bites, use the library's compaction or snapshotting, or split very long notes.\n\n**2. Library fit across platforms.** Bindings may lag, be slow, or behave differently on phone and laptop. Run a spike where a phone and laptop build edit one note and sync through a folder; a failure here is cheap to learn in weeks and expensive in month five.\n\n**3. Merge correctness.** Write a randomized test from week one: several replicas, random edits while offline, random sync order, then assert all converge and every inserted character survives. Run it in CI permanently, and add real-user dogfooding where you log every merge that produced a banner.\n\n**4. Folder sync is flaky, especially on iOS.** Background execution and cloud-folder delays may make sync feel unreliable. Dogfood with your own devices for a month and track time-to-converge. If it is poor, build the hosted relay earlier; the design already allows it.\n\n**5. Keys and privacy.** Lost keys mean unreadable data, and CRDT history retains deleted text. Decide on recovery (exported recovery code) and a history-purge option before launch, and test that a deleted passage can actually be removed.\n\n**Open questions**\n\nWhich UI framework are you using, and does that limit your CRDT choice? Do you need rich text or only plain text and Markdown? Plain text makes merging far simpler. Answer these before the two-week spike.",
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-sonnet-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 988,
+      "outputTokens": 3462,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 1549,
+      "costUsd": 0.036596
+    },
+    "latencyMs": 31486,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "words": 993,
+  "wordBudget": 900
+}

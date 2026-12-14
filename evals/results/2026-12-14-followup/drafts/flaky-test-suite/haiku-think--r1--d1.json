@@ -1,0 +1,33 @@
+{
+  "problemId": "flaky-test-suite",
+  "alias": "haiku-think",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:07:44.482Z",
+  "elapsedMs": 24734,
+  "spentUsd": 0.0025634,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1059,
+      "outputTokens": 4915,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 3217,
+      "costUsd": 0.0025634
+    },
+    "latencyMs": 24733,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: spend the two engineer-weeks (about ten engineer-days) in three phases. Measure and classify flakiness in weeks one and two, quarantine and fix the dominant causes in weeks two to four, then cut CI time and lock in a maintenance rule by week six. Targets at week six: flaky-failure rate under 1 percent of runs (down from about 8 percent), median pipeline time 20 minutes or less (down from 45), no quarantined test older than 14 days, and every red build traced to a reproduced cause within one working day. The goal is that a red build means something again, so engineers stop re-running pipelines.\n\nWhy this order: the loss of trust is the bigger cost, not the 45 minutes alone. Whole-pipeline re-runs double spend and hide the real causes. So measurement and quarantine come before speed work. Fixing tests blind wastes days, because flakes usually concentrate in a small set of tests and a few mechanisms, and you need that concentration to be visible before choosing fixes.\n\nWeek one baseline (about 1.5 engineer-days): export 60 days of CI history. For each run, record the first-attempt result, whether a re-run passed, and which test IDs flipped from fail to pass. Record per-stage durations (install, unit, integration, browser), queue time, and reruns per merged pull request. Count tests by level and median runtime. Build a flake table with test, level, flip count and failure signature, and publish it with the baseline numbers so the week-six targets are agreed in advance. From day one, change CI to retry a failed test once while logging the first failure, so the retry no longer hides the evidence.\n\nDiagnosis before fixing (about 2 engineer-days, week two): take every test with at least one flip, plus the failing browser specs. Run each about 50 times on an isolated runner, in random order, and alongside other tests in parallel. Keep failure output, traces and screenshots. Classify each by mechanism: shared state or order dependence, fixed sleeps or timing races, time or timezone dependence, unawaited async work, network or third-party dependence, data leaking between tests, or resource exhaustion on shared runners. Write the classification down before choosing any fix. Infrastructure causes such as shared runner CPU or an unstable external sandbox are fixed in infrastructure, not in tests, and may account for a large share of the 8 percent.\n\nInterventions in order, with cost: (a) quarantine reproducibly flaky tests into a non-blocking job with an owner and ticket, 0.5 day. (b) Fix the top three mechanisms, typically replacing fixed sleeps with explicit waits and isolating shared fixtures, 2.5 days. (c) Restructure the browser suite: shard it across runners and merge duplicated end-to-end checks into integration tests where that behaviour is already covered, 2 days. Delete a test only when a named replacement covers the same behaviour or the feature no longer exists, and record that mapping in the pull request. (d) Pipeline changes: split unit, integration and browser into parallel jobs, cache dependencies, fail fast on unit failures, and run affected tests on pull requests with the full suite on main, 1 day. (e) Keep about 2.5 days in reserve for the tail of flakes and for feature work that draws on the same people.\n\nCI time: the browser stage is likely most of the 45 minutes. Sharding it across four to six runners, caching dependencies and running unit and integration in parallel should roughly halve wall-clock time, giving an estimated median of about 20 minutes. Re-measure at week four and adjust. Do not reach the target by lowering coverage or removing browser tests without a coverage mapping, because that trades a trust problem for a quality problem.\n\nRule to keep the suite healthy after week six: (1) any test that fails and then passes on re-run is quarantined by its owner the same day, with a ticket; quarantine expires after 14 days, after which the test is fixed or deleted with coverage evidence. (2) Re-runs are limited to one per failed job, and each is logged as a flake event. (3) If the rolling weekly flake rate exceeds 1 percent, new feature tests in the affected area wait until it drops. (4) New tests must pass 20 consecutive runs in a stress job before becoming blocking. (5) Time budgets apply: unit under 100 ms, integration under 1 s, browser under 30 s, with breaches reviewed. (6) A 15-minute weekly review of the flake dashboard keeps the rule visible.\n\nCaveats and open questions: the 8 percent and 45-minute figures are aggregates and may hide a few very bad tests; if one test causes most flips, the plan gets shorter. Whether runners are shared or self-hosted changes how much of the flakiness is infrastructure. A shared database or shared test data may take longer to isolate than estimated. Coverage mapping for deletions needs a named owner, and I have assumed about two days for it. Re-check the estimates at the end of week two. If diagnosis shows the work exceeds ten engineer-days, cut the browser consolidation first, not the quarantine or the maintenance rule.",
+  "words": 845
+}

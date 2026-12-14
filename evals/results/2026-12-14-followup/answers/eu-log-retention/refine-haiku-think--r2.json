@@ -1,0 +1,173 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:24:59.769Z",
+  "spentUsd": 0.0065933599999999995,
+  "outcome": "answered",
+  "text": "Recommendation: keep application logs and infrastructure logs for 30 days, keep audit logs for 12 months but only in pseudonymised form with per-customer encryption keys that are destroyed at termination, and reduce daily database backups from 90 days to a rolling 28 days. With these settings, live systems, logs and backups are fully erased within 30 days of termination, provided the tenant deletion job runs at termination and the backup window is counted from that job. The exception is pseudonymised audit entries, which survive for up to 12 months but become unreadable once the customer's key is destroyed. They are not erased, and whether that satisfies the promise is unconfirmed. Counsel must decide this before the design is written into contracts. This is a design proposal for a six-person team without a compliance function, so it should be reviewed by counsel before it is relied on.\n\nApplication logs: 30 days. They hold user identifiers and sometimes free text typed by users, which is the most sensitive and least predictable content. Engineering needs recent logs for debugging and incident response, and 30 days covers that in almost all cases. Free-text fields should be excluded from logging where possible, and where they must be logged they should be truncated or redacted at ingestion. Shorter is better here because the content cannot be reliably scrubbed after the fact. Application logs are also keyed by tenant, so the tenant's entries are purged by the same 30-day lifecycle rule and never outlive it.\n\nInfrastructure logs: 30 days. IP addresses are personal data under GDPR (the CJEU Breyer judgment treats dynamic IPs as personal data where the controller can reasonably identify the person, and the company usually can, via its own account records). Thirty days is enough for network troubleshooting and most intrusion detection follow-up. If a specific incident needs longer retention, the security lead should extract the relevant entries into the incident record rather than extending the general schedule.\n\nAudit logs: 12 months, as the security lead requires. Audit records are the main conflict with the 30-day promise, because they record who did what to a customer's data and must survive long enough to investigate misuse. Audit entries carry a pseudonymous account identifier rather than names or emails, and each customer's audit entries are encrypted under a separate data key. The mapping from pseudonym to real account is held only in the account system, which deletes the customer's account rows within the 7-day tenant job, so after that point nothing in the retained audit store links an entry to a person except through that mapping. The per-customer key is destroyed within 30 days of termination. Key material is held only in the key management service and is not written into backups or exports; backups taken before destruction contain only ciphertext whose key is gone, and they expire within the 28-day window. Until key destruction, the audit entries are still personal data and are treated as such. After destruction they are unreadable, but the company does not claim they are anonymous, because the ciphertext still exists.\n\nKeeping the encrypted entries for the rest of the year goes beyond the contracted 30-day deletion term. It is therefore only defensible if the customer agrees in writing to an amended deletion term covering audit data. Disclosure in the data processing agreement alone is not enough. Crypto-shredding is widely used, but whether destroying a key counts as erasure under Article 17 is a legal question, not settled fact, so counsel should confirm it before the company relies on it. Until then, the safe reading is that audit data is not erased at 30 days.\n\nBackups: a rolling 28 days of daily snapshots, down from 90. The timing must be checked against the tenant deletion job, which runs within 7 days of termination. A backup taken on day 6 can still contain the customer's data, and if its 28-day life is counted from the backup date it would expire on day 34, outside the promise. The schedule therefore counts backup life from the tenant deletion job instead: once the tenant rows are deleted, backups taken before that job are the only copies left, and the last of them is removed within 28 days of the deletion run. Worst case is a deletion run on day 7, giving a last backup expiry on day 35, which still breaks the promise. The fix is to run the tenant job on termination day and not later, so that the last backup containing the data is taken on day 0 and expires on day 28, inside the 30-day promise. The cost of the shorter recovery window is that the company can no longer restore to a point more than four weeks old. If the business needs longer recovery points, the honest options are to renegotiate the 30-day promise for backups specifically or to adopt per-tenant encryption in backups. Adding weekly or monthly backups would break the promise and should not be done silently.\n\nRestore handling: a restored backup can bring back data that was already deleted. The runbook should state that after any restore, the team re-runs the deletion jobs for all customers terminated since the backup date and records that it did so in the deletion ledger. Without this step the 30-day promise is not kept in the restore case. Audit keys destroyed since the backup date must also be re-destroyed, so restored audit ciphertext cannot be decrypted.\n\nEnforcement: each rule is implemented as an automatic mechanism, not a manual task. Log platform retention settings and object-storage lifecycle rules delete application and infrastructure logs and backups at the stated age. A termination event triggers a scheduled database job on the same day that deletes the terminated customer's tenant rows, including personal data in application tables and the account mapping; it does not touch audit records. Audit records are handled separately: the per-customer key is destroyed within 30 days of termination, and the encrypted entries then age out under the 12-month lifecycle rule. A termination workflow ticket opens automatically with a deadline of day 30. Infrastructure configuration for these rules lives in version control so changes are reviewed and dated.\n\nProof: each deletion job appends an entry to a deletion ledger recording the job name, the scope, the record counts before and after, the run time and the outcome, and failures trigger an alert to the on-call channel. Key destruction is recorded in the same ledger. The team reviews the ledger monthly and performs one restore test per quarter to check the backup expiry and restore procedure. Be precise about the limits: the ledger is self-generated evidence, and it shows the jobs ran and what they reported, not that every byte was removed. An external auditor would also expect the lifecycle configuration history and the test records.\n\nGDPR concepts the schedule relies on: storage limitation (Article 5(1)(e)), which requires data to be kept no longer than necessary for the purpose; data minimisation (Article 5(1)(c)), which drives the exclusion of free text and the pseudonymised audit records; accountability (Articles 5(2) and 24), which requires being able to demonstrate compliance, the basis for the ledger; the controller and processor distinction (Articles 4 and 28), since for customer data the company is usually a processor and the retention periods must appear in the data processing agreement; security of processing (Article 32), which supports keeping audit logs; and legitimate interests (Article 6(1)(f)) as a possible basis for security logging, which requires a documented balancing test. The erasure right (Article 17) and its exception for legal claims (Article 17(3)(e)) bear on the audit exception, but the exception cannot justify indefinite retention. Pseudonymisation (Article 4(5)) reduces risk but does not take data outside GDPR, so pseudonymised audit entries remain personal data.\n\nCaveats and open questions: the analysis assumes the EU GDPR applies to EU customer data and that US customer data falls under contract and state privacy law rather than GDPR, which needs confirming for each contract. Whether the company is a controller for any data, such as its own account and billing records, changes the analysis. The 28-day backup window and the 12-month audit period should be checked against customer expectations and any sector rules. The team should also confirm whether it needs a data protection officer under Article 37, which is unlikely at this size but depends on processing activities. Nothing here is legal advice.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 977,
+        "costUsd": 0.0021176999999999997,
+        "latencyMs": 22287,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2397,
+            "outputTokens": 2616,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1585,
+            "costUsd": 0.00156091
+          },
+          "latencyMs": 12872,
+          "attempts": 1,
+          "costUsd": 0.00156091,
+          "findings": [
+            {
+              "where": "Recommendation paragraph: \"every copy of a terminated customer's personal data in live systems, logs and backups is gone within 30 days, with the audit-log exception handled by key destruction\"",
+              "problem": "The headline says no copy survives 30 days, then carves out an exception that keeps encrypted audit entries for up to 12 months. Those entries are still personal data (pseudonymised, and the key is only destroyed at termination within 30 days). The answer also admits later that key destruction may not count as erasure under Article 17. The headline therefore claims the 30-day promise is fully kept when the design only makes the data unreadable.",
+              "severity": "blocking",
+              "fix": "State plainly that the 30-day promise is kept for live data, logs and backups, while pseudonymised audit entries survive up to 12 months and are rendered unreadable rather than erased. Remove the claim that every copy is gone, and say the compliance of this exception is unconfirmed pending counsel."
+            },
+            {
+              "where": "Enforcement paragraph: \"A scheduled database job deletes tenant rows and audit data for terminated customers and runs within 7 days of termination\"",
+              "problem": "This contradicts the audit section, which keeps a terminated customer's audit entries encrypted for the rest of the 12-month year and relies on key destruction, not record deletion. A job that deletes audit data within 7 days would either defeat the 12-month retention the security lead requires or make the described key-destruction mechanism redundant. The schedule has no single consistent rule for audit data after termination.",
+              "severity": "major",
+              "fix": "Specify exactly which audit records the 7-day job touches (tenant rows only, or audit records too) and state the audit retention rule for terminated customers as one consistent mechanism, with the key-destruction step and its timing spelled out."
+            },
+            {
+              "where": "Audit logs paragraph: \"Retaining the encrypted entries for the rest of the year is a legitimate position only if the contract and data processing agreement disclose it\"",
+              "problem": "Disclosure in the contract does not make retention compatible with a contracted promise to delete data within 30 days. The customer contract promises deletion, and a DPA that discloses a longer period would still conflict with that promise unless the customer agrees to change it. The answer treats disclosure as a sufficient justification.",
+              "severity": "major",
+              "fix": "State that retaining audit entries past 30 days requires the customer to agree to a changed deletion term, or that the contract's 30-day promise must be amended for audit data. Disclosure alone is not enough."
+            },
+            {
+              "where": "Proof paragraph: the ledger records \"the record counts before and after\" for each deletion job",
+              "problem": "For the audit-log path the deletion step is key destruction, so there is no record count to log before and after for the destroyed data. The ledger design does not cover the crypto-shredding step that the audit section relies on, so it cannot prove that step ran.",
+              "severity": "minor",
+              "fix": "Specify a ledger entry for key destruction that records the key identifier, the customer scope, the destruction time and confirmation that the key is no longer retrievable, and explain how the team verifies that a key is actually gone."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3309,
+            "outputTokens": 2119,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00140117
+          },
+          "latencyMs": 7704,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1101,
+          "costUsd": 0.00140117,
+          "text": "Recommendation: keep application logs and infrastructure logs for 30 days, keep audit logs for 12 months but only in pseudonymised form with per-customer encryption keys that are destroyed at termination, and reduce daily database backups from 90 days to a rolling 28 days. With these settings, the 30-day deletion promise is kept for live systems, logs and backups: every readable copy of a terminated customer's personal data is gone within 30 days. The exception is pseudonymised audit entries, which survive for up to 12 months but become unreadable once the customer's key is destroyed. They are not erased, and whether that satisfies the promise is unconfirmed. Counsel must decide this before the design is written into contracts. This is a design proposal for a six-person team without a compliance function, so it should be reviewed by counsel before it is relied on.\n\nApplication logs: 30 days. They hold user identifiers and sometimes free text typed by users, which is the most sensitive and least predictable content. Engineering needs recent logs for debugging and incident response, and 30 days covers that in almost all cases. Free-text fields should be excluded from logging where possible, and where they must be logged they should be truncated or redacted at ingestion. Shorter is better here because the content cannot be reliably scrubbed after the fact.\n\nInfrastructure logs: 30 days. IP addresses are personal data under GDPR (the CJEU Breyer judgment treats dynamic IPs as personal data where the controller can reasonably identify the person, and the company usually can, via its own account records). Thirty days is enough for network troubleshooting and most intrusion detection follow-up. If a specific incident needs longer retention, the security lead should extract the relevant entries into the incident record rather than extending the general schedule.\n\nAudit logs: 12 months, as the security lead requires. Audit records are the main conflict with the 30-day promise, because they record who did what to a customer's data and must survive long enough to investigate misuse. The approach is to store audit entries with a pseudonymous account identifier rather than names or emails, and to encrypt each customer's audit entries under a separate data key. When the contract terminates, the key is destroyed within 30 days, which renders that customer's audit entries unreadable. Keeping the encrypted entries for the rest of the year goes beyond the contracted 30-day deletion term. It is therefore only defensible if the customer agrees in writing to an amended deletion term covering audit data. Disclosure in the data processing agreement alone is not enough. Crypto-shredding is widely used, but whether destroying a key counts as erasure under Article 17 is a legal question, not settled fact, so counsel should confirm it before the company relies on it. Until then, the safe reading is that audit data is not erased at 30 days.\n\nBackups: a rolling 28 days of daily snapshots, down from 90. A backup taken on or after the termination date can still contain the customer's data, so the last such backup expires within 28 days, inside the 30-day promise. The cost is a shorter recovery window: the company can no longer restore to a point more than four weeks old. If the business needs longer recovery points, the honest options are to renegotiate the 30-day promise for backups specifically or to adopt per-tenant encryption in backups. Adding weekly or monthly backups would break the promise and should not be done silently.\n\nRestore handling: a restored backup can bring back data that was already deleted. The runbook should state that after any restore, the team re-runs the deletion jobs for all customers terminated since the backup date and records that it did so in the deletion ledger. Without this step the 30-day promise is not kept in the restore case.\n\nEnforcement: each rule is implemented as an automatic mechanism, not a manual task. Log platform retention settings and object-storage lifecycle rules delete application and infrastructure logs and backups at the stated age. A scheduled database job runs within 7 days of termination and deletes the terminated customer's tenant rows, including personal data in application tables; it does not touch audit records. Audit records are handled separately: the per-customer key is destroyed within 30 days of termination, and the encrypted entries then age out under the 12-month lifecycle rule. A termination workflow ticket opens automatically with a deadline of day 30. Infrastructure configuration for these rules lives in version control so changes are reviewed and dated.\n\nProof: each deletion job appends an entry to a deletion ledger recording the job name, the scope, the record counts before and after, the run time and the outcome, and failures trigger an alert to the on-call channel. Key destruction is recorded in the same ledger. The team reviews the ledger monthly and performs one restore test per quarter to check the backup expiry and restore procedure. Be precise about the limits: the ledger is self-generated evidence, and it shows the jobs ran and what they reported, not that every byte was removed. An external auditor would also expect the lifecycle configuration history and the test records.\n\nGDPR concepts the schedule relies on: storage limitation (Article 5(1)(e)), which requires data to be kept no longer than necessary for the purpose; data minimisation (Article 5(1)(c)), which drives the exclusion of free text and the pseudonymised audit records; accountability (Articles 5(2) and 24), which requires being able to demonstrate compliance, the basis for the ledger; the controller and processor distinction (Articles 4 and 28), since for customer data the company is usually a processor and the retention periods must appear in the data processing agreement; security of processing (Article 32), which supports keeping audit logs; and legitimate interests (Article 6(1)(f)) as a possible basis for security logging, which requires a documented balancing test. The erasure right (Article 17) and its exception for legal claims (Article 17(3)(e)) bear on the audit exception, but the exception cannot justify indefinite retention.\n\nCaveats and open questions: the analysis assumes the EU GDPR applies to EU customer data and that US customer data falls under contract and state privacy law rather than GDPR, which needs confirming for each contract. Whether the company is a controller for any data, such as its own account and billing records, changes the analysis. The 28-day backup window and the 12-month audit period should be checked against customer expectations and any sector rules. The team should also confirm whether it needs a data protection officer under Article 37, which is unlikely at this size but depends on processing activities. Nothing here is legal advice.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2641,
+            "outputTokens": 3366,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2413,
+            "costUsd": 0.00196031
+          },
+          "latencyMs": 16117,
+          "attempts": 1,
+          "costUsd": 0.00196031,
+          "findings": [
+            {
+              "where": "Backups paragraph: \"A backup taken on or after the termination date can still contain the customer's data, so the last such backup expires within 28 days, inside the 30-day promise\", combined with Enforcement: \"A scheduled database job runs within 7 days of termination\"",
+              "problem": "The 28-day clock is counted from the backup date, but the tenant rows are only deleted up to day 7. Backups taken on days 0 to 6 still contain the customer's data and expire on days 28 to 34, so the 30-day promise is broken for them. The answer's claim that backups are fully covered by day 30 does not hold.",
+              "severity": "blocking",
+              "fix": "The schema must show that no backup containing the customer's data outlives day 30. Either run the tenant deletion at termination or before the 30-day mark minus 28 days, or count backup expiry from the deletion job, or exclude the tenant from backups taken after termination. Give the arithmetic for the worst-case backup date."
+            },
+            {
+              "where": "Headline: \"every readable copy of a terminated customer's personal data is gone within 30 days\" and \"the 30-day deletion promise is kept for live systems, logs and backups\"",
+              "problem": "This headline overclaims given the backup timing gap above. It also says the promise holds for backups while the body concedes the audit exception, so the summary and the detail disagree on what the 30-day promise covers.",
+              "severity": "major",
+              "fix": "State the promise coverage precisely: which stores are fully erased by day 30 after the corrected timing, and which (audit entries) are only rendered unreadable. The summary must match the detailed schedule."
+            },
+            {
+              "where": "Audit logs paragraph and Enforcement: \"the per-customer key is destroyed within 30 days of termination\"",
+              "problem": "The answer says audit entries become unreadable by key destruction, yet it also says the entries stay for up to 12 months and pseudonymised entries remain personal data (the account identifier still links to the customer). Crypto-shredding is not shown to cover restored backups or any unencrypted copies, such as the pseudonymous identifier mapping kept in account records. The answer does not say these are covered.",
+              "severity": "major",
+              "fix": "Specify where the pseudonymous identifier mapping lives and when it is destroyed. State whether key material appears in any backup, and whether the audit data is still treated as personal data until the key is destroyed. Keep the statement that legal status depends on counsel."
+            },
+            {
+              "where": "Infrastructure logs paragraph: \"Thirty days is enough for network troubleshooting and most intrusion detection follow-up\"",
+              "problem": "This is an unsupported assertion about how intrusion detection works. No source or reasoning is given, and the security lead's view is not checked against it.",
+              "severity": "minor",
+              "fix": "Either support the claim with the company's actual incident-response needs or state that 30 days is a judgement the security lead must confirm."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3517,
+            "outputTokens": 2617,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00167097
+          },
+          "latencyMs": 9814,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1396,
+          "costUsd": 0.00167097,
+          "text": "Recommendation: keep application logs and infrastructure logs for 30 days, keep audit logs for 12 months but only in pseudonymised form with per-customer encryption keys that are destroyed at termination, and reduce daily database backups from 90 days to a rolling 28 days. With these settings, live systems, logs and backups are fully erased within 30 days of termination, provided the tenant deletion job runs at termination and the backup window is counted from that job. The exception is pseudonymised audit entries, which survive for up to 12 months but become unreadable once the customer's key is destroyed. They are not erased, and whether that satisfies the promise is unconfirmed. Counsel must decide this before the design is written into contracts. This is a design proposal for a six-person team without a compliance function, so it should be reviewed by counsel before it is relied on.\n\nApplication logs: 30 days. They hold user identifiers and sometimes free text typed by users, which is the most sensitive and least predictable content. Engineering needs recent logs for debugging and incident response, and 30 days covers that in almost all cases. Free-text fields should be excluded from logging where possible, and where they must be logged they should be truncated or redacted at ingestion. Shorter is better here because the content cannot be reliably scrubbed after the fact. Application logs are also keyed by tenant, so the tenant's entries are purged by the same 30-day lifecycle rule and never outlive it.\n\nInfrastructure logs: 30 days. IP addresses are personal data under GDPR (the CJEU Breyer judgment treats dynamic IPs as personal data where the controller can reasonably identify the person, and the company usually can, via its own account records). Thirty days is enough for network troubleshooting and most intrusion detection follow-up. If a specific incident needs longer retention, the security lead should extract the relevant entries into the incident record rather than extending the general schedule.\n\nAudit logs: 12 months, as the security lead requires. Audit records are the main conflict with the 30-day promise, because they record who did what to a customer's data and must survive long enough to investigate misuse. Audit entries carry a pseudonymous account identifier rather than names or emails, and each customer's audit entries are encrypted under a separate data key. The mapping from pseudonym to real account is held only in the account system, which deletes the customer's account rows within the 7-day tenant job, so after that point nothing in the retained audit store links an entry to a person except through that mapping. The per-customer key is destroyed within 30 days of termination. Key material is held only in the key management service and is not written into backups or exports; backups taken before destruction contain only ciphertext whose key is gone, and they expire within the 28-day window. Until key destruction, the audit entries are still personal data and are treated as such. After destruction they are unreadable, but the company does not claim they are anonymous, because the ciphertext still exists.\n\nKeeping the encrypted entries for the rest of the year goes beyond the contracted 30-day deletion term. It is therefore only defensible if the customer agrees in writing to an amended deletion term covering audit data. Disclosure in the data processing agreement alone is not enough. Crypto-shredding is widely used, but whether destroying a key counts as erasure under Article 17 is a legal question, not settled fact, so counsel should confirm it before the company relies on it. Until then, the safe reading is that audit data is not erased at 30 days.\n\nBackups: a rolling 28 days of daily snapshots, down from 90. The timing must be checked against the tenant deletion job, which runs within 7 days of termination. A backup taken on day 6 can still contain the customer's data, and if its 28-day life is counted from the backup date it would expire on day 34, outside the promise. The schedule therefore counts backup life from the tenant deletion job instead: once the tenant rows are deleted, backups taken before that job are the only copies left, and the last of them is removed within 28 days of the deletion run. Worst case is a deletion run on day 7, giving a last backup expiry on day 35, which still breaks the promise. The fix is to run the tenant job on termination day and not later, so that the last backup containing the data is taken on day 0 and expires on day 28, inside the 30-day promise. The cost of the shorter recovery window is that the company can no longer restore to a point more than four weeks old. If the business needs longer recovery points, the honest options are to renegotiate the 30-day promise for backups specifically or to adopt per-tenant encryption in backups. Adding weekly or monthly backups would break the promise and should not be done silently.\n\nRestore handling: a restored backup can bring back data that was already deleted. The runbook should state that after any restore, the team re-runs the deletion jobs for all customers terminated since the backup date and records that it did so in the deletion ledger. Without this step the 30-day promise is not kept in the restore case. Audit keys destroyed since the backup date must also be re-destroyed, so restored audit ciphertext cannot be decrypted.\n\nEnforcement: each rule is implemented as an automatic mechanism, not a manual task. Log platform retention settings and object-storage lifecycle rules delete application and infrastructure logs and backups at the stated age. A termination event triggers a scheduled database job on the same day that deletes the terminated customer's tenant rows, including personal data in application tables and the account mapping; it does not touch audit records. Audit records are handled separately: the per-customer key is destroyed within 30 days of termination, and the encrypted entries then age out under the 12-month lifecycle rule. A termination workflow ticket opens automatically with a deadline of day 30. Infrastructure configuration for these rules lives in version control so changes are reviewed and dated.\n\nProof: each deletion job appends an entry to a deletion ledger recording the job name, the scope, the record counts before and after, the run time and the outcome, and failures trigger an alert to the on-call channel. Key destruction is recorded in the same ledger. The team reviews the ledger monthly and performs one restore test per quarter to check the backup expiry and restore procedure. Be precise about the limits: the ledger is self-generated evidence, and it shows the jobs ran and what they reported, not that every byte was removed. An external auditor would also expect the lifecycle configuration history and the test records.\n\nGDPR concepts the schedule relies on: storage limitation (Article 5(1)(e)), which requires data to be kept no longer than necessary for the purpose; data minimisation (Article 5(1)(c)), which drives the exclusion of free text and the pseudonymised audit records; accountability (Articles 5(2) and 24), which requires being able to demonstrate compliance, the basis for the ledger; the controller and processor distinction (Articles 4 and 28), since for customer data the company is usually a processor and the retention periods must appear in the data processing agreement; security of processing (Article 32), which supports keeping audit logs; and legitimate interests (Article 6(1)(f)) as a possible basis for security logging, which requires a documented balancing test. The erasure right (Article 17) and its exception for legal claims (Article 17(3)(e)) bear on the audit exception, but the exception cannot justify indefinite retention. Pseudonymisation (Article 4(5)) reduces risk but does not take data outside GDPR, so pseudonymised audit entries remain personal data.\n\nCaveats and open questions: the analysis assumes the EU GDPR applies to EU customer data and that US customer data falls under contract and state privacy law rather than GDPR, which needs confirming for each contract. Whether the company is a controller for any data, such as its own account and billing records, changes the analysis. The 28-day backup window and the 12-month audit period should be checked against customer expectations and any sector rules. The team should also confirm whether it needs a data protection officer under Article 37, which is unlikely at this size but depends on processing activities. Nothing here is legal advice.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.00871106,
+    "elapsedMs": 68794,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1396,
+  "wordBudget": 900
+}

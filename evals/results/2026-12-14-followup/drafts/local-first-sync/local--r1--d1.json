@@ -1,0 +1,33 @@
+{
+  "problemId": "local-first-sync",
+  "alias": "local",
+  "run": 1,
+  "index": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:36:37.037Z",
+  "elapsedMs": 22661,
+  "spentUsd": 0,
+  "text": "Recommendation: Store all note content, including text and attachments, in a local SQLite database on each device. Use CRDT-based operational transformation for text synchronization to ensure no data loss during concurrent edits, while employing a binary delta or versioning strategy for attachments. Synchronize metadata (note IDs, titles, modification timestamps) via a lightweight REST API that your hosted service will eventually provide. For the first release, simulate the sync layer by using local file-based queues or shared storage if on the same device family, but strictly decouple the sync logic from the UI so the backend can be swapped later without data migration.\n\nWhy SQLite? Alternatives like Realm or Core Data are excellent but tightly coupled to specific ecosystems. Since you have no server yet, using a standard SQL engine gives you portable schemas. The 'no server' constraint means each device is the source of truth. SQLite allows complex queries for offline search and easy attachment linking via BLOBs or file paths. By keeping attachments as files on disk (not in the DB), you avoid bloating the database beyond 10MB limits and simplify backup/restore processes. This structure mirrors what a future server would expect, reducing migration friction later.\n\nSync Strategy: Implement a 'store-and-forward' sync protocol. Each note has a globally unique identifier (UUID) and a vector clock or version number. When a device goes online, it pushes its local changes to a 'pending queue' and pulls updates from the server's known state. For text, use a CRDT library like Yjs or Automerge if you can integrate them into your mobile platforms. If integration is too heavy for a two-person team, use operational transformation (OT) on plain text strings. CRDTs are preferred because they resolve conflicts without needing a central authoritative server during the conflict resolution phase, ensuring eventual consistency.\n\nConcurrent Edit Reconciliation: When two users edit the same note offline, their devices generate different operation sequences. Upon syncing, these sequences are applied to a shared CRDT state. The CRDT algorithm mathematically guarantees that all replicas converge to the same final state regardless of the order of message arrival. This means no text is lost; rather, the changes are interleaved based on insertion points and unique IDs assigned to each character or block change. For attachments, if two versions exist, keep both with different UUIDs and link them to the note, or use a last-writer-wins strategy only if you can detect non-overlapping edits, which is risky for text.\n\nUser Experience During Conflict: Users should not see raw conflict markers like '<<<<<<< HEAD'. Instead, the UI should present a merged view where both edits are visible. If CRDTs handle this invisibly, the user sees a single coherent note that combines both changes. However, if the merge creates ambiguity (e.g., deleting different parts of the same paragraph), the app should provide an in-line annotation system. Highlight merged sections and allow users to review them. Since you want no server for v1, you cannot have a human moderator. Thus, the client must handle it autonomously, perhaps by defaulting to accepting all changes and flagging potential overlaps for later review.\n\nMigration Path: The key is abstraction. Design your sync interface as an abstract class or protocol (e.g., `SyncProvider`). Initially, implement this interface with a `LocalOnly` provider that simply writes to a JSON file or local database without network calls. When you launch the hosted service, implement a `HostedSyncProvider` that talks to your new API. Because the data model (SQLite schema) remains identical, users can switch providers by logging in. The server ingests existing data from devices via the same push protocol, ensuring no migration script is needed. This leverages the fact that local-first data is already in the correct format.\n\nRisk 1: CRDT Complexity. Implementing or integrating a CRDT correctly for text with rich attachments is notoriously difficult. Bugs here lead to data corruption. Mitigation: Start with a mature, well-tested library rather than building OT/CRDT from scratch. Limit initial features to plain text to simplify the problem space. Attachments can be sync’d via hash-based deduplication, not CRDTs.\n\nRisk 2: Performance on Mobile. Large attachments (10MB) and frequent small syncs can drain battery and data. Mitigation: Compress payloads, use delta syncing for text, and implement background sync jobs that respect device power states. Monitor sync latency closely.\n\nEarly Validation: To find out if these risks bite early, build a 'sync simulator' tool during the first month. Create two instances of your app on different devices or emulators. Script random edits to the same note and trigger sync events. Measure convergence time and check for data loss. If you see conflicts resolve incorrectly, you have found the bug before releasing to users. Additionally, create a dummy hosted backend early to test the migration path. Have a test user 'upgrade' their local-only instance to the hosted version and verify that their notes appear correctly.\n\nConclusion: Your architecture must be decoupled enough to allow backend evolution but robust enough to handle offline complexity. SQLite + CRDTs provides the best balance of offline reliability and future scalability. The two-person team should focus on getting the sync protocol right in a simulated environment before building any UI features. This ensures that when you launch the paid service, the heavy lifting of data consistency is already solved.",
+  "words": 874,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-a3b-q8_0",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 535,
+      "outputTokens": 1144,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 22660,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 0,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

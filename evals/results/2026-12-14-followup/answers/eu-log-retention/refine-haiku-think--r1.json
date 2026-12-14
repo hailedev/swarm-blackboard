@@ -1,0 +1,203 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:11:10.575Z",
+  "spentUsd": 0.009006730000000001,
+  "outcome": "answered",
+  "text": "Recommendation: adopt a tiered schedule. Application logs and infrastructure logs are kept 30 days, audit logs 13 months for tenant-scoped entries while the tenant is active, and daily backups stay on a rolling 90-day lifecycle. Production customer data is removed from live systems within 30 days of termination. For backups we commit to contract amendment: customers are told in their contract that production data is deleted within 30 days of termination and that backups expire no later than 90 days after termination, and the team does not promise a literal 30-day backup deletion. Per-tenant envelope encryption with key destruction is the stated upgrade path, targeted for completion within two quarters, and until it ships every tenant is told the 90-day backup window applies. The periods are our own choices justified by necessity. GDPR sets principles such as storage limitation, not fixed numbers, so we do not claim that any period is required by GDPR.\n\nApplication logs (30 days): these contain user identifiers and sometimes free text, so they are personal data, and free text may contain anything a user typed. Debugging and incident response rarely need older entries, and each extra week multiplies exposure. Mitigations: drop or redact free-text fields at ingest, do not log request bodies by default, and keep no archive tier. The platform retention setting deletes entries past 30 days.\n\nInfrastructure logs (30 days): IP addresses are personal data where the holder can reasonably identify the person, which is usually true for our logs (CJEU, Breyer, C-582/14). Thirty days covers most intrusion detection and denial-of-service triage. If security needs longer trend analysis, raw IPs are reduced to a network prefix after 7 days and only aggregate counts are kept beyond 30 days. We do not treat truncated prefixes as anonymous, since a /24 can still point to a small set of users; until counsel reviews this, truncated prefixes stay under the same regime and deletion rules.\n\nAudit logs (13 months for active tenants; 30 days after termination for tenant identifiers): the security lead asked for at least one year. Thirteen months covers a full annual review cycle with a margin. Audit entries record actor identifier, action, object identifier and timestamp, but not free text or customer content. They sit in a separate store with restricted read access. Because they hold a terminated tenant's user identifiers, pseudonymised entries remain personal data (Article 4(5)), so tokenising them does not meet the 30-day promise. Our chosen period for a terminated tenant's identifying audit entries is 30 days after termination, after which they are deleted and only aggregate counts without identifiers are kept. This means the security lead's one-year requirement is met for active tenants but not for terminated ones. Aggregate-only records keep the security lead's trend view but do not support investigation of a specific terminated account after day 30; the security lead must accept that trade-off, and if they will not, the only alternative is a contract amendment permitting tenant-scoped audit retention to 13 months, which we do not recommend given the team size.\n\nBackups (90 days, unchanged): daily snapshots overwrite on a rolling 90-day lifecycle. Extending them would lengthen the deletion problem without a clear recovery benefit. A backup taken the day before termination survives until day 90 after termination, so a literal 30-day promise cannot be met for backups under the current design. The 30-day promise is therefore kept for production data, and the backup window is disclosed in the contract as up to 90 days after termination.\n\nRestores: if a backup taken before termination is restored after the 30-day deletion has run, deleted tenant data reappears in live systems. Any restore must therefore re-run the tenant deletion job for every tenant already past its deadline before the restored system serves traffic. The re-run is written to the same write-once record, and the nightly verification also compares restored data against the deletion records, not only production tables. A restore is not complete until that check passes.\n\nEnforcement mechanisms: (1) log platform retention settings and object-storage lifecycle rules set the 30-day, 13-month and 90-day periods; (2) a nightly tenant-deletion job finds tenants whose termination date is more than 30 days past and deletes rows, files, caches, search indexes and terminated-tenant audit identifiers; (3) all retention configuration lives in version-controlled code, so changes are reviewed and dated; (4) alerts fire if the deletion job fails to run or reports rows remaining after deletion.\n\nProving the schedule ran: the deletion job writes a run record to a write-once store containing job ID, run time, tenant ID, row counts per table, and a hash of the deletion manifest. Verification runs nightly. It compares each tenant's termination date with its deletion record and confirms zero production rows remain for any tenant past its 30-day deadline. These records are evidence of production deletion within 30 days. They are not evidence that backups were purged on time: backup expiry is evidenced only by the backup lifecycle configuration and run logs, plus the contract term that states the 90-day window. Git history and platform retention logs show what was configured. Together these show what was configured and what ran on which dates with which results. They do not prove that data is absent from forensic media, from backups within their window, or from subprocessors such as error-tracking vendors, which we must inventory and hold to the same periods.\n\nGDPR concepts relied on: storage limitation (Article 5(1)(e)) and data minimisation (Article 5(1)(c)) underpin the periods; accountability (Article 5(2)) and records of processing (Article 30) require us to document and evidence them; data protection by design (Article 25) supports dropping free text at ingest. Roles are assigned per data element, not per system. For customer data in the application, backups, and any tenant-identifying content in audit or infrastructure logs, we act as processor (Article 28) and follow customer instructions, including deletion or return at the end of services under Article 28(3)(g), unless law requires retention. Tenant-identifying audit entries therefore follow the customer's deletion instruction and the 30-day period above. Controller status under Article 6(1)(f) applies only to aggregate security metrics that contain no tenant or user identifiers, and it requires a documented balancing test covering those metrics alone. Erasure requests (Article 17) are handled through the same deletion job.\n\nCaveats and open questions: this is not legal advice. Our processor-versus-controller role for each customer and data class, the audit-log carve-out, and the 90-day backup window need review by counsel with the signed data processing agreements in hand. US customers are governed mainly by contract, but state privacy laws such as the CCPA may impose deletion or disclosure duties, so they need separate checking. Open questions: will customers accept a 90-day backup window? Can free text be removed entirely rather than redacted? Will the security lead accept aggregate-only audit records after termination? Who owns the schedule and the nightly verification at a six-person team with no compliance function? Assigning one named owner is the first decision to make.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 885,
+        "costUsd": 0.0025377,
+        "latencyMs": 25176,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2341,
+            "outputTokens": 3312,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2116,
+            "costUsd": 0.0019033099999999999
+          },
+          "latencyMs": 15983,
+          "attempts": 1,
+          "costUsd": 0.0019033099999999999,
+          "findings": [
+            {
+              "where": "Honouring the 30-day promise: \"For audit logs, at termination plus 30 days we can replace the tenant's user identifiers with tenant-scoped tokens and delete the mapping.\"",
+              "problem": "The answer itself says pseudonymised data remains personal data (Art. 4(5)), so tokenised audit logs kept for 13 months after termination still breach the 30-day deletion promise. Unlike backups, no contract or deletion option is offered for audit logs, so the promise is left unmet for this class without a stated resolution.",
+              "severity": "blocking",
+              "fix": "State explicitly that audit logs holding a terminated tenant's identifiers must either be deleted at termination plus 30 days or be covered by an amended contract term, and list the options and their trade-offs for that class as the answer does for backups."
+            },
+            {
+              "where": "Infrastructure logs: \"raw IPs can be truncated to a network prefix after 7 days, keeping only aggregate counts beyond 30 days.\"",
+              "problem": "Truncating IPv4 to a network prefix (e.g. /24) does not by itself make the data anonymous; the answer gives no basis for treating the truncated prefixes as outside personal data, yet the retention plan relies on it.",
+              "severity": "major",
+              "fix": "Either state that truncated prefixes are still treated as personal data under the same regime, or justify with a stated re-identification test why they are not, and flag the point for counsel."
+            },
+            {
+              "where": "Proving the schedule ran: \"A monthly verification query confirms zero rows remain for tenants past their deadline.\"",
+              "problem": "A monthly check cannot show the 30-day promise was met: a tenant whose deadline falls just after a check can hold data for almost 60 days before the next check. The per-run deletion records and the alerts are what evidence the promise, but the answer makes the monthly query the headline proof.",
+              "severity": "major",
+              "fix": "Specify a verification cadence no coarser than the deadline (e.g. nightly, comparing each tenant's termination date with its deletion record), and state which records prove each deadline was met."
+            },
+            {
+              "where": "Audit logs: \"Their purpose is accountability and security (Articles 5(2) and 32)\" and \"Audit logs kept for our own security rest on legitimate interests (Article 6(1)(f))\".",
+              "problem": "Keeping audit logs for the company's own security purposes makes it a controller for that processing, which sits uneasily with the processor role (Art. 28) that the same answer uses to justify deleting on customer instruction. The answer does not resolve this conflict and does not identify which role applies to which data.",
+              "severity": "major",
+              "fix": "State which processing is done as processor on customer instructions and which as controller for the company's own security, and explain how the audit-log retention and its deletion obligations follow from that split."
+            },
+            {
+              "where": "Application logs: \"each extra week multiplies exposure.\"",
+              "problem": "This is an unsupported quantitative-sounding claim; no basis is given for exposure scaling with retention length.",
+              "severity": "minor",
+              "fix": "Replace it with a plain statement of the reason, such as that longer retention increases the volume of personal data held and the window of harm if the store is breached."
+            },
+            {
+              "where": "GDPR concepts: \"Erasure requests (Article 17) are handled through the same deletion job.\"",
+              "problem": "As processor the company does not decide on data-subject erasure requests; those come through the controller (the customer), so the answer misstates whose obligation Article 17 is.",
+              "severity": "minor",
+              "fix": "State that erasure requests are received from customers and executed by the same job on their instruction, with the controller responsible for the Article 17 response."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3343,
+            "outputTokens": 2225,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0014575699999999998
+          },
+          "latencyMs": 8841,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1112,
+          "costUsd": 0.0014575699999999998,
+          "text": "Recommendation: adopt a tiered schedule. Application logs and infrastructure logs are kept 30 days, audit logs 13 months, and daily backups stay on a rolling 90-day lifecycle. Production customer data is removed from live systems within 30 days of termination. Backups and audit logs are the hard cases. For each, either the customer contracts are amended to state a longer, bounded window, or the data is made unreadable or unlinkable at the 30-day point. The periods are our own choices justified by necessity. GDPR sets principles such as storage limitation, not fixed numbers, so we should not claim that any period is required by GDPR.\n\nApplication logs (30 days): these contain user identifiers and sometimes free text, so they are personal data, and free text may contain anything a user typed. Debugging and incident response rarely need older entries, and each extra week multiplies exposure. Mitigations: drop or redact free-text fields at ingest, do not log request bodies by default, and keep no archive tier. The platform's retention setting deletes entries past 30 days.\n\nInfrastructure logs (30 days): IP addresses are personal data where the holder can reasonably identify the person, which is usually true for our logs (CJEU, Breyer, C-582/14). Thirty days covers most intrusion detection and denial-of-service triage. If security needs longer trend analysis, raw IPs can be reduced to a network prefix after 7 days and only aggregate counts kept beyond 30 days. We do not treat truncated prefixes as anonymous: a /24 still points to a small set of customers or users, and we cannot show otherwise without a re-identification test. Until counsel reviews this, truncated prefixes remain inside the same regime and the same deletion rules.\n\nAudit logs (13 months): the security lead asked for at least one year. Thirteen months covers a full annual review cycle with a margin. Audit entries record actor identifier, action, object identifier and timestamp, but not free text or customer content, so they stay small. They sit in a separate store with restricted read access. Their purpose is accountability and security (Articles 5(2) and 32), which justifies keeping them longer than operational logs. Because they hold a terminated tenant's user identifiers, they cannot simply run to 13 months. Pseudonymised entries remain personal data (Article 4(5)), so tokenising them at termination plus 30 days does not meet the promise. The options for this class are: (a) delete the tenant's audit entries at termination plus 30 days, keeping only aggregate counts with no identifiers, which the security lead must accept; or (b) amend contracts to permit retention of tenant-scoped audit records to 13 months after termination, stated expressly in the contract and disclosed to customers. Option (a) is our default because it needs no contract change and fits six engineers.\n\nBackups (90 days, unchanged): daily snapshots overwrite on a rolling 90-day lifecycle. Extending them would lengthen the deletion problem without a clear recovery benefit, so we keep the current period.\n\nHonouring the 30-day promise for backups: a backup taken the day before termination survives until day 90 after termination, so a literal 30-day deletion promise cannot be met for backups without changes. The realistic options are: (a) amend contracts to say production data is deleted within 30 days and backups expire within 90 days after that window, or (b) build per-tenant envelope encryption first, so that destroying the tenant's key at termination plus 30 days makes its backup data unreadable (crypto-shredding). Option (b) works only if every tenant's data is encrypted under its own key at the application layer, which may be too much for six engineers before the deadline. Leadership and counsel should choose, and customers must be told which applies.\n\nEnforcement mechanisms: (1) log platform retention settings and object-storage lifecycle rules set the 30-day, 13-month and 90-day periods; (2) a nightly tenant-deletion job finds tenants whose termination date is more than 30 days past and deletes rows, files, caches, search indexes and audit entries under option (a); (3) all retention configuration lives in version-controlled code, so changes are reviewed and dated; (4) alerts fire if the deletion job fails to run or reports rows remaining after deletion.\n\nProving the schedule ran: the deletion job writes a run record to a write-once store containing job ID, run time, tenant ID, row counts per table, and a hash of the deletion manifest. Verification runs nightly, not monthly. It compares each tenant's termination date with its deletion record and confirms zero rows remain for any tenant past its 30-day deadline. A monthly check would let a tenant hold data for almost 60 days before anyone looked. The per-run records and nightly comparison are the evidence that the 30-day promise was met for each tenant; configuration history in git and platform retention logs show the schedule was configured. Together these show what was configured and what ran on which dates with which results. They do not prove that data is absent from forensic media, from backups still within their window, or from subprocessors such as error-tracking vendors. We should inventory subprocessors and apply the same periods to them.\n\nGDPR concepts relied on: storage limitation (Article 5(1)(e)) and data minimisation (Article 5(1)(c)) underpin the periods; accountability (Article 5(2)) and records of processing (Article 30) require us to document and evidence them; data protection by design (Article 25) supports dropping free text at ingest. Roles differ by processing. For customer data in the application, backups and infrastructure we act as processor (Article 28) and follow customer instructions, including deletion or return at the end of services under Article 28(3)(g), unless law requires retention. For audit logs and infrastructure logs kept for our own security, we act as controller under Article 6(1)(f), which needs a documented balancing test. Audit-log retention for our own security therefore follows our controller duties, but any tenant-identifying content inside those logs is processed on the customer's behalf and must follow the customer's deletion instruction. Erasure requests (Article 17) are handled through the same deletion job.\n\nCaveats and open questions: this is not legal advice. Our processor-versus-controller role for each customer and each data class, the audit-log carve-out, and the backup window need review by counsel with the signed data processing agreements in hand. US customers are governed mainly by contract, but state privacy laws such as the CCPA may impose deletion or disclosure duties, so they need separate checking. Open questions: will customers accept a 90-day backup window? Can free text be removed entirely rather than redacted? Will the security lead accept aggregate-only audit records after termination? Who owns the schedule and the nightly verification at a six-person team with no compliance function? Assigning one named owner is the first decision to make.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2763,
+            "outputTokens": 4447,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2683,
+            "costUsd": 0.0025130100000000004
+          },
+          "latencyMs": 20189,
+          "attempts": 1,
+          "costUsd": 0.0025130100000000004,
+          "findings": [
+            {
+              "where": "Honouring the 30-day promise for backups: \"Leadership and counsel should choose, and customers must be told which applies.\"",
+              "problem": "The 30-day deletion promise is not honoured in the answer. A backup taken the day before termination survives to day 90, so neither option is implemented; both require an external decision (contract change or a crypto-shredding build the team may not finish). The success criterion asks how the promise is kept, and the answer only describes two possible paths.",
+              "severity": "blocking",
+              "fix": "Commit to one mechanism for backups and state what it guarantees: either the amended contract wording with its exact end date, or a crypto-shredding design with a stated deadline and a fallback if it is not ready. Say what customers are told in each case and what happens to backups for any tenant that terminates before the build is complete."
+            },
+            {
+              "where": "Audit logs paragraph and GDPR concepts paragraph: \"Audit-log retention for our own security therefore follows our controller duties, but any tenant-identifying content inside those logs is processed on the customer's behalf\"",
+              "problem": "The answer assigns the audit log to a controller role under Article 6(1)(f) and also says its tenant identifiers are processed as processor. The same entries cannot carry both roles for the same data. The controller basis is used to justify 13-month retention that the processor role would not allow without customer instruction, so the justification for the audit period is undermined.",
+              "severity": "major",
+              "fix": "State one role per data element: tenant-identifying audit entries are processed as processor and follow the customer's deletion instruction, while any controller-retained data must be limited to what the company itself needs and must not contain tenant identifiers. Name which entries fall under which role and what the balancing test covers."
+            },
+            {
+              "where": "Audit logs: \"The options for this class are: (a) delete the tenant's audit entries at termination plus 30 days... or (b) amend contracts to permit retention... to 13 months after termination\"; \"Option (a) is our default\"",
+              "problem": "The schedule leaves the audit-log period for terminated tenants undecided. The headline says audit logs are kept 13 months, but the default option deletes tenant audit entries at 30 days after termination. The per-class schedule the success criteria require therefore has no single definitive period for this data class, and the security lead's stated one-year requirement is not met under the default.",
+              "severity": "major",
+              "fix": "Give one chosen period for terminated-tenant audit entries, with the reason, and state what the security lead's one-year requirement becomes under that choice (including whether aggregate-only records satisfy it). The choice must be consistent with the contract terms the company will actually offer."
+            },
+            {
+              "where": "Proving the schedule ran: \"The per-run records and nightly comparison are the evidence that the 30-day promise was met for each tenant\"",
+              "problem": "This overclaims. The deletion job covers production rows, files, caches, indexes and audit entries, but not backups, which the answer itself says still hold data for up to 90 days. The run records therefore show production deletion only, not that the 30-day promise was met for each tenant.",
+              "severity": "major",
+              "fix": "Restate the evidence as proof of production deletion within 30 days, separate from backup expiry. Say the promise is evidenced for backups only through the backup lifecycle configuration and the chosen contract or crypto-shredding mechanism, and state the gap plainly."
+            },
+            {
+              "where": "Enforcement mechanisms (2) and the backup section: \"deletes rows, files, caches, search indexes and audit entries\" and \"a backup taken the day before termination survives until day 90\"",
+              "problem": "The answer does not address restoring from a backup. If a backup taken before termination is restored after the 30-day deletion has run, the deleted tenant's data reappears in live systems, and the nightly verification would not detect it because it checks only the production tables.",
+              "severity": "major",
+              "fix": "Add a rule that any restore from backup must re-run the tenant deletion job for every tenant already past its deadline before the restored system serves traffic, and log that re-run in the same write-once record. State whether the nightly verification also checks restored data."
+            },
+            {
+              "where": "Backups, option (a): \"amend contracts to say production data is deleted within 30 days and backups expire within 90 days after that window\"",
+              "problem": "The arithmetic is wrong. Backups expire within 90 days of creation, so the latest backup of a tenant's data expires 90 days after termination, not 90 days after the 30-day window (which would be day 120). The stated contract term would be longer than the schedule requires and would overstate the retention period to customers.",
+              "severity": "minor",
+              "fix": "Correct the contract wording so the backup window is 90 days after termination, or explain precisely why day 120 is needed, and make the stated term match the rolling 90-day lifecycle."
+            },
+            {
+              "where": "Caveats: \"Article 17 erasure requests are handled through the same deletion job\"",
+              "problem": "The deletion job is described as tenant-level and triggered by termination. An individual end-user erasure request under Article 17 concerns one user's data inside a live tenant, which the tenant-termination job does not select. The answer does not say how user-level erasure is found and run, or how it reaches backups and logs.",
+              "severity": "minor",
+              "fix": "Describe a separate or parameterised user-level deletion path, the data stores it covers, the deadline for completing an erasure request, and how the run is recorded as evidence."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 4189,
+            "outputTokens": 2302,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.0015806700000000002
+          },
+          "latencyMs": 9116,
+          "attempts": 2,
+          "truncated": false,
+          "words": 1160,
+          "costUsd": 0.0031328400000000005,
+          "text": "Recommendation: adopt a tiered schedule. Application logs and infrastructure logs are kept 30 days, audit logs 13 months for tenant-scoped entries while the tenant is active, and daily backups stay on a rolling 90-day lifecycle. Production customer data is removed from live systems within 30 days of termination. For backups we commit to contract amendment: customers are told in their contract that production data is deleted within 30 days of termination and that backups expire no later than 90 days after termination, and the team does not promise a literal 30-day backup deletion. Per-tenant envelope encryption with key destruction is the stated upgrade path, targeted for completion within two quarters, and until it ships every tenant is told the 90-day backup window applies. The periods are our own choices justified by necessity. GDPR sets principles such as storage limitation, not fixed numbers, so we do not claim that any period is required by GDPR.\n\nApplication logs (30 days): these contain user identifiers and sometimes free text, so they are personal data, and free text may contain anything a user typed. Debugging and incident response rarely need older entries, and each extra week multiplies exposure. Mitigations: drop or redact free-text fields at ingest, do not log request bodies by default, and keep no archive tier. The platform retention setting deletes entries past 30 days.\n\nInfrastructure logs (30 days): IP addresses are personal data where the holder can reasonably identify the person, which is usually true for our logs (CJEU, Breyer, C-582/14). Thirty days covers most intrusion detection and denial-of-service triage. If security needs longer trend analysis, raw IPs are reduced to a network prefix after 7 days and only aggregate counts are kept beyond 30 days. We do not treat truncated prefixes as anonymous, since a /24 can still point to a small set of users; until counsel reviews this, truncated prefixes stay under the same regime and deletion rules.\n\nAudit logs (13 months for active tenants; 30 days after termination for tenant identifiers): the security lead asked for at least one year. Thirteen months covers a full annual review cycle with a margin. Audit entries record actor identifier, action, object identifier and timestamp, but not free text or customer content. They sit in a separate store with restricted read access. Because they hold a terminated tenant's user identifiers, pseudonymised entries remain personal data (Article 4(5)), so tokenising them does not meet the 30-day promise. Our chosen period for a terminated tenant's identifying audit entries is 30 days after termination, after which they are deleted and only aggregate counts without identifiers are kept. This means the security lead's one-year requirement is met for active tenants but not for terminated ones. Aggregate-only records keep the security lead's trend view but do not support investigation of a specific terminated account after day 30; the security lead must accept that trade-off, and if they will not, the only alternative is a contract amendment permitting tenant-scoped audit retention to 13 months, which we do not recommend given the team size.\n\nBackups (90 days, unchanged): daily snapshots overwrite on a rolling 90-day lifecycle. Extending them would lengthen the deletion problem without a clear recovery benefit. A backup taken the day before termination survives until day 90 after termination, so a literal 30-day promise cannot be met for backups under the current design. The 30-day promise is therefore kept for production data, and the backup window is disclosed in the contract as up to 90 days after termination.\n\nRestores: if a backup taken before termination is restored after the 30-day deletion has run, deleted tenant data reappears in live systems. Any restore must therefore re-run the tenant deletion job for every tenant already past its deadline before the restored system serves traffic. The re-run is written to the same write-once record, and the nightly verification also compares restored data against the deletion records, not only production tables. A restore is not complete until that check passes.\n\nEnforcement mechanisms: (1) log platform retention settings and object-storage lifecycle rules set the 30-day, 13-month and 90-day periods; (2) a nightly tenant-deletion job finds tenants whose termination date is more than 30 days past and deletes rows, files, caches, search indexes and terminated-tenant audit identifiers; (3) all retention configuration lives in version-controlled code, so changes are reviewed and dated; (4) alerts fire if the deletion job fails to run or reports rows remaining after deletion.\n\nProving the schedule ran: the deletion job writes a run record to a write-once store containing job ID, run time, tenant ID, row counts per table, and a hash of the deletion manifest. Verification runs nightly. It compares each tenant's termination date with its deletion record and confirms zero production rows remain for any tenant past its 30-day deadline. These records are evidence of production deletion within 30 days. They are not evidence that backups were purged on time: backup expiry is evidenced only by the backup lifecycle configuration and run logs, plus the contract term that states the 90-day window. Git history and platform retention logs show what was configured. Together these show what was configured and what ran on which dates with which results. They do not prove that data is absent from forensic media, from backups within their window, or from subprocessors such as error-tracking vendors, which we must inventory and hold to the same periods.\n\nGDPR concepts relied on: storage limitation (Article 5(1)(e)) and data minimisation (Article 5(1)(c)) underpin the periods; accountability (Article 5(2)) and records of processing (Article 30) require us to document and evidence them; data protection by design (Article 25) supports dropping free text at ingest. Roles are assigned per data element, not per system. For customer data in the application, backups, and any tenant-identifying content in audit or infrastructure logs, we act as processor (Article 28) and follow customer instructions, including deletion or return at the end of services under Article 28(3)(g), unless law requires retention. Tenant-identifying audit entries therefore follow the customer's deletion instruction and the 30-day period above. Controller status under Article 6(1)(f) applies only to aggregate security metrics that contain no tenant or user identifiers, and it requires a documented balancing test covering those metrics alone. Erasure requests (Article 17) are handled through the same deletion job.\n\nCaveats and open questions: this is not legal advice. Our processor-versus-controller role for each customer and data class, the audit-log carve-out, and the 90-day backup window need review by counsel with the signed data processing agreements in hand. US customers are governed mainly by contract, but state privacy laws such as the CCPA may impose deletion or disclosure duties, so they need separate checking. Open questions: will customers accept a 90-day backup window? Can free text be removed entirely rather than redacted? Will the security lead accept aggregate-only audit records after termination? Who owns the schedule and the nightly verification at a six-person team with no compliance function? Assigning one named owner is the first decision to make.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 6,
+    "costUsd": 0.011544430000000001,
+    "elapsedMs": 79305,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1160,
+  "wordBudget": 900
+}

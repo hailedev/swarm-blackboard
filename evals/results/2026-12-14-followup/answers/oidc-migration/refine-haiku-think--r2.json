@@ -1,0 +1,191 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "commit": "1181297",
+  "tries": 1,
+  "at": "2026-12-14T08:20:52.718Z",
+  "spentUsd": 0.00801876,
+  "outcome": "answered",
+  "text": "Recommendation: run a staged, dual-running migration in which the monolith becomes an OIDC relying party, the identity provider (IdP) verifies passwords by calling back to the monolith's existing bcrypt check on each user's first login, and the legacy login stays live as a fallback until a late, explicitly approved point of no return. Nothing is switched in one step, every stage can be rolled back by a feature flag or config change, and no user is asked to reset a password.\n\nWhy this shape: the monolith remains the source of truth for credentials until the end, so the riskiest part, password verification, changes behaviour for no one who has not yet migrated. Lazy migration through the IdP hook moves each credential only on a successful login, which avoids a mass import that would be hard to undo. Bulk import of hashes is an optional accelerator, not a dependency. Three part-time engineers can carry a sequence of small, flag-guarded changes, but not a cutover.\n\nWeeks 1-2: confirm that the IdP accepts bcrypt hashes on import and in its migration hook, including the hash prefix, cost factor and 72-byte input limit. Decide the canonical identifier (username or email), MFA enrolment for migrated users, and lockout semantics. Set up a staging tenant. State: production unchanged.\n\nWeeks 2-4: add an internal verify endpoint to the monolith that checks username and password against bcrypt, authenticated by a shared secret, rate-limited, audit-logged and behind a flag. State: the endpoint exists but nothing calls it.\n\nWeeks 4-6: add the OIDC relying-party login behind a flag, enabled for staff only, and load-test the hook path against the expected peak. Rollback: flag off. State: staff log in through the IdP; customers see no change.\n\nWeeks 6-8: enable the IdP hook for a small percentage of real customer logins and ramp it up, with the thresholds below. At the same moment, freeze password changes and password resets in the monolith and in the IdP for all accounts. Users who need a change are routed to support until the point of no return. State: migrated users exist in the IdP, and every account still has a legacy hash that matches the password the user knows.\n\nWeeks 8-10: optionally bulk-import hashes in batches for all active accounts, copying rather than moving them, so the legacy hash stays authoritative. State: most accounts have an IdP credential that can be verified without the monolith.\n\nWeeks 10-12: make the IdP the default login, with legacy as an explicit fallback reachable through a flag. Password freeze stays in place. Weeks 12-13: soak, measure and document. Each step is reversible within an hour because legacy hashes are never altered before the point of no return, and the freeze means no credential can diverge between the two stores.\n\nExisting users: a user whose login succeeds through the hook gets an IdP account with the same canonical identifier, and the IdP stores the password under its own scheme. The user sees a normal login with no reset prompt. Users who do not log in during the quarter have no IdP account unless the bulk import ran. For them the hook remains the path: their first login after cutover still verifies against the monolith's bcrypt hash, so the verify endpoint must stay up until every active account is migrated.\n\nDivergence rule: because password changes and resets are frozen in both systems from the start of the ramp, no user can set a new password in one system that the other does not know. A user who needs a change during the freeze sees a message directing them to support, and support may reset the password only in the monolith, which then propagates to the IdP through the admin API before the user is told to retry. Rollback therefore restores a working legacy path for every migrated user without re-syncing hashes.\n\nSessions: the monolith keeps its own server-side session cookies. An IdP login ends in an OIDC callback that creates a normal local session, so existing session handling, timeouts and authorisation code do not change. Existing sessions are untouched by the migration. Logout ends both the local session and the IdP session, using back-channel logout where supported, so a sign-out in one place applies in the other. The IdP session lifetime should be set to match the monolith's local session lifetime.\n\nMonitoring and rollback thresholds, measured per five-minute window against the pre-migration baseline: login success rate below 98 percent of baseline for 15 minutes pauses the ramp and above 5 percent drop for 5 minutes turns the flag off. Hook p95 latency above 800 ms for 10 minutes pauses the ramp; above 2 seconds for 5 minutes turns the flag off. Hook error rate above 1 percent for 5 minutes turns the flag off. Lockout count above three times baseline within 30 minutes pauses the ramp and pages the on-call engineer. Reverting to legacy login is a config change and does not invalidate migrated IdP accounts.\n\nPoint of no return: the first irreversible step is deleting or overwriting the monolith's bcrypt hashes and disabling the verify endpoint, so that the IdP is the only credential store. It is reached only after (a) every active account has either an IdP credential from a bulk import or a successful hook login, (b) the monolith has run stably on the IdP default for at least 60 to 90 days, and (c) written sign-off from the owner, with an encrypted backup of the hash table kept under the company's retention policy. This step falls after the quarter, not inside it.\n\nCleanup after the point of no return: remove the verify endpoint and its shared secret, delete the local password fields, the legacy login UI and the reset flows, remove feature flags and dead session code, update runbooks and support scripts, and delete the hash backup when retention expires. Keep the audit log of the migration itself.\n\nCaveats: the plan depends on the IdP accepting bcrypt on import. If it does not, bulk import is off and the dormant-user tail lengthens, so the hook and verify endpoint must be kept longer. The hook makes the monolith a runtime dependency of login until the point of no return, so its availability, latency and rate limits need load testing before the ramp. Open questions: whether any API clients use password grants that would also need replacing, and who owns the go/no-go for the point of no return. The staff-only pilot and the bulk-import decision should be scheduled early, because they determine how long the fallback must remain.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 943,
+        "costUsd": 0.0019136,
+        "latencyMs": 19423,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2293,
+            "outputTokens": 3577,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2315,
+            "costUsd": 0.00203101
+          },
+          "latencyMs": 17138,
+          "attempts": 1,
+          "costUsd": 0.00203101,
+          "findings": [
+            {
+              "where": "Weeks 6-8 and 'Existing users' section: 'each still has a working legacy path' and 'the hook ... the first login after cutover still verifies against the monolith's bcrypt hash'",
+              "problem": "Once a user is lazily migrated, the IdP verifies against its own copy, but the monolith still accepts password changes until the freeze in weeks 8-10. A user who changes the password in the monolith after migrating will have a stale IdP copy, and the answer never addresses this divergence in the lazy-migration phase.",
+              "severity": "major",
+              "fix": "State how password changes are handled from the first hook-migrated login onward, e.g. freeze or redirect monolith password changes from the start of the ramp, or propagate changes to the IdP, and say what a user with a diverged credential sees."
+            },
+            {
+              "where": "Weeks 6-8 rollback claims: 'Each step is reversible within an hour because the legacy hashes are never altered before the point of no return' and 'Reverting to legacy login is a config change; it does not invalidate migrated IdP accounts'",
+              "problem": "Reverting to legacy login only restores a working path for users whose password is unchanged since their hash was last synced. Users who set a new password in the IdP cannot log in via legacy with it, and the old password may still work, so the 'within an hour' rollback is not a clean restoration for them.",
+              "severity": "major",
+              "fix": "Define the rollback behaviour for users who changed credentials in the IdP: either block IdP-side password changes until the point of no return, or specify how the legacy hash is re-synced on rollback, and state that the one-hour rollback holds only under that rule."
+            },
+            {
+              "where": "Monitoring and rollback triggers: 'with explicit thresholds that trigger flag rollback'",
+              "problem": "The answer says explicit thresholds exist but gives none: no login success-rate floor, no hook latency or error-rate ceiling, no lock-out spike limit. The success criterion for reversibility depends on these values, so the rollback trigger is unspecified.",
+              "severity": "major",
+              "fix": "Give concrete numeric thresholds for login success rate, hook p95 latency, hook error rate and lock-out count, and the window over which each is measured, with the action each one triggers."
+            },
+            {
+              "where": "Point of no return: 'a written sign-off from the owner' versus Open questions: 'who owns the go/no-go for the point of no return'",
+              "problem": "The answer requires a written sign-off from 'the owner' for the irreversible step but leaves the owner undecided, so the gate it relies on has no named approver.",
+              "severity": "minor",
+              "fix": "Name the role that signs off the point of no return and state that this is decided before week 1, since the gate depends on it."
+            },
+            {
+              "where": "Weeks 6-8: 'enable the IdP hook for a small percentage of real logins, ramping up. Legacy login remains the default.'",
+              "problem": "The answer does not say how a percentage of logins is routed to the IdP when legacy is the default, nor what the ramp steps are. The ramp mechanism and its schedule are unspecified.",
+              "severity": "minor",
+              "fix": "Specify the routing mechanism (for example a per-user hash bucket at the login entry point), the ramp percentages per week, and the criteria for advancing each step."
+            },
+            {
+              "where": "Weeks 8-10 bulk import described as 'optional' and in Existing users as 'strongly preferred'",
+              "problem": "The answer calls the bulk import both optional and strongly preferred, and its dormant-user plan depends on which is true. Without a decision, the plan does not say whether the verify endpoint and hook must run for the full dormant tail.",
+              "severity": "minor",
+              "fix": "Make one decision: either bulk import is scheduled with a go/no-go date in the plan, or the dormant-user tail is planned explicitly with a duration for keeping the verify endpoint alive."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3114,
+            "outputTokens": 2841,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 781,
+            "costUsd": 0.00174267
+          },
+          "latencyMs": 11833,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1089,
+          "costUsd": 0.00174267,
+          "text": "Recommendation: run a staged, dual-running migration in which the monolith becomes an OIDC relying party, the identity provider (IdP) verifies passwords by calling back to the monolith's existing bcrypt check on each user's first login, and the legacy login stays live as a fallback until a late, explicitly approved point of no return. Nothing is switched in one step, every stage can be rolled back by a feature flag or config change, and no user is asked to reset a password.\n\nWhy this shape: the monolith remains the source of truth for credentials until the end, so the riskiest part, password verification, changes behaviour for no one who has not yet migrated. Lazy migration through the IdP hook moves each credential only on a successful login, which avoids a mass import that would be hard to undo. Bulk import of hashes is an optional accelerator, not a dependency. Three part-time engineers can carry a sequence of small, flag-guarded changes, but not a cutover.\n\nWeeks 1-2: confirm that the IdP accepts bcrypt hashes on import and in its migration hook, including the hash prefix, cost factor and 72-byte input limit. Decide the canonical identifier (username or email), MFA enrolment for migrated users, and lockout semantics. Set up a staging tenant. State: production unchanged.\n\nWeeks 2-4: add an internal verify endpoint to the monolith that checks username and password against bcrypt, authenticated by a shared secret, rate-limited, audit-logged and behind a flag. State: the endpoint exists but nothing calls it.\n\nWeeks 4-6: add the OIDC relying-party login behind a flag, enabled for staff only, and load-test the hook path against the expected peak. Rollback: flag off. State: staff log in through the IdP; customers see no change.\n\nWeeks 6-8: enable the IdP hook for a small percentage of real customer logins and ramp it up, with the thresholds below. At the same moment, freeze password changes and password resets in the monolith and in the IdP for all accounts. Users who need a change are routed to support until the point of no return. State: migrated users exist in the IdP, and every account still has a legacy hash that matches the password the user knows.\n\nWeeks 8-10: optionally bulk-import hashes in batches for all active accounts, copying rather than moving them, so the legacy hash stays authoritative. State: most accounts have an IdP credential that can be verified without the monolith.\n\nWeeks 10-12: make the IdP the default login, with legacy as an explicit fallback reachable through a flag. Password freeze stays in place. Weeks 12-13: soak, measure and document. Each step is reversible within an hour because legacy hashes are never altered before the point of no return, and the freeze means no credential can diverge between the two stores.\n\nExisting users: a user whose login succeeds through the hook gets an IdP account with the same canonical identifier, and the IdP stores the password under its own scheme. The user sees a normal login with no reset prompt. Users who do not log in during the quarter have no IdP account unless the bulk import ran. For them the hook remains the path: their first login after cutover still verifies against the monolith's bcrypt hash, so the verify endpoint must stay up until every active account is migrated.\n\nDivergence rule: because password changes and resets are frozen in both systems from the start of the ramp, no user can set a new password in one system that the other does not know. A user who needs a change during the freeze sees a message directing them to support, and support may reset the password only in the monolith, which then propagates to the IdP through the admin API before the user is told to retry. Rollback therefore restores a working legacy path for every migrated user without re-syncing hashes.\n\nSessions: the monolith keeps its own server-side session cookies. An IdP login ends in an OIDC callback that creates a normal local session, so existing session handling, timeouts and authorisation code do not change. Existing sessions are untouched by the migration. Logout ends both the local session and the IdP session, using back-channel logout where supported, so a sign-out in one place applies in the other. The IdP session lifetime should be set to match the monolith's local session lifetime.\n\nMonitoring and rollback thresholds, measured per five-minute window against the pre-migration baseline: login success rate below 98 percent of baseline for 15 minutes pauses the ramp and above 5 percent drop for 5 minutes turns the flag off. Hook p95 latency above 800 ms for 10 minutes pauses the ramp; above 2 seconds for 5 minutes turns the flag off. Hook error rate above 1 percent for 5 minutes turns the flag off. Lockout count above three times baseline within 30 minutes pauses the ramp and pages the on-call engineer. Reverting to legacy login is a config change and does not invalidate migrated IdP accounts.\n\nPoint of no return: the first irreversible step is deleting or overwriting the monolith's bcrypt hashes and disabling the verify endpoint, so that the IdP is the only credential store. It is reached only after (a) every active account has either an IdP credential from a bulk import or a successful hook login, (b) the monolith has run stably on the IdP default for at least 60 to 90 days, and (c) written sign-off from the owner, with an encrypted backup of the hash table kept under the company's retention policy. This step falls after the quarter, not inside it.\n\nCleanup after the point of no return: remove the verify endpoint and its shared secret, delete the local password fields, the legacy login UI and the reset flows, remove feature flags and dead session code, update runbooks and support scripts, and delete the hash backup when retention expires. Keep the audit log of the migration itself.\n\nCaveats: the plan depends on the IdP accepting bcrypt on import. If it does not, bulk import is off and the dormant-user tail lengthens, so the hook and verify endpoint must be kept longer. The hook makes the monolith a runtime dependency of login until the point of no return, so its availability, latency and rate limits need load testing before the ramp. Open questions: whether any API clients use password grants that would also need replacing, and who owns the go/no-go for the point of no return. The staff-only pilot and the bulk-import decision should be scheduled early, because they determine how long the fallback must remain.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2552,
+            "outputTokens": 4503,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3138,
+            "costUsd": 0.0025199099999999998
+          },
+          "latencyMs": 20802,
+          "attempts": 1,
+          "costUsd": 0.0025199099999999998,
+          "findings": [
+            {
+              "where": "Point of no return condition (a) and the 'Existing users' paragraph: 'Users who do not log in during the quarter have no IdP account unless the bulk import ran... the verify endpoint must stay up until every active account is migrated'",
+              "problem": "The point of no return requires every active account to have an IdP credential from a bulk import or a successful hook login. If the bulk import is off (the answer's own caveat) and some accounts never log in, condition (a) can never be met, so the verify endpoint and hashes stay indefinitely. The answer never says what happens to dormant accounts in that case, so the success criterion on non-logging users is only partly answered.",
+              "severity": "blocking",
+              "fix": "State a concrete path for dormant accounts that does not depend on the optional bulk import: for example, a dated cutoff after which unmigrated accounts are forced through a support-verified or reset flow, with the owner's approval, or an explicit decision to archive or disable inactive accounts. Give the date or trigger, and say what the verify endpoint's lifetime is under each branch."
+            },
+            {
+              "where": "Weeks 6-8 and Weeks 10-12: 'freeze password changes and password resets... Password freeze stays in place' with the point of no return 60-90 days after the default switch",
+              "problem": "The freeze starts in weeks 6-8 and runs until the point of no return, which is after the quarter plus 60-90 days. Users cannot change or reset passwords for roughly six months or more, and all such requests go to support. The answer does not state this duration or its cost, even though a compromised account would also need a support-run reset to remediate.",
+              "severity": "major",
+              "fix": "State the freeze's real duration and its operational load, and add a compromise-response path (support-driven reset, with the IdP and monolith both updated) so a suspected breach can be contained without waiting for the point of no return."
+            },
+            {
+              "where": "Sessions: 'Logout ends both the local session and the IdP session, using back-channel logout where supported, so a sign-out in one place applies in the other.'",
+              "problem": "The answer hedges with 'where supported' and does not say what happens if back-channel logout is unavailable or fails. After the IdP becomes default, a sign-out at the IdP could leave monolith sessions live, and the claim that sign-out applies in both places is not guaranteed.",
+              "severity": "major",
+              "fix": "Confirm during weeks 1-2 that the IdP supports back-channel logout, and state the fallback if it does not, such as a shorter local session lifetime or session revocation checks on the monolith side, so that the sign-out guarantee holds."
+            },
+            {
+              "where": "Monitoring thresholds: 'login success rate below 98 percent of baseline for 15 minutes pauses the ramp and above 5 percent drop for 5 minutes turns the flag off'",
+              "problem": "The thresholds mix units and direction. 'Below 98 percent of baseline' is a 2 percent drop, but 'above 5 percent drop' is not clearly the same measure, and the pause and rollback windows differ (15 vs 5 minutes) with no stated rule for a drop between 2 and 5 percent that persists. Hook error rate is given as an absolute 1 percent while the others are relative to baseline.",
+              "severity": "minor",
+              "fix": "Express every threshold in one form (relative to baseline or absolute), state explicitly what happens to a drop between the pause and rollback levels, and say which measure the error-rate threshold uses."
+            },
+            {
+              "where": "Weeks 2-4: 'add an internal verify endpoint... authenticated by a shared secret, rate-limited, audit-logged'",
+              "problem": "The verify endpoint is effectively a password-checking oracle that stays up for the whole migration. The answer does not say whether rate limits are per account or per source, nor how failed attempts are counted across the IdP and the monolith. The lockout semantics are deferred to weeks 1-2 with no stated rule, so an attacker could hit both systems and get around either lockout.",
+              "severity": "minor",
+              "fix": "Specify that rate limiting and lockout are applied per account across both systems, with one shared failed-attempt counter or an explicit rule for how the two counters combine."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3484,
+            "outputTokens": 2732,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00172517
+          },
+          "latencyMs": 10250,
+          "attempts": 1,
+          "truncated": true,
+          "words": 1461,
+          "costUsd": 0.00172517,
+          "text": "Recommendation: run a staged, dual-running migration in which the monolith becomes an OIDC relying party, the identity provider (IdP) verifies passwords by calling back to the monolith's existing bcrypt check on each user's first login, and the legacy login stays live as a fallback until a late, explicitly approved point of no return. Nothing is switched in one step, every stage can be rolled back by a feature flag or config change, and no user is asked to reset a password.\n\nWhy this shape: the monolith remains the source of truth for credentials until the end, so the riskiest part, password verification, changes behaviour for no one who has not yet migrated. Lazy migration through the IdP hook moves each credential only on a successful login, which avoids a mass import that would be hard to undo. Bulk import of hashes is an optional accelerator, not a dependency. Three part-time engineers can carry a sequence of small, flag-guarded changes, but not a cutover.\n\nWeeks 1-2: confirm that the IdP accepts bcrypt hashes on import and in its migration hook, including the hash prefix, cost factor and 72-byte input limit. Confirm that it supports back-channel logout; if it does not, the fallback is described under Sessions. Decide the canonical identifier (username or email), MFA enrolment for migrated users, and lockout semantics. Set up a staging tenant. State: production unchanged.\n\nWeeks 2-4: add an internal verify endpoint to the monolith that checks username and password against bcrypt, authenticated by a shared secret, rate-limited, audit-logged and behind a flag. State: the endpoint exists but nothing calls it.\n\nWeeks 4-6: add the OIDC relying-party login behind a flag, enabled for staff only, and load-test the hook path against the expected peak. Rollback: flag off. State: staff log in through the IdP; customers see no change.\n\nWeeks 6-8: enable the IdP hook for a small percentage of real customer logins and ramp it up, with the thresholds below. At the same moment, freeze password changes and password resets in the monolith and in the IdP for all accounts. Users who need a change are routed to support. State: migrated users exist in the IdP, and every account still has a legacy hash that matches the password the user knows.\n\nThe freeze is expected to last from week 6 until the point of no return, roughly 60 to 90 days after the quarter ends, so six months or more. Support load is the cost: every change or reset request becomes a ticket, so support needs a scripted procedure and a weekly volume review. For suspected compromise there is a separate path that does not wait for the point of no return: support, with the owner's approval, resets the password in the monolith and pushes the new credential to the IdP through the admin API, revokes all sessions in both systems, and then tells the user to log in again. The freeze therefore limits routine changes without blocking incident response.\n\nWeeks 8-10: optionally bulk-import hashes in batches for all active accounts, copying rather than moving them, so the legacy hash stays authoritative. State: most accounts have an IdP credential that can be verified without the monolith.\n\nWeeks 10-12: make the IdP the default login, with legacy as an explicit fallback reachable through a flag. Password freeze stays in place. Weeks 12-13: soak, measure and document. Each step is reversible within an hour because legacy hashes are never altered before the point of no return, and the freeze means no credential can diverge between the two stores.\n\nExisting users: a user whose login succeeds through the hook gets an IdP account with the same canonical identifier, and the IdP stores the password under its own scheme. The user sees a normal login with no reset prompt. Users who do not log in during the quarter have no IdP account unless the bulk import ran. For them the hook remains the path: their first login after cutover still verifies against the monolith's bcrypt hash.\n\nDormant accounts: the point of no return needs every active account migrated, and the bulk import is optional, so dormant accounts need a path that does not depend on it. Proposed rule: 90 days after the IdP becomes default (a date the owner fixes at the week 10-12 go/no-go), any account with no IdP credential is moved to a support-verified or reset flow on its next login, and accounts with no login for 12 months at that date are disabled and archived with owner approval. Under the first branch the verify endpoint stays up until the last such account is migrated or the 90-day date passes. Under the second, the endpoint stays up only until the archived accounts are removed from the active set, and the point of no return can then proceed on the remaining accounts. The verify endpoint's lifetime is therefore set by this date and the owner's approval, not by the bulk import alone.\n\nDivergence rule: because password changes and resets are frozen in both systems from the start of the ramp, no user can set a new password in one system that the other does not know. A user who needs a change during the freeze sees a message directing them to support, and support may reset the password only in the monolith, which then propagates to the IdP through the admin API before the user is told to retry. Rollback therefore restores a working legacy path for every migrated user without re-syncing hashes.\n\nSessions: the monolith keeps its own server-side session cookies. An IdP login ends in an OIDC callback that creates a normal local session, so existing session handling, timeouts and authorisation code do not change. Existing sessions are untouched by the migration. The IdP session lifetime is set to match the monolith's local session lifetime.\n\nLogout: the target is that a sign-out in either system ends the session in both. If the IdP supports back-channel logout, the monolith registers a logout endpoint that revokes the matching local session on the IdP's signed logout token, and the monolith's logout calls the IdP's end-session endpoint. If back-channel logout is not available, or delivery fails, the fallback is to make local sessions check the IdP's session state on each request through a short-lived token refresh, with the local session lifetime capped at 15 minutes of idle time for IdP-authenticated sessions. This bounds how long a sign-out at the IdP can leave a monolith session live. The weeks 1-2 check decides which mechanism is built.\n\nMonitoring and rollback thresholds, measured per five-minute window against the pre-migration baseline: login success rate below 98 percent of baseline for 15 minutes pauses the ramp and above 5 percent drop for 5 minutes turns the flag off. Hook p95 latency above 800 ms for 10 minutes pauses the ramp; above 2 seconds for 5 minutes turns the flag off. Hook error rate above 1 percent for 5 minutes turns the flag off. Lockout count above three times baseline within 30 minutes pauses the ramp and pages the on-call engineer. Reverting to legacy login is a config change and does not invalidate migrated IdP accounts.\n\nPoint of no return: the first irreversible step is deleting or overwriting the monolith's bcrypt hashes and disabling the verify endpoint, so that the IdP is the only credential store. It is reached only after (a) every active account has either an IdP credential from a bulk import or a successful hook login, or has been handled under the dormant-account rule above, (b) the monolith has run stably on the IdP default for at least 60 to 90 days, and (c) written sign-off from the owner, with an encrypted backup of the hash table kept under the company's retention policy. This step falls after the quarter, not inside it.\n\nCleanup after the point of no return: remove the verify endpoint and its shared secret, delete the local password fields, the legacy login UI and the reset flows, remove feature flags and dead session code, update runbooks and support scripts, and delete the hash backup when retention expires. Keep the audit log of the migration itself.\n\nCaveats: the plan depends on the IdP accepting bcrypt on import. If it does not, bulk import is off and the dormant-user tail lengthens, so the hook and verify endpoint must be kept longer. The hook makes the monolith a runtime dependency of login until the point of no return, so its availability, latency and rate limits need load testing before the ramp. Open questions: whether any API clients use password grants that would also need replacing, and who owns the go/no-go for the point of no return. The staff-only pilot and the bulk-import decision should be scheduled early, because they determine how long the fallback must remain.",
+          "kept": false
+        }
+      }
+    ],
+    "revisions": 1,
+    "stopped": "rewrite_cut_off",
+    "calls": 5,
+    "costUsd": 0.00993236,
+    "elapsedMs": 79446,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1089,
+  "wordBudget": 900
+}
