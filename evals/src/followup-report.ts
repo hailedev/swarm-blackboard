@@ -1534,6 +1534,11 @@ export const renderFollowupReport = (input: FollowupInput, summary: FollowupSumm
         ]),
     '- Scores at 100 % cannot show a better answer: where the leading arms sit at the ceiling the rubric under-measures them, and the section above says on which problems.',
     '- A starting draft and a screen arm’s answer are the first draw of at least half the words asked for: a draw that is void is drawn again. That is what a caller who asks again until the answer is long enough gets, not what one call gives; the pool and screen tables say how many draws were void.',
+    ...(summary.screen.length === 0
+      ? []
+      : [
+          `- The screen's models ran on the Ollama server and builds named in the header. The local arms of the measurements beside it were made earlier, with no record of the server's version or of the digest behind a tag: a difference between a screen arm and one of those may hold a change of server or build as well as a change of model.`,
+        ]),
     '- The screen has one answer per problem. It can show that a model is far from another; it cannot rank two that are close, and a model that looks best here has still to be measured with more than one run.',
     '- The second judge scored each answer once, so its own run-to-run difference is not measured; the first judge’s is, and is given beside the difference between the two.',
     '- The prompts of the refine arm were tuned in an earlier measurement for their mechanics only, on a model that did not think; nothing was tuned here.',

@@ -98,6 +98,7 @@ import {
   armRef,
   besideLabels,
   fileMeasureStore,
+  MAX_DRAWS_PER_RUN,
   maxDrawsFor,
   parseAnyArm,
   parseArm,
@@ -329,6 +330,8 @@ const describeModels = (
   roster: Roster,
   arms: readonly Arm[],
   profileName: string,
+  /** The draws a screen arm may take on a problem, when its design says; the pool's own limit otherwise. */
+  screenDraws: Readonly<Record<string, number>> = {},
 ): Result<Record<string, string>, string> => {
   const models: Record<string, string> = {};
   for (const arm of arms) {
@@ -354,7 +357,7 @@ const describeModels = (
           `one call of ${describeModel(first)} as \`call:${first.alias}\` makes it, critiqued by ${other} and rewritten by its writer, twice at most${resolved.some((m) => thinksOnAnthropic(roster, m.alias)) ? `; every call of a model that thinks is made thinking, ${room}` : ''}`;
       } else if (arm.kind === 'draft') {
         models[armRef(arm)] =
-          `a screen arm: the first draw of ${describeModel(first)} that is not void, each draw one call as \`call:${first.alias}\` makes it${first.think === true ? ', thinking' : ''}, eight draws at most; one answer per problem`;
+          `a screen arm: the first draw of ${describeModel(first)} that is not void, each draw one call as \`call:${first.alias}\` makes it${first.think === true ? ', thinking' : ''}, ${String(screenDraws[armRef(arm)] ?? MAX_DRAWS_PER_RUN)} draws at most; one answer per problem`;
       } else {
         models[armRef(arm)] =
           `one call of ${describeModel(first)}${thinksOnAnthropic(roster, first.alias) ? `, thinking, with ${String(THINKING_ROOM_TOKENS)} output tokens of room for it on top of the answer's` : ''}`;
@@ -769,7 +772,12 @@ export const measureMain = async (
       io.write(describeRosterError(profile.error));
       return 2;
     }
-    const models = describeModels(roster.value, design.arms, profile.value.name);
+    const models = describeModels(
+      roster.value,
+      design.arms,
+      profile.value.name,
+      design.record.maxDrawsBy,
+    );
     if (!models.ok) {
       io.write(models.error);
       return 2;
