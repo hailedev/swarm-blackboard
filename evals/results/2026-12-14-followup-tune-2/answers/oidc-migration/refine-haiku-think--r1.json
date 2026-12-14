@@ -1,0 +1,191 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "af75678",
+  "tries": 1,
+  "at": "2026-12-14T07:39:32.844Z",
+  "spentUsd": 0.01033076,
+  "outcome": "answered",
+  "text": "Recommendation: run a parallel migration in which the monolith remains the session authority and the hosted provider becomes the identity authority. Copy the existing bcrypt hashes into the provider, keep the monolith's hashes current through dual-write for the whole migration, and use a verify-on-login hook for any hash that does not import. Local password login is disabled by a flag, not by deletion. The point of no return is the flag flip that disables local password login. It is reversible within an hour only while the reverse path, local login verifying through the provider's credential-verify API, is healthy, so the flip is gated on that path having been tested. Dropping the password column is a separate, later and truly irreversible step outside this quarter.\n\nWeeks 1-2: inventory every auth code path. Confirm that the provider imports bcrypt hashes, which prefixes and cost factors it accepts, and how it treats passwords over 72 bytes. Confirm it can store a custom attribute (a credential version per account), offers a credential-verify API, and calls a migration hook on every login for accounts flagged as stale. Register the OIDC client in staging. Nothing user-facing has changed; rollback is deleting the client.\n\nWeeks 3-4: add OIDC relying-party login to the monolith behind a per-user flag, enabled for staff only. The monolith still creates the session. Rollback is flipping the flag off.\n\nWeeks 5-6: bulk-import hashes in batches, set credential version 1 on both sides, and store the provider subject ID on each monolith user row. Deploy the verify hook endpoint, which takes username and password. For any account whose provider version is behind the local version, the provider must send every login to the hook instead of checking its own stored hash, so an old password fails immediately. The hook checks the password with bcrypt against the monolith's current local hash. On success it writes the provider's hash and sets the provider credential version to the local version it verified against, read in the same request, so a hook rewrite is versioned like any other write. Dual-write starts in these same weeks. A password change or account creation commits the local hash and increments the local version in one database transaction, then enqueues the provider update carrying that version in a durable outbox with retries. The monolith is the source of truth until the flag flip, so a failed provider write leaves the local hash correct and the provider stale, never the reverse.\n\nWeeks 7-8: ramp OIDC login for real traffic at 1, 10, 50 and 100 percent using the flag. Each step waits for the reconciliation gate: no account may have a provider version behind the local version for more than one hour. Each ramp step is reversible in minutes by flag.\n\nWeeks 9-10: run a nightly reconciliation job that compares subject IDs, usernames and credential versions on both sides. It does not compare hashes, because the provider does not expose them. Hook-healed accounts are compared on the same basis, since their provider version is the local version they were verified against. A canary set of synthetic accounts with known passwords logs in through the provider after every deploy. Every failed import is listed explicitly and must have a fix queued: a re-import after the format problem is corrected, with the matching version. Accounts whose hash cannot be imported at all, for example because of the 72-byte rule, stay on the hook path, which stays live; they are listed as a named exception and are not counted as unresolved failures. The gate is zero failed imports without a queued corrected re-import, and zero accounts with a stale provider version past one hour. Dormant accounts are covered because the re-import runs without any login, and no user is forced to reset a password.\n\nSessions while both systems are live: the monolith session cookie is the only session the application honours. The OIDC callback creates that cookie, so existing monolith sessions keep working and nobody is logged out by the migration. Users already signed in at the provider are recognised with silent authentication (prompt none) and see no extra prompt. Logout ends the monolith session and calls the provider's end-session endpoint. Provider-initiated logout reaches the monolith through back-channel logout, which ends its sessions too. Provider token lifetimes stay short so a revoked account cannot keep access for long.\n\nMobile apps and API clients have their own steps. In Weeks 7-8, ship a native app release that uses OAuth with PKCE against the provider. Old app versions keep using the monolith login endpoint, which checks the local hash or, for accounts whose local version is behind, the provider's credential-verify API. Monolith-issued access tokens remain valid until their normal expiry. API keys are not derived from passwords, so they are untouched during the quarter. One engineer owns this path from Week 7 to Week 10.\n\nPoint of no return: the flag flip that disables local password login, after which password changes are accepted only by the provider. Reversing it within an hour means flipping the flag back. Local login then verifies through the provider's credential-verify API for any account whose local version is behind, and dual-write runs in the other direction for the rest. In Week 11, rehearse this reverse path on a snapshot of the user table so its runtime and gaps are known. Take a fresh snapshot of the hashes, pick a low-traffic window, flip the flag while watching login error rates and provider latency, and keep the kill switch and dual-write code for 30 days. If the credential-verify API proves unavailable or unreliable in testing, the reverse path is not safe and the flip must not happen. That means the constraint cannot be met and should be raised with the business rather than worked around.\n\nCleanup, after the 30-day soak: remove the local login and password endpoints, remove the verify hook once a query shows no account depends on it, remove the dual-write code, and update runbooks, support tooling and onboarding so password resets go through the provider. Keep the encrypted hash snapshot for 30 to 90 days, then purge it. Keep the subject-ID mapping permanently because the provider depends on it. Dropping the password column is excluded from this quarter because it cannot be undone within an hour. Cleanup can slip past the quarter without harm, because the monolith makes no password decision once the flag is flipped.\n\nCaveats and open questions. First, confirm the provider's bcrypt import support, its 72-byte behaviour, custom attributes, per-login hook calls and credential-verify API in Weeks 1-2, because a gap in any of them changes the plan. Second, decide username case collisions, changed email addresses and MFA enrolment before the bulk import. Third, the provider can fail, so local login stays the fallback until the flag flip and should be tested during the ramp. Fourth, data-residency and audit rules may restrict where hashes can be imported. Finally, three part-time engineers alongside product work is tight for twelve weeks. Fix the go/no-go date early, and treat cleanup as optional this quarter.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 869,
+        "costUsd": 0.0025541,
+        "latencyMs": 26133,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2187,
+            "outputTokens": 3570,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1978,
+            "costUsd": 0.0020169100000000002
+          },
+          "latencyMs": 17171,
+          "attempts": 1,
+          "costUsd": 0.0020169100000000002,
+          "findings": [
+            {
+              "where": "Weeks 5-8 and Weeks 9-10 steps: bulk import at Weeks 5-6, OIDC ramp at Weeks 7-8, dual-write of password changes only from Weeks 9-10",
+              "problem": "From Weeks 5 to 9 the monolith is the only path that changes passwords, but the provider holds the imported hashes from Weeks 5-6. Any user who changes a password in the monolith during that window, including users later ramped to OIDC in Weeks 7-8, leaves the provider with the old hash, so login through the provider fails with the password they now use. The plan does not address this stale-credential window.",
+              "severity": "blocking",
+              "fix": "Specify how password changes made in the monolith before dual-write starts are propagated to the provider, or how those users are routed or re-synced, and make the provider credential match the monolith for every account before any user is ramped to OIDC."
+            },
+            {
+              "where": "Point of no return section: \"After it, reverting would mean syncing provider-only changes back into the monolith, which is possible but not a quick reversal, so the step is treated as one-way\"",
+              "problem": "The problem requires that no step be undoable only in a way that takes longer than an hour. The answer deliberately makes the point of no return a step that cannot be reversed within an hour, and keeps the reverse sync unscheduled, so it breaks the stated constraint. The reverse sync is also only rehearsed in an unplaced step, and the timeline never schedules it.",
+              "severity": "blocking",
+              "fix": "Restructure so that every step, including disabling local password login, can be reversed within an hour, for example by keeping local login and the reverse sync path operational and tested within the quarter, or by stating explicitly that the constraint cannot be met and proposing a change to the requirement rather than claiming the step is reversible later."
+            },
+            {
+              "where": "Weeks 9-10 reconciliation job: \"compares subject IDs, usernames and hashes\"",
+              "problem": "A hosted identity provider generally does not expose stored password hashes through an API, so a nightly job cannot compare hashes across the two systems as described. The reconciliation criterion therefore rests on an unverified capability, and the plan gives no alternative check for credential drift.",
+              "severity": "major",
+              "fix": "Replace hash comparison with a verifiable method, such as a provider-side check that authenticates a test credential or a per-account hash fingerprint the provider actually exposes, and confirm that method in Weeks 1-2 alongside the bcrypt import test."
+            },
+            {
+              "where": "Weeks 9-10: \"provider API first, then the local hash\"; and the Weeks 5-6 failed-import text: \"they should be fixed before the go decision\"",
+              "problem": "Writing to the provider first and then the local hash means a failure between the two writes leaves the systems diverged, and the answer does not say which system wins or how the divergence is detected and repaired. Separately, accounts whose hashes failed to import are called the main risk and must be fixed before go, yet no fix is specified, and the answer also says the verify hook covers them, which contradicts treating them as a go blocker.",
+              "severity": "major",
+              "fix": "Define the write order and the source of truth for each failure case, and state a concrete per-account remediation for failed imports (for example forced re-verification through the hook, or a support-driven path) that is completed before the go decision, along with the criteria that count as done."
+            },
+            {
+              "where": "Recommendation and sessions sections: the plan covers browser login only; the caveat says \"mobile apps and API token clients need their own path and may not be covered by the browser flow\"",
+              "problem": "The success criteria require a plan for how existing users move over and how sessions behave, but mobile apps and API token clients are left as an open caveat with no steps, no owner and no timeline. Those clients may break at the cutover, and their token and session behaviour during the migration is unspecified.",
+              "severity": "major",
+              "fix": "Add steps and dates for mobile and API clients: how their existing tokens keep working during both-live operation, when they move to the provider, and what is true for them at the point of no return."
+            },
+            {
+              "where": "Point of no return section: \"keep the kill switch and the dual-write code for 30 days\" alongside \"Cleanup can slip past the quarter without harm\"",
+              "problem": "The answer says the monolith makes no password decision once the flag is flipped, but it also keeps dual-write code and a kill switch for 30 days, which means the monolith still processes password changes and the cutover is not a single clean event. The claim that cleanup is harmless to delay is inconsistent with the dual-write code remaining live and with the verify hook depending on the monolith bcrypt check.",
+              "severity": "minor",
+              "fix": "State precisely what the monolith still decides during the 30-day kill-switch window and what it does not, and reconcile the claim that cleanup is harmless to delay with the continued dual-write and hook dependency."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3604,
+            "outputTokens": 6321,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 4283,
+            "costUsd": 0.00353167
+          },
+          "latencyMs": 30807,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1063,
+          "costUsd": 0.00353167,
+          "text": "Recommendation: run a parallel migration in which the monolith remains the session authority and the hosted provider becomes the identity authority. Copy the existing bcrypt hashes into the provider, keep the monolith's hashes current through dual-write for the whole migration, and use a verify-on-login hook as the fallback for any hash that does not import. Local password login is disabled by a flag, not by deletion, and that flag can be flipped back within an hour because local login can verify against the provider. The one irreversible action, dropping the password column, is outside this quarter and needs its own sign-off.\n\nWeeks 1-2: inventory every auth code path. Confirm that the provider imports bcrypt hashes, which prefixes and cost factors it accepts, and how it treats passwords over 72 bytes. Confirm it can store a custom attribute (a credential version number per account) and offers a credential-verify API, since both are needed for reconciliation and the reverse path. Register the OIDC client in staging. Nothing user-facing has changed; rollback is deleting the client.\n\nWeeks 3-4: add OIDC relying-party login to the monolith behind a per-user flag, enabled for staff only. The monolith still creates the session. Rollback is flipping the flag off.\n\nWeeks 5-6: bulk-import hashes in batches, set credential version 1 on both sides, and store the provider subject ID on each monolith user row. Deploy the verify hook endpoint, which takes username and password, checks them with bcrypt in the monolith and, on success, stores the provider's own hash. Dual-write starts in these same weeks, not later, so no password change can fall into a gap. A password change or account creation commits the local hash and increments the local version in one database transaction, then enqueues the provider update carrying that version in a durable outbox with retries. The monolith is the source of truth until the flag flip, so a failed provider write leaves the local hash correct and the provider stale, never the reverse. A stale provider credential heals itself on that account's next login, because the hook accepts the new password and rewrites the provider hash.\n\nWeeks 7-8: ramp OIDC login for real traffic at 1, 10, 50 and 100 percent using the flag. Each step waits for the reconciliation gate: no account may have a provider version behind the local version for more than one hour. Each ramp step is reversible in minutes by flag.\n\nWeeks 9-10: run a nightly reconciliation job that compares subject IDs, usernames and credential versions on both sides. It does not compare hashes, because the provider does not expose them. A canary set of synthetic accounts with known passwords logs in through the provider after every deploy. Failed imports are listed explicitly. Each one is resolved either by re-importing it after the format problem is fixed, with a matching version, or by one successful hook login. Go requires zero unresolved failed imports, and accounts that never log in stay on the hook path, which stays live.\n\nSessions while both systems are live: the monolith session cookie is the only session the application honours. The OIDC callback creates that cookie, so existing monolith sessions keep working and nobody is logged out by the migration. Users already signed in at the provider are recognised with silent authentication (prompt none) and see no extra prompt. Logout ends the monolith session and calls the provider's end-session endpoint. Provider-initiated logout reaches the monolith through back-channel logout, which kills its sessions too. Provider token lifetimes stay short so a revoked account cannot keep access for long.\n\nMobile apps and API clients have their own steps. In Weeks 7-8, ship a native app release that uses OAuth with PKCE against the provider. Old app versions keep using the monolith login endpoint, which checks the local hash or, for accounts whose local version is behind, the provider's credential-verify API. Monolith-issued access tokens remain valid until their normal expiry. API keys are not derived from passwords, so they are untouched during the quarter. One engineer owns this path from Week 7 to Week 10. At the point of no return, old app versions still work through the reverse path, so no forced app update is needed.\n\nPoint of no return: the flag flip that disables local password login, after which password changes are accepted only by the provider. Reversing it within an hour means flipping the flag back. Local login then verifies through the provider's credential-verify API for any account whose local version is behind, and dual-write keeps running in the other direction for the rest. In Week 11, rehearse this reverse path on a snapshot of the user table so its runtime and gaps are known. Take a fresh snapshot of the hashes, pick a low-traffic window, flip the flag while watching login error rates and provider latency, and keep the kill switch and dual-write code for 30 days. If the credential-verify API proves unavailable or unreliable in testing, the reverse path is not safe and the flip must not happen. That would mean the constraint cannot be met and should be raised with the business rather than worked around.\n\nCleanup, after the 30-day soak: remove the local login and password endpoints, remove the verify hook once a query shows no account depends on it, remove the dual-write code, and update runbooks, support tooling and onboarding so password resets go through the provider. Keep the encrypted hash snapshot for 30 to 90 days, then purge it. Keep the subject-ID mapping permanently because the provider depends on it. Dropping the password column is excluded from this quarter because it cannot be undone within an hour. Cleanup can slip past the quarter without harm, because the monolith makes no password decision once the flag is flipped.\n\nCaveats and open questions. First, confirm the provider's bcrypt import support, its 72-byte behaviour, custom attributes and credential-verify API in Weeks 1-2, because a gap in any of them changes the plan. Second, decide username case collisions, changed email addresses and MFA enrolment before the bulk import. Third, the provider can fail, so local login stays the fallback until the flag flip and should be tested during the ramp. Fourth, data-residency and audit rules may restrict where hashes can be imported. Finally, three part-time engineers alongside product work is tight for twelve weeks. Fix the go/no-go date early, and treat cleanup as optional this quarter.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2530,
+            "outputTokens": 4003,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2892,
+            "costUsd": 0.00226771
+          },
+          "latencyMs": 19076,
+          "attempts": 1,
+          "costUsd": 0.00226771,
+          "findings": [
+            {
+              "where": "Recommendation paragraph ('The one irreversible action, dropping the password column, is outside this quarter') versus 'Point of no return: the flag flip that disables local password login'",
+              "problem": "The answer names two different points of no return. It says the flag flip is reversible within an hour and that only the column drop is irreversible, yet the section titled 'Point of no return' is the flag flip. The problem asks where the point of no return is, and the answer does not say which step it is.",
+              "severity": "major",
+              "fix": "Name one step as the point of no return and state what is true before and after it. Reconcile this with the claim that the flag flip is reversible within an hour, and say what makes the flip reversible in practice, including the case where the provider's verify API is down."
+            },
+            {
+              "where": "Weeks 9-10: 'Go requires zero unresolved failed imports, and accounts that never log in stay on the hook path'",
+              "problem": "A failed import is resolved only by a re-import or by one successful hook login. Accounts that never log in never resolve, so the zero-unresolved gate cannot pass if any failed-import account is dormant. The gate and the dormant-account rule contradict each other.",
+              "severity": "major",
+              "fix": "Define the gate so it can be met. For example, dormant failed-import accounts are fixed by a re-import with the format problem corrected, or the gate is stated as zero failed imports without a successful hook login, with a stated handling for accounts that remain on the hook path."
+            },
+            {
+              "where": "Weeks 5-6: 'A stale provider credential heals itself on that account's next login'",
+              "problem": "Between a local password change and the outbox write reaching the provider, the provider still accepts the old password, because it checks its own stale bcrypt hash. A user whose password was changed locally can therefore still log in with the old password through OIDC until that account's next login heals it. This is a real security gap, and the answer treats it as harmless.",
+              "severity": "major",
+              "fix": "State how the provider is prevented from accepting a password that is behind the local version. For example, the hook or provider check must reject credentials for accounts whose provider version is behind, or the account is locked to the hook path until the outbox write is confirmed. Say what the reconciliation gate guarantees during that window."
+            },
+            {
+              "where": "Weeks 5-6: verify hook 'on success, stores the provider's own hash'",
+              "problem": "The answer does not say whether a hook-driven rewrite increments or sets the credential version on the provider side. Without that, the reconciliation job that compares credential versions cannot tell whether a healed credential is current, and the gate in Weeks 7-8 is unverifiable for those accounts.",
+              "severity": "major",
+              "fix": "Specify that a hook rewrite records the local version it corresponds to, and state how the nightly reconciliation treats hook-healed accounts. The answer must show that the version comparison covers them."
+            },
+            {
+              "where": "Weeks 7-8: 'no account may have a provider version behind the local version for more than one hour' with 'the outbox ... with retries'",
+              "problem": "The one-hour bound is a gate, but the answer gives no mechanism that enforces it. A durable outbox with retries has no stated maximum delay, and no alerting or automatic halt is described when an account exceeds one hour.",
+              "severity": "minor",
+              "fix": "Name the monitoring that measures the lag per account, the alert threshold, and the action taken when the gate is breached, including whether the ramp step halts."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3547,
+            "outputTokens": 4298,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2082,
+            "costUsd": 0.00251447
+          },
+          "latencyMs": 17843,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1172,
+          "costUsd": 0.00251447,
+          "text": "Recommendation: run a parallel migration in which the monolith remains the session authority and the hosted provider becomes the identity authority. Copy the existing bcrypt hashes into the provider, keep the monolith's hashes current through dual-write for the whole migration, and use a verify-on-login hook for any hash that does not import. Local password login is disabled by a flag, not by deletion. The point of no return is the flag flip that disables local password login. It is reversible within an hour only while the reverse path, local login verifying through the provider's credential-verify API, is healthy, so the flip is gated on that path having been tested. Dropping the password column is a separate, later and truly irreversible step outside this quarter.\n\nWeeks 1-2: inventory every auth code path. Confirm that the provider imports bcrypt hashes, which prefixes and cost factors it accepts, and how it treats passwords over 72 bytes. Confirm it can store a custom attribute (a credential version per account), offers a credential-verify API, and calls a migration hook on every login for accounts flagged as stale. Register the OIDC client in staging. Nothing user-facing has changed; rollback is deleting the client.\n\nWeeks 3-4: add OIDC relying-party login to the monolith behind a per-user flag, enabled for staff only. The monolith still creates the session. Rollback is flipping the flag off.\n\nWeeks 5-6: bulk-import hashes in batches, set credential version 1 on both sides, and store the provider subject ID on each monolith user row. Deploy the verify hook endpoint, which takes username and password. For any account whose provider version is behind the local version, the provider must send every login to the hook instead of checking its own stored hash, so an old password fails immediately. The hook checks the password with bcrypt against the monolith's current local hash. On success it writes the provider's hash and sets the provider credential version to the local version it verified against, read in the same request, so a hook rewrite is versioned like any other write. Dual-write starts in these same weeks. A password change or account creation commits the local hash and increments the local version in one database transaction, then enqueues the provider update carrying that version in a durable outbox with retries. The monolith is the source of truth until the flag flip, so a failed provider write leaves the local hash correct and the provider stale, never the reverse.\n\nWeeks 7-8: ramp OIDC login for real traffic at 1, 10, 50 and 100 percent using the flag. Each step waits for the reconciliation gate: no account may have a provider version behind the local version for more than one hour. Each ramp step is reversible in minutes by flag.\n\nWeeks 9-10: run a nightly reconciliation job that compares subject IDs, usernames and credential versions on both sides. It does not compare hashes, because the provider does not expose them. Hook-healed accounts are compared on the same basis, since their provider version is the local version they were verified against. A canary set of synthetic accounts with known passwords logs in through the provider after every deploy. Every failed import is listed explicitly and must have a fix queued: a re-import after the format problem is corrected, with the matching version. Accounts whose hash cannot be imported at all, for example because of the 72-byte rule, stay on the hook path, which stays live; they are listed as a named exception and are not counted as unresolved failures. The gate is zero failed imports without a queued corrected re-import, and zero accounts with a stale provider version past one hour. Dormant accounts are covered because the re-import runs without any login, and no user is forced to reset a password.\n\nSessions while both systems are live: the monolith session cookie is the only session the application honours. The OIDC callback creates that cookie, so existing monolith sessions keep working and nobody is logged out by the migration. Users already signed in at the provider are recognised with silent authentication (prompt none) and see no extra prompt. Logout ends the monolith session and calls the provider's end-session endpoint. Provider-initiated logout reaches the monolith through back-channel logout, which ends its sessions too. Provider token lifetimes stay short so a revoked account cannot keep access for long.\n\nMobile apps and API clients have their own steps. In Weeks 7-8, ship a native app release that uses OAuth with PKCE against the provider. Old app versions keep using the monolith login endpoint, which checks the local hash or, for accounts whose local version is behind, the provider's credential-verify API. Monolith-issued access tokens remain valid until their normal expiry. API keys are not derived from passwords, so they are untouched during the quarter. One engineer owns this path from Week 7 to Week 10.\n\nPoint of no return: the flag flip that disables local password login, after which password changes are accepted only by the provider. Reversing it within an hour means flipping the flag back. Local login then verifies through the provider's credential-verify API for any account whose local version is behind, and dual-write runs in the other direction for the rest. In Week 11, rehearse this reverse path on a snapshot of the user table so its runtime and gaps are known. Take a fresh snapshot of the hashes, pick a low-traffic window, flip the flag while watching login error rates and provider latency, and keep the kill switch and dual-write code for 30 days. If the credential-verify API proves unavailable or unreliable in testing, the reverse path is not safe and the flip must not happen. That means the constraint cannot be met and should be raised with the business rather than worked around.\n\nCleanup, after the 30-day soak: remove the local login and password endpoints, remove the verify hook once a query shows no account depends on it, remove the dual-write code, and update runbooks, support tooling and onboarding so password resets go through the provider. Keep the encrypted hash snapshot for 30 to 90 days, then purge it. Keep the subject-ID mapping permanently because the provider depends on it. Dropping the password column is excluded from this quarter because it cannot be undone within an hour. Cleanup can slip past the quarter without harm, because the monolith makes no password decision once the flag is flipped.\n\nCaveats and open questions. First, confirm the provider's bcrypt import support, its 72-byte behaviour, custom attributes, per-login hook calls and credential-verify API in Weeks 1-2, because a gap in any of them changes the plan. Second, decide username case collisions, changed email addresses and MFA enrolment before the bulk import. Third, the provider can fail, so local login stays the fallback until the flag flip and should be tested during the ramp. Fourth, data-residency and audit rules may restrict where hashes can be imported. Finally, three part-time engineers alongside product work is tight for twelve weeks. Fix the go/no-go date early, and treat cleanup as optional this quarter.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.01288486,
+    "elapsedMs": 111030,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1172,
+  "wordBudget": 900
+}

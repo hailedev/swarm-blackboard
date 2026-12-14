@@ -1,0 +1,33 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "haiku-think",
+  "run": 1,
+  "index": 1,
+  "commit": "af75678",
+  "tries": 1,
+  "at": "2026-12-14T07:36:24.987Z",
+  "elapsedMs": 27437,
+  "spentUsd": 0.0026425,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1055,
+      "outputTokens": 5074,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 3321,
+      "costUsd": 0.0026425
+    },
+    "latencyMs": 27422,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: enforce a token bucket per customer in each region, with bucket capacity equal to the plan's per-minute allowance and refill at that allowance divided by 60 tokens per second. Each region holds its bucket in process memory, so the request path makes no network call. A background job shares each customer's quota across regions, and that job, not the request path, is the only thing that touches the shared store. This keeps added latency in the tens of microseconds and means a storage outage cannot block a request.\n\nWhy a token bucket for bursty clients: a fixed window allows 600 requests in two seconds, but it lets a client send 600 at second 59 and 600 more at second 61, so 1,200 requests land in about two seconds, which breaks the plan. A sliding log is exact but stores one timestamp per request, up to 6,000 per minute per customer, which is costly to keep and update at volume. A sliding counter is cheaper but still approximates. A leaky bucket smooths output and would queue or delay the scheduled job's burst, adding latency that the 5 ms budget does not allow. A token bucket accumulates unused tokens up to capacity, so a client idle for 59 seconds has a full 600 tokens and can spend them in two seconds, while its sustained rate can never exceed the plan. That matches the stated traffic shape directly.\n\nThe capacity choice is a trade-off. Setting capacity to the full minute allowance honours the whole-minute burst, but one client can then consume an entire minute's quota at once and leave nothing for the rest of that minute. Capping the burst at a fraction of the minute would be safer for shared downstream systems, but it would reject the scheduled job the team was asked to support, so the design keeps the full capacity and documents the effect. Free accounts use capacity 60 and refill one token per second.\n\nState and regions: a single global counter would need cross-region round trips, roughly 70 to 150 ms between continents, which is far beyond the 5 ms budget. Instead each region starts with an equal third of a customer's quota, with a minimum floor so no region starts at zero. Every second each region publishes its recent consumption to a regional replicated store. A reconciler then moves shares toward regions with recent demand, keeping the total equal to the plan. Because only shares move, the design does not need a global lock or a global read on each request.\n\nWhat this gets wrong, and by how much. First, under-admission: a bursty client whose requests all land in one region can use only its share, about 200 of 600 per minute at the start. Reallocation takes a few seconds, governed by the sync interval, so a two-second burst from one region is cut to roughly a third of the intended allowance and the job waits for the rest. This is the most important miss for the stated workload. Second, over-admission: a client spread across regions can exceed its plan by the tokens each region issues while reconciliation lags. At 10 requests per second and a one-second lag, that is about 10 to 30 extra requests per minute, or 2 to 5 percent of a 600 plan. A free client at 60 per minute can exceed its limit by only a handful. These are bounded but real errors, and they are the price of avoiding a synchronous global check.\n\nWhen the state store is slow or down: the request path never calls the store, so its latency is unchanged. The reconciler uses a short timeout, about 200 ms, and on failure keeps the last known shares, with each region continuing to enforce its local bucket. If the shares go stale beyond a threshold, for example 60 seconds, each region falls back to a conservative fixed share of one third of the plan, and if it has never received shares it starts there. The limiter therefore fails open to a per-region limit rather than a global one. The API keeps serving, clients still receive 429 responses from the local buckets, and no request fails because of the store. Staleness is logged and alerted so operators know enforcement is degraded.\n\nHow clients learn their limit: every response carries RateLimit-Limit with the plan's per-minute allowance, RateLimit-Remaining with the regional estimate of tokens left, and RateLimit-Reset with the seconds until the bucket is full. Remaining is an estimate of this region's view, so it can overstate headroom by the same inaccuracy described above, and the documentation must say so. A 429 response carries Retry-After in whole seconds, computed as the time until one token is available, which is ceiling of (1 minus tokens) divided by the refill rate. At 600 per minute that is at most one second, and at 60 per minute it is also at most one second. Clients should honour Retry-After, add jitter, and avoid retrying faster. Using relative durations rather than absolute timestamps avoids depending on clocks that differ between regions.\n\nOpen questions and caveats: this limiter is approximate and is the wrong tool for billing-grade quotas, which should come from metered counts reconciled offline. Before rollout the team should replay real bursty traffic to measure the single-region shortfall and decide whether to size initial shares from historical traffic per customer. They should also decide whether DNS stickiness, which routes a client to one region, is acceptable for bursty clients, since it makes the under-admission worse. Idle buckets should be evicted after a few minutes to bound memory, which is small at one entry per customer per region. Finally, the team should load-test the 5 ms budget with the reconciler and store failures injected, since those are the conditions the design depends on.",
+  "words": 965
+}

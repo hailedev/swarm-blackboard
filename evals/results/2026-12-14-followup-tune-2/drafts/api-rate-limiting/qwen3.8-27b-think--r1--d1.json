@@ -1,0 +1,33 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "qwen3.8-27b-think",
+  "run": 1,
+  "index": 1,
+  "commit": "a75f329",
+  "tries": 1,
+  "at": "2026-12-14T07:56:21.429Z",
+  "elapsedMs": 171686,
+  "spentUsd": 0,
+  "text": "Use a token-bucket limiter enforced locally on every API node, reconciled asynchronously against a shared Redis cluster. This keeps the hot path at a single in-memory read (sub-microsecond), stays well under the five-millisecond budget, and degrades to per-region local enforcement if the shared store is unreachable, so the API never goes down because of the limiter.\n\n**Algorithm: token bucket, and why it fits bursty clients.** Each customer has a bucket whose capacity equals their plan's per-minute quota (6 000 for the top tier, 60 for free) and whose refill rate is quota ÷ 60 tokens per second. A token is consumed on every request; when the bucket is empty the request is rejected with 429. The critical property for the workload described is that the bucket starts full and a client may therefore spend the entire quota in the first two seconds and then sit idle for fifty-eight seconds. A fixed-window counter would let a client straddle two windows and send nearly double the quota in a sixty-second span; a sliding-window log is more precise but requires a per-request network write to keep the log consistent, blowing the latency budget. A leaky bucket smooths the outflow to a constant rate, which is exactly the opposite of what a scheduled job needs: it would force the client to spread 600 requests over a full minute and would reject the legitimate two-second burst. The token bucket is the only common algorithm that says \"you may take everything now, then wait,\" which matches the stated client pattern.\n\n**Where state lives and how three regions share one quota.** The source of truth is a single Redis key per customer (e.g. `rl:<customer_id>`) holding the current token count as a floating-point number, updated with `INCRBYFLOAT -1` and a periodic `PSETEX` that recomputes the expected count from the key's creation timestamp and the refill rate. Each API node keeps a local copy of the bucket in process memory. The request path is: (1) compute the expected token count locally using the node's clock and the stored creation timestamp, (2) if tokens ≥ 1, decrement the local copy and return 200, (3) fire-and-forget a `EVAL` script to Redis that decrements the shared key and clamps at zero. Step 3 is not on the critical path; it goes over the network in a background goroutine or thread pool. Every five seconds (or after every two hundred requests, whichever comes first) the node issues a synchronous `GET` to read the authoritative count, overwrites its local bucket, and continues. Because the synchronous read is infrequent and amortised, the per-request added latency is just the in-memory arithmetic: well under one millisecond, comfortably inside the five-millisecond ceiling.\n\n**What happens when the shared store is slow or down.** If Redis responds in, say, forty milliseconds, the fire-and-forget writes simply queue; the node caps its write queue at, say, 1 000 pending operations and drops the oldest when it overflows. The local bucket keeps serving, so the client sees no additional latency and no errors. If Redis is unreachable for the duration of a reconciliation window, the node cannot refresh its local count, so it continues decrementing the stale local bucket. Because all three regions do this independently, the worst-case over-admission is bounded: each region can hand out up to `quota × (stale_window / 60 s)` extra tokens. With a five-second reconciliation interval and a two-minute outage, a 600-per-minute customer could receive at most roughly 600 + 3 × (600 × 120/60) ≈ 3 600 requests instead of 600 — a 6× overage in a pathological case, but the API remains fully available, which is the stated priority. The client sees normal 200s for those extra requests and a 429 only once every local bucket is exhausted.\n\n**How clients learn their limit and when to retry.** Every response carries three headers: `X-RateLimit-Limit` (the plan quota), `X-RateLimit-Remaining` (tokens left in the bucket), and `X-RateLimit-Reset` (Unix timestamp when the bucket next gains a token, i.e. current time + 1/refill_rate seconds). A 429 response additionally includes `Retry-After: N` where N is the integer number of seconds until at least one token is available, computed from the current bucket state. Clients should poll `X-RateLimit-Remaining` after each request and proactively throttle rather than waiting for a 429; when a 429 does arrive, they must sleep for `Retry-After` seconds before the next attempt. Exposing the limit up front lets well-behaved bursty clients send their whole allowance in one shot and then go quiet, which is exactly the pattern the token bucket was designed to permit.\n\n**Where the design gets wrong, and by how much.** First, during a shared-store outage the effective per-customer limit becomes 3 × the plan quota (one full local bucket per region), so a 600-request customer can get 1 800 in a single minute before any bucket empties; with a long outage the overage grows linearly with outage length. Second, between reconciliation cycles the three local buckets drift independently, so even in normal operation a client hitting all three regions in the same instant can be admitted on all three before any one of them has seen the others' decrements — a transient over-admission bounded by at most 2 extra tokens per reconciliation interval (negligible, but nonzero). Third, the limiter cannot distinguish a legitimate burst from a DDoS probe: both look like \"spend the whole bucket fast,\" so the token bucket provides no smoothing or penalty for aggressive behaviour beyond the hard cap. Fourth, clock skew of a few milliseconds between regions means the refill computation can disagree by `refill_rate × skew` tokens (at 10 tokens/s and 5 ms skew, that is 0.05 tokens — effectively zero, but it is a real, unbounded-in-principle error if clocks drift). None of these errors take the API down, but they mean the guarantee is \"at most roughly the plan quota, give or take a factor of three in a fault, and never zero availability.\"",
+  "words": 983,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.8:27b",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 571,
+      "outputTokens": 2621,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 171673,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8192,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

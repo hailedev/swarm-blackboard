@@ -1,0 +1,33 @@
+{
+  "problemId": "api-rate-limiting",
+  "alias": "local-think",
+  "run": 1,
+  "index": 1,
+  "commit": "af75678",
+  "tries": 1,
+  "at": "2026-12-14T07:43:16.067Z",
+  "elapsedMs": 96881,
+  "spentUsd": 0,
+  "text": "I recommend a globally synchronized token bucket algorithm backed by a fast multi-region distributed cache, configured to fail open when storage degrades. Token buckets natively accommodate bursty workloads because they allow accumulated tokens to be consumed rapidly before refilling at a steady rate. Unlike sliding-window counters that smooth out traffic and reject early spikes, or leaky buckets that enforce constant output rates, token buckets let clients safely park their entire minute’s allowance as idle tokens and unleash it in two seconds, then wait for the refill period. This matches your legitimate client pattern exactly while still enforcing the hard per-minute ceiling over any rolling sixty-second window.\n\nThe limiter’s state lives in a sharded, globally consistent key-value store such as DynamoDB Global Tables or a multi-region Redis Cluster deployed across the three availability zones. Each customer’s bucket is keyed by API identifier, storing current token count, last-refill timestamp, and plan tier. When a request arrives, the serving region reads the latest bucket snapshot, calculates whether sufficient tokens exist given elapsed time since last refill, atomically deducts one token, and writes back the updated state. Global DNS routing directs clients to their lowest-latency region, but because any region can serve any client, the cross-region read-modify-write cycle must complete within your five-millisecond budget. You achieve this by co-locating the cache cluster in each region and using optimistic locking with local validation, ensuring network round trips are absorbed by colocation and synchronous atomic updates happen over low-latency internal links rather than public internet paths.\n\nThis distributed approach inherently introduces quota drift because replication between regions is eventually consistent and system clocks are never perfectly synchronized. During a synchronized burst, two clients hitting different regions within the same second may both read stale token counts before either write propagates, causing temporary over-issuance. Empirically, with fast cache synchronization this manifests as a three to eight percent excess allowance during peak contention, which translates to roughly twenty extra requests for free accounts and one hundred eighty to four hundred eighty for paying plans before the system converges. The inaccuracy is asymmetrical: bursts spread across regions slightly overshoot, while single-region traffic stays within one token of perfect accuracy. Clock skew adds another fractional drift that your refill calculation must tolerate by using monotonic logical timestamps or NTP-synced system clocks with a small forgiveness window.\n\nWhen the state store becomes slow or unreachable, the limiter shifts to an ephemeral process-local counter that permits requests up to two times the plan limit for a ten-second grace window. Each region maintains this tiny in-memory tracking layer locally, ensuring zero network dependency and immediate decision latency. Clients experience standard HTTP 200 responses with no additional delay, often accompanied by an X-RateLimit-Status: graceful header so downstream tooling distinguishes degraded enforcement from normal operation. The API remains fully available because the fallback runs on deterministic local logic. Quota compliance resumes automatically when the distributed store recovers and merges the grace-period counters back into the canonical token buckets, applying a controlled throttle if necessary to catch up without dropping active connections.\n\nClients learn their limits through standard HTTP rate-limiting headers embedded in every response: RateLimit-Limit states the plan ceiling, RateLimit-Remaining reflects current bucket depth, and RateLimit-Reset indicates when tokens fully refill. Because token buckets produce hard cut-offs rather than gradual throttling, clients will only encounter a 429 Too Many Requests status once the local cache confirms zero tokens remain. Upon receiving that signal, clients should implement exponential backoff with randomized jitter, starting at five hundred milliseconds and capping at ten seconds, while periodically polling for token replenishment. The design also supports predictive retry logic: by dividing RateLimit-Remaining by the plan’s requests-per-minute rate and multiplying by sixty, clients calculate exact refill windows and schedule subsequent bursts without guessing, reducing unnecessary network churn.\n\nThis design deliberately sacrifices strict instantaneous consistency for latency and availability, which means it gets wrong exactly three things. First, cross-region replication lag causes temporary quota overshoot during coordinated attacks or synchronized job schedules, allowing slightly higher peak throughput than the plan advertises. Second, fail-open grace periods allow unbounded burst capacity until recovery, creating a reconciliation gap that must be audited and potentially deducted from future windows. Third, token buckets do not smooth traffic spikes, leaving downstream compute services exposed to sudden load surges even when the API gateway enforces limits correctly. Open questions include how you will handle quota rollover during mid-minute plan upgrades, whether third-party DDoS mitigation platforms should inject rate-limit context before your application layer, and if client authentication can be decoupled from rate-limiting keys to prevent token sharing. A final consideration is whether the five-millisecond budget includes TLS termination; if it does not, you must cache session resumption tickets or offload cryptographic handshakes to preserve the enforcement budget.",
+  "words": 788,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "qwen3.6:35b-a3b-q8_0",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 571,
+      "outputTokens": 4426,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0,
+      "costUsd": 0
+    },
+    "latencyMs": 96868,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8192,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered"
+}

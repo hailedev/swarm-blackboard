@@ -1,0 +1,41 @@
+# The second and last rehearsal round of `followup` (ADR-0021): the mechanics that changed
+# after the first round, on the development problems, and nothing else. It is not part of
+# the measurement; the measurement's own design is followup.yaml.
+
+profile: cheap
+runs: 1
+beside: [closing, strategies]
+
+arms:
+  # Thinking room is for thinking: every reply's own text is now held to its own allowance.
+  - refine:haiku-think
+  # The two local models of the screen that think, under the new rule for a run-out.
+  - draft:local-think
+  - draft:local-fast-think
+  # Not in the measurement. Here on one problem because it is the one model known to spend
+  # its whole allowance thinking: to see that draw become void, and the three-draw limit hold.
+  - draft:qwen3.8-27b-think
+
+screenDraws: 3
+
+firstRewrites:
+  - refine:haiku
+  - refine:haiku-think
+
+# Claude Opus 5.5 as the second judge. One of its calls at its whole allowance costs more
+# than this rehearsal has left, so here it is only dry-run; its first real call is the
+# first of its own stage in the measurement.
+secondJudge:
+  alias: opus
+  scores: 1
+  arms:
+    - draft:haiku
+    - refine:haiku
+    - call:haiku-think
+    - call:sonnet
+
+comparisons:
+  - group: 'Rehearsal: the refine arm against its starting draft'
+    arm: refine:haiku-think
+    against: draft:haiku-think
+    pairing: run

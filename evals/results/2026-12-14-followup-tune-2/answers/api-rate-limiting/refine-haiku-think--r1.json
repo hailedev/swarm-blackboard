@@ -1,0 +1,197 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "commit": "af75678",
+  "tries": 1,
+  "at": "2026-12-14T07:37:41.782Z",
+  "spentUsd": 0.009945530000000001,
+  "outcome": "answered",
+  "text": "Recommendation: enforce a token bucket per customer in each region, held in process memory. Each region's bucket has capacity equal to that region's share of the plan, which starts at one third of the per-minute allowance, and refills at that share divided by 60 tokens per second. The shares sum to the plan, so the bucket capacities sum to the plan. The request path makes no network call, so added latency is tens of microseconds and a storage outage cannot block a request. A background job reconciles shares through the shared store and is the only component that touches it. This design does not meet the bursty-client requirement when a client's traffic lands in one region; the failure and its size are stated below. Across all regions the admitted count can exceed the plan by the shift rate multiplied by the reconciliation lag, so the plan is a near bound, not a hard one.\n\nWhy a token bucket: a fixed window allows 600 requests at second 59 and 600 more at second 61, so 1,200 land in about two seconds. A sliding log is exact but stores one timestamp per request, up to 6,000 per minute per customer, which is costly at volume. A sliding counter is cheaper but still approximates. A leaky bucket smooths output, so it would delay the scheduled job's burst and add latency beyond the 5 ms budget. A token bucket accumulates unused tokens up to capacity, so a client idle for a minute has a full bucket, but in any one region that bucket holds only that region's share. Its sustained rate within one region cannot exceed that region's refill rate.\n\nCapacity trade-off: giving each region the full plan as capacity would let a single-region burst reach the full allowance, but three regions could each admit 600 at once, which is 1,800 requests in two seconds, three times the plan. That is rejected. Capacity at each region's share keeps the global burst at the plan, and the price is the single-region shortfall described below.\n\nState and regions: a single global counter needs cross-region round trips of roughly 70 to 150 ms, far beyond the budget. Instead each region holds its share of the quota. Every second each region publishes its recent consumption to a regional replicated store. A reconciler moves shares toward regions with recent demand, keeping the total equal to the plan and keeping a floor of about 5 percent of the plan in each region so none starts at zero. Only shares move, so there is no global lock and no global read per request. A free client at 60 per minute has a capacity of about 20 per region and refills at one third of a token per second per region.\n\nThe single-region shortfall: for a paying client at 600 per minute whose traffic lands in one region, the region's bucket admits about 200 immediately, and its sustained rate is capped at 200 per minute (about 3.3 per second). The bursty requirement of 600 in two seconds therefore fails for that client. Reconciliation raises the region's share after one sync interval plus the store round trip, roughly 1 to 5 seconds, so the burst receives about 200 in the first two seconds and more only as shares shift, not within the burst. A free client at 60 per minute is capped at about 20 in a burst and 20 per minute sustained in one region. The design accepts this failure, which is a third of the plan for single-region bursty traffic until shares move. Before rollout, measure this shortfall with real traffic and consider sizing initial shares from each customer's historical regional mix, which could shrink the gap but cannot remove it for a client whose traffic moves between regions.\n\nOver-admission: each region's bucket never holds more than its capacity, so admissions in one instant across regions are bounded by the plan. Over time, the excess comes from reconciliation lag. When a region's share falls, it keeps issuing at its old rate until the new share is applied, so the global admitted count can exceed the plan by at most the shifted rate multiplied by the lag. A shift of 100 tokens per minute (1.67 per second) with a 2-second lag gives about 3 extra requests, about 0.5 percent of a 600 plan. A shift of 200 per minute (3.3 per second) with a 5-second lag gives about 17 extra requests, about 3 percent of a 600 plan. The reconciler clamps stored tokens to the new capacity when it applies a share, so stored tokens are not carried over. A free client shifting 20 per minute with a 2-second lag gains less than one request. These are bounded errors and the price of avoiding a synchronous global check.\n\nWhen the state store is slow or down: the request path never calls the store, so its latency does not change. The reconciler uses a timeout of about 200 ms, and on failure keeps the last known shares while each region keeps enforcing its local bucket. If shares go stale beyond 60 seconds, each region falls back to a fixed share of one third of the plan, and a region that has never received shares starts there. Under this fallback a paying client whose traffic lands in one region is capped at about 200 per minute on a 600 plan for the whole outage, and a free client at about 20 per minute. This is a silent degradation to a third of the allowance for single-region traffic, not a restoration of the full limit. The API keeps serving, no request fails because of the store, and clients receive 429 responses from local buckets. Staleness is logged and alerted so operators know enforcement is degraded.\n\nHow clients learn their limit: every response carries RateLimit-Limit with the plan's per-minute allowance, which still shows the full plan during a store outage even when enforcement is degraded. RateLimit-Remaining carries the estimate of tokens left in the region that served the request, and RateLimit-Reset carries the seconds until that region's bucket is full. Remaining is a regional view and can overstate headroom by the over-admission described above, and the documentation must say so. A client may therefore see a limit of 600 and receive 429 responses at about 200 in one region; the documentation must state that 429s can arrive below the advertised limit when traffic is concentrated in one region. A 429 carries Retry-After in whole seconds, computed as the ceiling of (1 minus tokens) divided by that region's refill rate. For a paying client at 600 per minute the regional refill is about 3.3 tokens per second, so Retry-After is at most one second. For a free client the regional refill is one third of a token per second, so Retry-After can reach three seconds. Clients should honour Retry-After, add jitter, and avoid retrying sooner. Relative durations avoid depending on clocks that differ between regions.\n\nCaveats and open questions: this limiter is approximate and is the wrong tool for billing-grade quotas, which should come from metered counts reconciled offline. Before rollout, replay real bursty traffic to measure the single-region shortfall and decide whether initial shares should follow historical traffic per customer. Decide whether DNS stickiness, which routes a client to one region, is acceptable, since it makes the shortfall worse for bursty clients and removes most of the over-admission. If the single-region shortfall is unacceptable, the scheme needs a different sharing rule, such as a small shared pool that regions can borrow from synchronously within the latency budget, and that choice should be made before launch. Evict idle buckets after a few minutes to bound memory, which is small at one entry per customer per region. Finally, load-test the 5 ms budget with the reconciler and the store failed, since the design depends on those conditions holding.",
+  "detail": {
+    "kind": "refine",
+    "drafts": [
+      {
+        "index": 1,
+        "outcome": "answered",
+        "words": 965,
+        "costUsd": 0.0026425,
+        "latencyMs": 27422,
+        "calls": 1
+      }
+    ],
+    "rounds": [
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2284,
+            "outputTokens": 3113,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1321,
+            "reasoningTokens": 1885,
+            "costUsd": 0.0019500250000000002
+          },
+          "latencyMs": 15110,
+          "attempts": 1,
+          "costUsd": 0.0019500250000000002,
+          "findings": [
+            {
+              "where": "Recommendation paragraph: \"bucket capacity equal to the plan's per-minute allowance\" versus State and regions: \"each region starts with an equal third of a customer's quota\"",
+              "problem": "The answer never says whether each regional bucket's capacity is the full plan or its share. If it is the full plan (600), three regions can each admit a 600-request burst, so a client can send 1,800 in about two seconds, three times the plan. If it is the share (200), the stated capacity is wrong and the burst analysis below does not hold.",
+              "severity": "blocking",
+              "fix": "State one consistent capacity per region, derive the worst-case burst admitted across all regions from it, and show that this respects the plan."
+            },
+            {
+              "where": "What this gets wrong, First: \"a bursty client whose requests all land in one region can use only its share, about 200 of 600... cut to roughly a third of the intended allowance\"",
+              "problem": "The design fails the stated primary workload: a scheduled job sending its whole minute's allowance in two seconds gets about a third of it, and the answer keeps this design anyway. It also does not say how long the job waits for the rest, or whether the fallback (fixed one-third share, held for as long as shares are stale) makes the cut permanent.",
+              "severity": "blocking",
+              "fix": "Either show a mechanism that lets a single-region burst reach the full plan within the constraints, or state plainly that the design does not meet the bursty-client requirement and quantify the delay and the failure case."
+            },
+            {
+              "where": "Over-admission: \"At 10 requests per second and a one-second lag, that is about 10 to 30 extra requests per minute, or 2 to 5 percent of a 600 plan.\"",
+              "problem": "The figure ignores the full-capacity bucket stated in the recommendation. Under a burst, the regional buckets can each issue up to their capacity before reconciliation runs, so the over-admission is a multiple of the plan, not 2 to 5 percent. The arithmetic is not shown, so the figure cannot be checked against the design.",
+              "severity": "major",
+              "fix": "Recompute the over-admission from the actual bucket capacity, the refill rate per region and the reconciliation lag, showing the worst-case burst and the sustained rate separately."
+            },
+            {
+              "where": "Why a token bucket: \"its sustained rate can never exceed the plan\"",
+              "problem": "This is false for the design as described. Each region refills at the plan rate independently, and the answer's own over-admission paragraph says a client spread across regions can exceed the plan. The sustained-rate guarantee holds only for a single region.",
+              "severity": "major",
+              "fix": "Limit the claim to a single region and state that across regions the sustained rate can exceed the plan by the reconciliation lag inaccuracy."
+            },
+            {
+              "where": "State and regions: \"with a minimum floor so no region starts at zero\"",
+              "problem": "A minimum floor added to the equal thirds makes the regional shares sum to more than the plan, which contradicts the later statement that the reconciler keeps \"the total equal to the plan.\" The answer does not say how the floor is funded.",
+              "severity": "minor",
+              "fix": "Specify how the floor is taken from other regions so the shares always sum to the plan, or drop the floor."
+            },
+            {
+              "where": "How clients learn their limit: \"at 600 per minute that is at most one second\"",
+              "problem": "Retry-After is computed from the refill rate, but the answer never says what the regional refill rate is once shares move. The per-region refill rate (share divided by 60, or plan divided by 60) changes with reconciliation, so the stated one-second bound is not established for a regional bucket.",
+              "severity": "minor",
+              "fix": "Define the per-region refill rate as a function of the current share and show the Retry-After bound under that definition."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3268,
+            "outputTokens": 5857,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 1077,
+            "reasoningTokens": 3814,
+            "costUsd": 0.0033899250000000002
+          },
+          "latencyMs": 27060,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1104,
+          "costUsd": 0.0033899250000000002,
+          "text": "Recommendation: enforce a token bucket per customer in each region, held in process memory. Each region's bucket has capacity equal to that region's share of the plan, which starts at one third of the per-minute allowance, and refills at that share divided by 60 tokens per second. The shares sum to the plan, so the bucket capacities sum to the plan. The worst-case burst admitted across all three regions at one instant is therefore the plan, and the sustained rate across regions equals the plan whenever shares are current. The request path makes no network call, so added latency is tens of microseconds and a storage outage cannot block a request. A background job reconciles shares through the shared store and is the only component that touches it.\n\nWhy a token bucket: a fixed window allows 600 requests at second 59 and 600 more at second 61, so 1,200 land in about two seconds. A sliding log is exact but stores one timestamp per request, up to 6,000 per minute per customer, which is costly at volume. A sliding counter is cheaper but still approximates. A leaky bucket smooths output, so it would delay the scheduled job's burst and add latency beyond the 5 ms budget. A token bucket accumulates unused tokens up to capacity, so a client idle for 59 seconds has a full bucket to spend in two seconds, while its sustained rate within one region cannot exceed that region's refill rate.\n\nCapacity trade-off: giving each region the full plan as capacity would let a single-region burst reach the full allowance, but three regions could each admit 600 at once, which is 1,800 requests in two seconds, three times the plan. That is rejected. Capacity at each region's share keeps the global burst at the plan, and the price is the single-region shortfall described below.\n\nState and regions: a single global counter needs cross-region round trips of roughly 70 to 150 ms, far beyond the budget. Instead each region holds its share of the quota. Every second each region publishes its recent consumption to a regional replicated store. A reconciler moves shares toward regions with recent demand, keeping the total equal to the plan and keeping a floor of about 5 percent of the plan in each region so none starts at zero. Only shares move, so there is no global lock and no global read per request. A free client at 60 per minute has a capacity of about 20 per region and refills at one third of a token per second per region.\n\nThe single-region shortfall: the design does not meet the bursty-client requirement when a client's traffic lands in one region. A job that sends 600 requests in two seconds into one region gets that region's share, about 200, immediately. The rest depends on reconciliation moving tokens toward the region. Shares move after one sync interval plus the store round trip, roughly 1 to 5 seconds, so the job receives roughly 200 in the first two seconds and the remaining allowance over the following seconds as shares shift, not within the burst. If the store is degraded and shares go stale beyond 60 seconds, each region falls back to its fixed one-third share, and the cut becomes fixed for that period. Before rollout, measure this shortfall with real traffic and consider sizing initial shares from each customer's historical regional mix.\n\nOver-admission: each region's bucket never holds more than its capacity, so a burst across regions is bounded by the plan. The excess comes from reconciliation lag. When a region's share falls, it keeps issuing at its old rate until the new share is applied, so the excess is at most the shifted rate multiplied by the lag. A shift of 100 tokens per minute (1.67 per second) with a 2-second lag gives about 3 extra requests, about 0.5 percent of a 600 plan. A shift of 200 per minute (3.3 per second) with a 5-second lag gives about 17 extra requests, about 3 percent of a 600 plan. The reconciler clamps stored tokens to the new capacity when it applies a share, so stored tokens are not carried over. A free client shifting 20 per minute with a 2-second lag gains less than one request. These are bounded errors and the price of avoiding a synchronous global check.\n\nWhen the state store is slow or down: the request path never calls the store, so its latency does not change. The reconciler uses a timeout of about 200 ms, and on failure keeps the last known shares while each region keeps enforcing its local bucket. If shares go stale beyond 60 seconds, each region falls back to a fixed share of one third of the plan, and a region that has never received shares starts there. The limiter therefore fails open to per-region limits rather than a global one. The API keeps serving, clients receive 429 responses only from local buckets, and no request fails because of the store. Staleness is logged and alerted so operators know enforcement is degraded.\n\nHow clients learn their limit: every response carries RateLimit-Limit with the plan's per-minute allowance, RateLimit-Remaining with the estimate of tokens left in the region that served the request, and RateLimit-Reset with the seconds until that region's bucket is full. Remaining is a regional view and can overstate headroom by the over-admission described above, and the documentation must say so. A 429 carries Retry-After in whole seconds, computed as the ceiling of (1 minus tokens) divided by that region's refill rate. For a paying client at 600 per minute the regional refill is about 3.3 tokens per second, so Retry-After is at most one second. For a free client the regional refill is one third of a token per second, so Retry-After can reach three seconds. Clients should honour Retry-After, add jitter, and avoid retrying sooner. Relative durations avoid depending on clocks that differ between regions.\n\nCaveats and open questions: this limiter is approximate and is the wrong tool for billing-grade quotas, which should come from metered counts reconciled offline. Before rollout, replay real bursty traffic to measure the single-region shortfall and decide whether initial shares should follow historical traffic per customer. Decide whether DNS stickiness, which routes a client to one region, is acceptable, since it makes the shortfall worse for bursty clients and removes most of the over-admission. Evict idle buckets after a few minutes to bound memory, which is small at one entry per customer per region. Finally, load-test the 5 ms budget with the reconciler and the store failed, since the design depends on those conditions holding.",
+          "kept": true
+        }
+      },
+      {
+        "critique": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 2574,
+            "outputTokens": 5486,
+            "cacheReadTokens": 1321,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3899,
+            "costUsd": 0.0030136100000000003
+          },
+          "latencyMs": 25179,
+          "attempts": 1,
+          "costUsd": 0.0030136100000000003,
+          "findings": [
+            {
+              "where": "Single-region shortfall paragraph: \"A job that sends 600 requests in two seconds into one region gets that region's share, about 200, immediately... the job receives roughly 200 in the first two seconds and the remaining allowance over the following seconds\"",
+              "problem": "The constraint says a bursty client may send its whole minute's quota in two seconds. With per-region capacity at one third of the plan, a paying client's 600-request burst lands at 200 in one region, so the burst requirement fails. The answer also leaves the sustained single-region rate at 200 per minute (refill share/60) until reconciliation moves tokens, which is a third of the 600 plan. The answer defers this to a pre-rollout measurement instead of meeting the requirement or stating it as a failed constraint.",
+              "severity": "blocking",
+              "fix": "State plainly that the design does not meet the bursty-client constraint when traffic lands in one region, quantify the single-region burst and sustained caps for paying and free plans, and either change the capacity or sharing scheme so a single-region burst can reach the plan, or accept and document the constraint failure with its size."
+            },
+            {
+              "where": "Token bucket rationale: \"a client idle for 59 seconds has a full bucket to spend in two seconds\"",
+              "problem": "This implies a client can spend a full 600-request minute allowance in two seconds after idling. The design's per-region capacity is one third of the plan (200 for a 600 plan), so an idle client has a full bucket of 200 in any one region, not 600. The sentence contradicts the capacity trade-off section.",
+              "severity": "major",
+              "fix": "Correct the rationale to say the idle bucket in one region holds only that region's share, and that the full allowance is available only across all regions, which ties back to the single-region shortfall."
+            },
+            {
+              "where": "Recommendation: \"The worst-case burst admitted across all three regions at one instant is therefore the plan\" and Over-admission: \"a burst across regions is bounded by the plan. The excess comes from reconciliation lag\"",
+              "problem": "The answer claims the burst is bounded by the plan, then says reconciliation lag admits extra requests beyond the plan. Its own examples give about 3 extra requests (0.5 percent) and about 17 extra (3 percent) over a 600 plan. Admitted requests can therefore exceed the plan within a window, which contradicts the bound stated up front.",
+              "severity": "major",
+              "fix": "Replace the claim of a hard bound with the true figure: the global admitted count can exceed the plan by the shift rate times the reconciliation lag, and state that bound explicitly in the recommendation and the over-admission section."
+            },
+            {
+              "where": "Fallback paragraphs: \"If shares go stale beyond 60 seconds, each region falls back to its fixed one-third share\" and \"The limiter therefore fails open to per-region limits\"",
+              "problem": "During a store outage that lasts past 60 seconds, a paying client whose traffic lands in one region is capped at one third of the plan (200 per minute on a 600 plan) for the whole outage. The answer describes this as failing open and the API as serving, but it is a silent cut to a third of the allowance, and the answer does not tell the client-facing section that 429s will arrive well below the advertised RateLimit-Limit.",
+              "severity": "major",
+              "fix": "State the outage behaviour as a degraded limit of one third of the plan per region for single-region traffic, say what clients see (429s with Retry-After below the advertised limit), and state that RateLimit-Limit still shows the full plan during this period."
+            },
+            {
+              "where": "Recommendation and State sections: \"each region publishes its recent consumption to a regional replicated store\" versus \"A background job reconciles shares through the shared store\"",
+              "problem": "The answer uses both a regional replicated store and a shared store without saying whether these are the same system or where the reconciler runs. Reconciliation needs cross-region visibility of demand, so where the reconciler reads and writes determines whether its 1 to 5 second lag and 200 ms timeout are achievable.",
+              "severity": "minor",
+              "fix": "Name the store that holds shares and consumption, say whether it is global or per region, and state where the reconciler runs and which regions' data it reads."
+            },
+            {
+              "where": "Caveats: \"Decide whether DNS stickiness... removes most of the over-admission\"",
+              "problem": "The answer asserts that DNS stickiness removes most of the over-admission without a basis. Its own over-admission model depends on share shifts and lag, not on routing, and stickiness would move the shortfall onto one region, which the answer says makes it worse. The claim is unsupported and conflicts with the shortfall analysis.",
+              "severity": "minor",
+              "fix": "Either remove the claim or show, from the lag model, how routing changes the excess, and state the effect on the single-region shortfall alongside it."
+            }
+          ],
+          "dropped": 0,
+          "salvaged": false,
+          "failed": false
+        },
+        "revision": {
+          "modelId": "claude-haiku-5-5",
+          "usage": {
+            "inputTokens": 3822,
+            "outputTokens": 2398,
+            "cacheReadTokens": 1077,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 0,
+            "costUsd": 0.00159197
+          },
+          "latencyMs": 9440,
+          "attempts": 1,
+          "truncated": false,
+          "words": 1310,
+          "costUsd": 0.00159197,
+          "text": "Recommendation: enforce a token bucket per customer in each region, held in process memory. Each region's bucket has capacity equal to that region's share of the plan, which starts at one third of the per-minute allowance, and refills at that share divided by 60 tokens per second. The shares sum to the plan, so the bucket capacities sum to the plan. The request path makes no network call, so added latency is tens of microseconds and a storage outage cannot block a request. A background job reconciles shares through the shared store and is the only component that touches it. This design does not meet the bursty-client requirement when a client's traffic lands in one region; the failure and its size are stated below. Across all regions the admitted count can exceed the plan by the shift rate multiplied by the reconciliation lag, so the plan is a near bound, not a hard one.\n\nWhy a token bucket: a fixed window allows 600 requests at second 59 and 600 more at second 61, so 1,200 land in about two seconds. A sliding log is exact but stores one timestamp per request, up to 6,000 per minute per customer, which is costly at volume. A sliding counter is cheaper but still approximates. A leaky bucket smooths output, so it would delay the scheduled job's burst and add latency beyond the 5 ms budget. A token bucket accumulates unused tokens up to capacity, so a client idle for a minute has a full bucket, but in any one region that bucket holds only that region's share. Its sustained rate within one region cannot exceed that region's refill rate.\n\nCapacity trade-off: giving each region the full plan as capacity would let a single-region burst reach the full allowance, but three regions could each admit 600 at once, which is 1,800 requests in two seconds, three times the plan. That is rejected. Capacity at each region's share keeps the global burst at the plan, and the price is the single-region shortfall described below.\n\nState and regions: a single global counter needs cross-region round trips of roughly 70 to 150 ms, far beyond the budget. Instead each region holds its share of the quota. Every second each region publishes its recent consumption to a regional replicated store. A reconciler moves shares toward regions with recent demand, keeping the total equal to the plan and keeping a floor of about 5 percent of the plan in each region so none starts at zero. Only shares move, so there is no global lock and no global read per request. A free client at 60 per minute has a capacity of about 20 per region and refills at one third of a token per second per region.\n\nThe single-region shortfall: for a paying client at 600 per minute whose traffic lands in one region, the region's bucket admits about 200 immediately, and its sustained rate is capped at 200 per minute (about 3.3 per second). The bursty requirement of 600 in two seconds therefore fails for that client. Reconciliation raises the region's share after one sync interval plus the store round trip, roughly 1 to 5 seconds, so the burst receives about 200 in the first two seconds and more only as shares shift, not within the burst. A free client at 60 per minute is capped at about 20 in a burst and 20 per minute sustained in one region. The design accepts this failure, which is a third of the plan for single-region bursty traffic until shares move. Before rollout, measure this shortfall with real traffic and consider sizing initial shares from each customer's historical regional mix, which could shrink the gap but cannot remove it for a client whose traffic moves between regions.\n\nOver-admission: each region's bucket never holds more than its capacity, so admissions in one instant across regions are bounded by the plan. Over time, the excess comes from reconciliation lag. When a region's share falls, it keeps issuing at its old rate until the new share is applied, so the global admitted count can exceed the plan by at most the shifted rate multiplied by the lag. A shift of 100 tokens per minute (1.67 per second) with a 2-second lag gives about 3 extra requests, about 0.5 percent of a 600 plan. A shift of 200 per minute (3.3 per second) with a 5-second lag gives about 17 extra requests, about 3 percent of a 600 plan. The reconciler clamps stored tokens to the new capacity when it applies a share, so stored tokens are not carried over. A free client shifting 20 per minute with a 2-second lag gains less than one request. These are bounded errors and the price of avoiding a synchronous global check.\n\nWhen the state store is slow or down: the request path never calls the store, so its latency does not change. The reconciler uses a timeout of about 200 ms, and on failure keeps the last known shares while each region keeps enforcing its local bucket. If shares go stale beyond 60 seconds, each region falls back to a fixed share of one third of the plan, and a region that has never received shares starts there. Under this fallback a paying client whose traffic lands in one region is capped at about 200 per minute on a 600 plan for the whole outage, and a free client at about 20 per minute. This is a silent degradation to a third of the allowance for single-region traffic, not a restoration of the full limit. The API keeps serving, no request fails because of the store, and clients receive 429 responses from local buckets. Staleness is logged and alerted so operators know enforcement is degraded.\n\nHow clients learn their limit: every response carries RateLimit-Limit with the plan's per-minute allowance, which still shows the full plan during a store outage even when enforcement is degraded. RateLimit-Remaining carries the estimate of tokens left in the region that served the request, and RateLimit-Reset carries the seconds until that region's bucket is full. Remaining is a regional view and can overstate headroom by the over-admission described above, and the documentation must say so. A client may therefore see a limit of 600 and receive 429 responses at about 200 in one region; the documentation must state that 429s can arrive below the advertised limit when traffic is concentrated in one region. A 429 carries Retry-After in whole seconds, computed as the ceiling of (1 minus tokens) divided by that region's refill rate. For a paying client at 600 per minute the regional refill is about 3.3 tokens per second, so Retry-After is at most one second. For a free client the regional refill is one third of a token per second, so Retry-After can reach three seconds. Clients should honour Retry-After, add jitter, and avoid retrying sooner. Relative durations avoid depending on clocks that differ between regions.\n\nCaveats and open questions: this limiter is approximate and is the wrong tool for billing-grade quotas, which should come from metered counts reconciled offline. Before rollout, replay real bursty traffic to measure the single-region shortfall and decide whether initial shares should follow historical traffic per customer. Decide whether DNS stickiness, which routes a client to one region, is acceptable, since it makes the shortfall worse for bursty clients and removes most of the over-admission. If the single-region shortfall is unacceptable, the scheme needs a different sharing rule, such as a small shared pool that regions can borrow from synchronously within the latency budget, and that choice should be made before launch. Evict idle buckets after a few minutes to bound memory, which is small at one entry per customer per region. Finally, load-test the 5 ms budget with the reconciler and the store failed, since the design depends on those conditions holding.",
+          "kept": true
+        }
+      }
+    ],
+    "revisions": 2,
+    "stopped": "rounds",
+    "calls": 5,
+    "costUsd": 0.01258803,
+    "elapsedMs": 104211,
+    "prompts": {
+      "critic": {
+        "version": 1,
+        "sha256": "dd4817ec0d9c4781fcf802c9af54dfb02ae64632c2d910836385a0a999e8761e"
+      },
+      "reviser": {
+        "version": 2,
+        "sha256": "dcd5fdc11bb908d3f7c3b3eab47940f5c6e4d7d60efc7e4d9ff76cfe12fe6873"
+      }
+    }
+  },
+  "words": 1310,
+  "wordBudget": 900
+}

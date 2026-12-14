@@ -1,0 +1,33 @@
+{
+  "problemId": "oidc-migration",
+  "alias": "haiku-think",
+  "run": 1,
+  "index": 1,
+  "commit": "af75678",
+  "tries": 1,
+  "at": "2026-12-14T07:38:07.924Z",
+  "elapsedMs": 26133,
+  "spentUsd": 0.0025541,
+  "wordBudget": 900,
+  "detail": {
+    "kind": "call",
+    "modelId": "claude-haiku-5-5",
+    "maxOutputTokens": 2700,
+    "usage": {
+      "inputTokens": 1016,
+      "outputTokens": 4905,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 3210,
+      "costUsd": 0.0025541
+    },
+    "latencyMs": 26133,
+    "attempts": 1,
+    "truncated": false,
+    "thinkingRoomTokens": 8000,
+    "overlongAttempts": 0
+  },
+  "outcome": "answered",
+  "text": "Recommendation: run a parallel migration in which the monolith remains the session authority while the hosted provider becomes the identity authority. Move credentials by importing the existing bcrypt hashes into the provider (copying, not moving them), and keep a verify-on-login hook as a fallback. Treat the point of no return as a deliberate, late, flag-controlled event that happens only after a long canary has run clean. Reversibility until then depends on one rule: the monolith's user table, password hashes and session store stay untouched until cleanup.\n\nOrdered steps across the quarter. Weeks 1-2: inventory every auth code path, confirm the provider can import bcrypt hashes and check which prefixes and cost factors it accepts, and test how it handles passwords longer than bcrypt's 72-byte limit. Register the OIDC client in staging. After this, nothing user-facing has changed, and rollback is deleting the client. Weeks 3-4: add OIDC relying-party login to the monolith behind a per-user flag. The monolith still creates the session, and only staff can use the provider. Rollback is flipping the flag. Weeks 5-6: bulk-import hashes in batches, store the provider subject ID on each monolith user row, and deploy the credential-verify hook endpoint. Now all 40,000 accounts exist in the provider with unchanged passwords, and the monolith is still the live path for everyone. Ignoring the provider reverts this. Weeks 7-8: ramp OIDC login for real traffic at 1, 10, 50 and 100 percent using the flag, with each step reversible in minutes. Weeks 9-10: dual-write password changes and account creation (provider API first, then the local hash), and run a nightly reconciliation job that compares subject IDs, usernames and hashes. Weeks 11-12: after two clean weeks with zero unexplained mismatches, hold the go/no-go review and reach the point of no return.\n\nUsers who do not log in during the migration are handled by the bulk import. Their bcrypt hashes are already in the provider, so when they next sign in they use their existing password and the provider accepts it. No reset is ever forced. The verify hook covers the case where a hash could not be imported: the provider sends the username and password to the monolith's bcrypt check, and on success the provider stores its own hash. That hook must stay live until no account depends on it, which means it is removed in cleanup, not earlier. Accounts whose hashes failed to import are the main risk, so the reconciliation job should list them explicitly and they should be fixed before the go decision.\n\nSessions while both systems are live: the monolith session cookie remains the only session the application honours. The OIDC callback creates that cookie, so existing monolith sessions keep working unchanged and nobody is logged out by the migration. Users already signed in through the provider elsewhere can be recognised with silent authentication (prompt none) so they do not see an extra login prompt. Logout ends the monolith session and calls the provider's end-session endpoint, and provider-initiated logout reaches the monolith through back-channel logout so its sessions are also killed. Keep the provider's token lifetimes short so that a revoked account cannot keep access for long.\n\nThe point of no return is the moment local password login is disabled and password changes are accepted only by the provider. Before that moment, rollback is a flag flip that takes effect within the hour, and nothing is lost. After it, reverting would mean syncing provider-only changes back into the monolith, which is possible but not a quick reversal, so the step is treated as one-way. Reach it safely as follows: snapshot the user table and hashes, rehearse the reverse sync against that snapshot so its runtime and gaps are known, pick a low-traffic window, flip the flag while watching login error rates and provider latency, and keep the kill switch and the dual-write code for 30 days in case something surfaces late.\n\nWhat gets cleaned up afterwards: remove the local login and password endpoints, the verify hook once no account depends on it, and the dual-write code. Keep an encrypted snapshot of the hashes for 30 to 90 days and then purge it, drop the password column, and keep the subject-ID mapping permanently because the provider depends on it. Update runbooks, support tooling and onboarding documents so that password resets go through the provider. Cleanup can slip past the quarter without harm, because the monolith no longer makes any decision about passwords once the flag is flipped.\n\nCaveats and open questions. First, confirm the provider's bcrypt import support and its 72-byte behaviour, because if it truncates or rejects some hashes the plan changes. Second, mobile apps and API token clients need their own path and may not be covered by the browser flow. Third, username case collisions, changed email addresses and MFA enrolment need decisions before the bulk import. Fourth, the provider can fail, so until the point of no return local login remains the fallback and should be tested. Fifth, data-residency and audit requirements may restrict where hashes can be imported. Finally, three part-time engineers alongside product work is tight for twelve weeks, so the go/no-go date should be fixed early and cleanup should be treated as optional for this quarter.",
+  "words": 869
+}
