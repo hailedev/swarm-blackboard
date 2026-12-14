@@ -63,6 +63,7 @@ const callDetail = {
   attempts: 1,
   truncated: false,
   thinkingRoomTokens: 0,
+  overlongAttempts: 0,
 };
 
 const call = (problemId: string, arm: Arm): MeasuredAnswer => ({
@@ -255,6 +256,7 @@ const record: DesignRecord = {
   sha256: 'd'.repeat(64),
   beside: ['before'],
   runsBy: {},
+  maxDrawsBy: {},
   answerCaps: { 'call:top': 0.23 },
   firstRewrites: [REFINE],
   secondJudge: {
@@ -485,7 +487,12 @@ describe('the two judges', () => {
 
   it('say how much the second judge thought, since the model decides whether to', () => {
     // None of these scripted calls thought: each is the first judge's call made again.
-    expect(judges.thinking).toEqual({ calls: 15, thought: 0, meanTokens: 0, roomTokens: 8_000 });
+    expect(judges.thinking).toEqual({
+      calls: 15,
+      thought: 0,
+      tokens: { min: 0, median: 0, max: 0, mean: 0 },
+      roomTokens: 8_000,
+    });
     const some = careful.map((s, i) =>
       i < 5 && s.outcome === 'scored' ? { ...s, usage: { ...s.usage, reasoningTokens: 3_000 } } : s,
     );
@@ -494,11 +501,11 @@ describe('the two judges', () => {
     expect(thought.judges?.thinking).toEqual({
       calls: 15,
       thought: 5,
-      meanTokens: 1_000,
+      tokens: { min: 0, median: 0, max: 3_000, mean: 1_000 },
       roomTokens: 8_000,
     });
     expect(renderFollowupReport(data, thought)).toContain(
-      '**How much the second judge thought:** 5 of its 15 calls thought at all, 1000 thinking tokens a call on average, of 8000 it had room for.',
+      '**How much the second judge thought:** 5 of its 15 calls thought at all; thinking tokens a call, min / median / max 0 / 0 / 3000, mean 1000, of 8000 it had room for.',
     );
   });
 
@@ -680,6 +687,43 @@ describe('what the account of stage 1 adds for a design', () => {
     expect(costing(0.25).stageOne.overCap).toEqual(
       problems.map((p) => ({ id: `${p.id}/call-top`, note: '$0.2500 of a $0.2300 cap' })),
     );
+  });
+
+  it('gives the thinking of a call arm that thinks, and the attempts cut off for their text', () => {
+    // Three answers that thought for 3,000 tokens; one of them was asked for once more
+    // because its first reply's own text was past the answer's allowance (ADR-0021).
+    const data = input({
+      own: own({
+        answers: problems.map((p, i) => ({
+          ...call(p.id, TOP),
+          detail: {
+            ...callDetail,
+            thinkingRoomTokens: 8_000,
+            usage: { ...usage(0.05), outputTokens: 5_000, reasoningTokens: 3_000 },
+            attempts: i === 0 ? 2 : 1,
+            overlongAttempts: i === 0 ? 1 : 0,
+          },
+        })),
+      }),
+    });
+    const summary = summariseFollowup(data);
+    expect(summary.thinking).toEqual([
+      {
+        arm: TOP,
+        step: 'call',
+        calls: 3,
+        thinkingTokens: { min: 3_000, median: 3_000, max: 3_000, mean: 3_000 },
+        meanOutputTokens: 5_000,
+        withoutThinking: 0,
+        ownAllowance: 2_700,
+        pastOwnAllowance: 1,
+      },
+    ]);
+    const text = renderFollowupReport(data, summary);
+    expect(text).toContain(
+      '| `call:top` | call | 3 | 3000 / 3000 / 3000 | 3000 | 5000 | 0 | 2700 | 1 |',
+    );
+    expect(text).toContain('The room is for thinking: a reply whose own text');
   });
 
   it('gives the thinking of each step of a refine arm that thinks, and the calls that wrote into the room', () => {

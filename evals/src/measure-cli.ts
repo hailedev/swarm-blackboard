@@ -98,6 +98,7 @@ import {
   armRef,
   besideLabels,
   fileMeasureStore,
+  maxDrawsFor,
   parseAnyArm,
   parseArm,
   runsFor,
@@ -143,6 +144,10 @@ const STEP_TIMEOUTS = { anthropicMs: 180_000, ollamaMs: 300_000 };
 // one that thinks first: it is given this long, over a fetch that has no five-minute limit
 // of its own, and a call that times out is not made again by itself.
 const SCREEN_TIMEOUT_MS = 20 * 60_000;
+// The second judge of a design may think for most of its allowance (12,096 output tokens
+// with its room). Node's fetch drops a reply whose headers take over 300 seconds, so the
+// call's own timeout sits just under that and is the error that is reported.
+const SECOND_JUDGE_TIMEOUT_MS = 290_000;
 
 export const MEASURE_USAGE = [
   'Usage: pnpm eval:measure generate --label <name> --arms <arm>[,…] [--profile <name>] [--runs N]',
@@ -1189,7 +1194,11 @@ export const measureMain = async (
         const keys = answerKeys(problemIds, [arm], (a) => runsFor(manifest, a));
         let onDisk = 0;
         for (const key of keys) {
-          const record = await readAnyAnswer(store, key);
+          const record = await readAnyAnswer(
+            store,
+            key,
+            key.arm.kind === 'draft' ? maxDrawsFor(manifest, key.arm.alias) : undefined,
+          );
           if (record !== undefined && record.outcome !== 'failed') onDisk += 1;
         }
         todo.push(`${armRef(arm)} ${String(keys.length - onDisk)} of ${String(keys.length)}`);
@@ -1354,7 +1363,11 @@ export const measureMain = async (
           maxOutputTokens: answerTokens,
           ...(manifest.design === null
             ? {}
-            : { runsBy: manifest.design.runsBy, answerCaps: manifest.design.answerCaps }),
+            : {
+                runsBy: manifest.design.runsBy,
+                answerCaps: manifest.design.answerCaps,
+                maxDrawsBy: manifest.design.maxDrawsBy,
+              }),
         },
         {
           store,
@@ -1412,9 +1425,12 @@ export const measureMain = async (
         now,
       );
     } else if (secondJudgeModel !== null) {
-      // A judge that thinks writes several times what the first judge does: the step
-      // models' longer timeout, not the default.
-      const judge = stepFactory.modelFor(secondJudgeModel);
+      // A judge that thinks may write several times what the first judge does, and slowly:
+      // it has nearly the five minutes Node's fetch allows a reply that is not streamed.
+      const judge = createModelFactory({
+        ...factoryOptions,
+        timeouts: { anthropicMs: SECOND_JUDGE_TIMEOUT_MS },
+      }).modelFor(secondJudgeModel);
       if (!judge.ok) {
         io.write(describeFactoryError(judge.error));
         return 2;

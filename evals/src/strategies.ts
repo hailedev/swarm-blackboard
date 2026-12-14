@@ -195,6 +195,7 @@ export const thinkingDetail = (
   attempts: Math.max(1, answer.calls),
   truncated: false,
   thinkingRoomTokens: roomTokens,
+  overlongAttempts: answer.overlong,
 });
 
 export const createDraftPool = (deps: DraftPoolDeps): DraftPool => ({
@@ -289,6 +290,37 @@ export const createDraftPool = (deps: DraftPoolDeps): DraftPool => ({
     if (!generated.ok) {
       const cost = costOfBaselineError(generated.error);
       deps.budget.charge(cost);
+      // A model that thinks and spent its whole allowance, the room included, before it
+      // finished one paragraph: that is the model's doing, not a failure outside it, so the
+      // draw is void and the run draws again (ADR-0021). It is not asked a second time
+      // inside the draw: the next draw is the second chance.
+      if (uncounted > 0 && generated.error.kind === 'truncated') {
+        const record: UsableDraft = {
+          ...base,
+          at: isoFromMs(deps.now()),
+          elapsedMs: Math.max(0, deps.now() - startedMs),
+          spentUsd: carried + cost,
+          outcome: 'void',
+          why: `it spent its whole allowance of ${String(generated.error.maxOutputTokens)} output tokens, thinking included, and wrote no paragraph`,
+          text: null,
+          words: 0,
+          wordBudget: wordBudgetFor(allowance),
+          detail: {
+            kind: 'call',
+            modelId: model.value.id,
+            maxOutputTokens: allowance,
+            usage: generated.error.usage.usage,
+            latencyMs: 0,
+            attempts: 1,
+            truncated: true,
+            thinkingRoomTokens: uncounted,
+            overlongAttempts: 0,
+          },
+        };
+        await deps.store.writeDraft(record);
+        deps.log(`   ${draftId(key)}: VOID (${record.why}); $${cost.toFixed(4)}`);
+        return { kind: 'draft', record };
+      }
       if (REFUSALS.includes(generated.error.kind)) deps.onRefusal(generated.error.kind);
       return fail(describeBaselineError(generated.error), cost);
     }
@@ -312,6 +344,7 @@ export const createDraftPool = (deps: DraftPoolDeps): DraftPool => ({
         attempts: made.attempts,
         truncated: made.truncated,
         thinkingRoomTokens: uncounted,
+        overlongAttempts: 0,
       },
     };
     const record: UsableDraft = made.void
@@ -345,13 +378,14 @@ const costOfDraws = (uses: readonly DraftUse[]): number =>
 /**
  * The starting draft of a run: its first draw that is not void, provided every draw
  * before it is known to be void. `undefined` while that is not yet known (a draw is
- * missing or failed); `null` when all of the run's draws, `MAX_DRAWS_PER_RUN` of them,
- * are void.
+ * missing or failed); `null` when all of the run's draws are void: `maxDraws` of them,
+ * which is the pool's eight unless the run is a screen arm's with fewer (ADR-0021).
  */
 export const startingDraft = (
   drafts: readonly (DraftRecord | undefined)[],
+  maxDraws: number = MAX_DRAWS_PER_RUN,
 ): Extract<DraftRecord, { outcome: 'answered' }> | null | undefined => {
-  for (let index = 1; index <= MAX_DRAWS_PER_RUN; index += 1) {
+  for (let index = 1; index <= maxDraws; index += 1) {
     const record = drafts.find((d) => d?.index === index);
     if (record === undefined || record.outcome === 'failed') return undefined;
     if (record.outcome === 'answered') return record;
@@ -391,8 +425,9 @@ export const readRunDrafts = (
 export const draftAnswer = (
   key: AnswerKey,
   drafts: readonly (DraftRecord | undefined)[],
+  maxDraws: number = MAX_DRAWS_PER_RUN,
 ): MeasuredAnswer | undefined => {
-  const start = startingDraft(drafts);
+  const start = startingDraft(drafts, maxDraws);
   if (start === undefined) return undefined;
   if (start !== null) {
     return {
@@ -410,7 +445,7 @@ export const draftAnswer = (
       detail: start.detail,
     };
   }
-  const last = drafts.find((d) => d?.index === MAX_DRAWS_PER_RUN);
+  const last = drafts.find((d) => d?.index === maxDraws);
   if (last === undefined || last.outcome === 'failed') return undefined;
   return {
     problemId: key.problemId,
@@ -421,7 +456,7 @@ export const draftAnswer = (
     spentUsd: 0,
     tries: last.tries,
     outcome: 'void',
-    why: `all ${String(MAX_DRAWS_PER_RUN)} draws of the run are void`,
+    why: `all ${String(maxDraws)} draws of the run are void`,
     text: null,
     words: 0,
     wordBudget: last.wordBudget,
@@ -429,19 +464,26 @@ export const draftAnswer = (
   };
 };
 
-/** An answer of any arm: read from its own file, or, for a draft arm, from the pool. */
+/**
+ * An answer of any arm: read from its own file, or, for a draft arm, from the pool, where
+ * `maxDraws` is how many draws its run may take (the pool's eight unless said otherwise).
+ */
 export const readAnyAnswer = async (
   store: Pick<MeasureStore, 'readAnswer' | 'readDraft'>,
   key: AnswerKey,
+  maxDraws: number = MAX_DRAWS_PER_RUN,
 ): Promise<MeasuredAnswer | undefined> =>
   key.arm.kind === 'draft'
-    ? draftAnswer(key, await readRunDrafts(store, key.problemId, key.arm.alias, key.run))
+    ? draftAnswer(key, await readRunDrafts(store, key.problemId, key.arm.alias, key.run), maxDraws)
     : key.arm.kind === 'rewrite1'
       ? firstRewriteAnswer(key, await store.readAnswer({ ...key, arm: refineArmOf(key.arm) }))
       : store.readAnswer(key);
 
 /** Every answer the pool gives the draft arms: one per problem, model and run it knows. */
-export const draftAnswers = (drafts: readonly DraftRecord[]): MeasuredAnswer[] => {
+export const draftAnswers = (
+  drafts: readonly DraftRecord[],
+  maxDrawsOf: (alias: string) => number = () => MAX_DRAWS_PER_RUN,
+): MeasuredAnswer[] => {
   const runs = new Map<string, DraftRecord[]>();
   for (const draft of drafts) {
     const id = `${draft.problemId}\u0000${draft.alias}\u0000${String(draft.run)}`;
@@ -453,6 +495,7 @@ export const draftAnswers = (drafts: readonly DraftRecord[]): MeasuredAnswer[] =
     const answer = draftAnswer(
       { problemId: first.problemId, arm: { kind: 'draft', alias: first.alias }, run: first.run },
       records,
+      maxDrawsOf(first.alias),
     );
     return answer === undefined ? [] : [answer];
   });
@@ -1102,6 +1145,9 @@ export const runRefine = async (
         wordBudget: context.wordBudget,
         maxOutputTokens: context.allowance,
         thinkingRoomTokens: context.thinkingRoom?.(arm.writer) ?? 0,
+        // The room is for thinking: a rewrite whose own text is longer than the answer's
+        // allowance is cut off at it, and a cut-off rewrite is not kept (ADR-0021).
+        overlong: 'cut_off',
         capUsd: capFor(writer.value, reviseLeft, context.budget),
       },
       context.tags('eval-revise'),

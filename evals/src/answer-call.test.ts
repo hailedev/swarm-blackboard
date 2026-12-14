@@ -19,14 +19,15 @@ const problem: Problem = {
 const tags = { role: 'eval-merge', runId: 'eval:p1', round: 0 };
 
 /** A reply of `words` words in two paragraphs, billed for `outputTokens`. */
-const reply = (words: number, outputTokens = 300): FakeResponse => ({
+/** A reply of `words` words; `thinking` of its output tokens are thinking, the rest its text. */
+const reply = (words: number, outputTokens = 300, thinking = 0): FakeResponse => ({
   object: {
     paragraphs: [
       Array.from({ length: Math.ceil(words / 2) }, () => 'word').join(' '),
       Array.from({ length: Math.floor(words / 2) }, () => 'more').join(' '),
     ],
   },
-  usage: { inputTokens: 500, outputTokens },
+  usage: { inputTokens: 500, outputTokens, reasoningTokens: thinking },
   latencyMs: 1_000,
 });
 
@@ -171,7 +172,8 @@ describe('askForAnswer', () => {
     const thinking = { maxOutputTokens: 300, thinkingRoomTokens: 800, wordBudget: 100 };
 
     it('adds the room to the allowance and leaves the prompt and the word budget alone', async () => {
-      const { model, asked } = request([reply(60, 700)], {
+      // 700 output tokens of which 500 are thinking: the text is within the answer's 300.
+      const { model, asked } = request([reply(60, 700, 500)], {
         ...thinking,
         system: BASELINE_SYSTEM,
       });
@@ -185,12 +187,12 @@ describe('askForAnswer', () => {
     });
 
     it('asks again for a reply that stopped on its allowance, however long, and is void the second time', async () => {
-      const stopped = reply(90, 1_100);
+      const stopped = reply(90, 1_100, 900);
       const recovered = await askForAnswer(
-        request([stopped, reply(60, 700)], thinking).asked,
+        request([stopped, reply(60, 700, 500)], thinking).asked,
         tags,
       );
-      expect(recovered).toMatchObject({ outcome: 'answered', calls: 2 });
+      expect(recovered).toMatchObject({ outcome: 'answered', calls: 2, overlong: 0 });
       expect(recovered.outcome === 'answered' && recovered.reply).toMatchObject({
         words: 60,
         truncated: false,
@@ -202,6 +204,57 @@ describe('askForAnswer', () => {
         calls: 2,
         reply: null,
         why: 'it stopped on its allowance of 1100 output tokens, on the second attempt too',
+      });
+    });
+
+    it('takes a reply whose own text is longer than the answer’s allowance for cut off: the room is for thinking', async () => {
+      // 100 tokens of thinking and 600 of text, where the answer's own allowance is 300.
+      const long = reply(120, 700, 100);
+      const fits = reply(60, 700, 500);
+      const recovered = await askForAnswer(request([long, fits], thinking).asked, tags);
+      expect(recovered).toMatchObject({ outcome: 'answered', calls: 2, overlong: 1 });
+      expect(recovered.outcome === 'answered' && recovered.reply).toMatchObject({
+        words: 60,
+        truncated: false,
+        overlong: false,
+      });
+
+      const lost = await askForAnswer(request([long, long], thinking).asked, tags);
+      expect(lost).toMatchObject({
+        outcome: 'void',
+        calls: 2,
+        overlong: 2,
+        reply: null,
+        why: 'its own text is 600 output tokens, over the answer’s allowance of 300: the room on top is for thinking, on the second attempt too'.replace(
+          '’',
+          "'",
+        ),
+      });
+    });
+
+    it('hands such a reply back as cut off to a caller that discards it itself, and does not ask again', async () => {
+      const long = reply(120, 700, 100);
+      const { model, asked } = request([long, reply(60, 700, 500)], {
+        ...thinking,
+        overlong: 'cut_off',
+      });
+      const answer = await askForAnswer(asked, tags);
+      expect(answer).toMatchObject({ outcome: 'answered', calls: 1, overlong: 1 });
+      expect(answer.outcome === 'answered' && answer.reply).toMatchObject({
+        words: 120,
+        truncated: true,
+        overlong: true,
+      });
+      expect(model.calls).toHaveLength(1);
+    });
+
+    it('does not count a model that does not think: its allowance is the only one it has', async () => {
+      // No room, so no reply can be longer than its allowance without having hit it.
+      const answer = await askForAnswer(request([reply(120, 290)]).asked, tags);
+      expect(answer).toMatchObject({ outcome: 'answered', calls: 1, overlong: 0 });
+      expect(answer.outcome === 'answered' && answer.reply).toMatchObject({
+        truncated: false,
+        overlong: false,
       });
     });
 
@@ -267,6 +320,14 @@ describe('askOnceMore', () => {
       calls: 1,
       costUsd: 0,
       latencyMs: 0,
+      overlong: 0,
     });
+  });
+
+  it('keeps what it had when the second reply of a model that thinks writes past the allowance', async () => {
+    const thinking = { maxOutputTokens: 300, thinkingRoomTokens: 800, wordBudget: 100 };
+    const again = await askOnceMore(request([reply(120, 700, 100)], thinking).asked, tags);
+    expect(again).toMatchObject({ outcome: 'void', reply: null, calls: 1, overlong: 1 });
+    expect(again.outcome === 'void' && again.why).toContain('the room on top is for thinking');
   });
 });

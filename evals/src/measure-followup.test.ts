@@ -215,13 +215,13 @@ describe('pnpm eval:measure --fake from a design file', () => {
       models: {
         local: { model: 'qwen3.6:35b-a3b-q8_0', digest: 'digest000000' },
         'local-fast-think': { model: 'qwen3.6:35b-mlx', digest: 'digest100000' },
-        'qwen3.8-27b-think': { model: 'qwen3.8:27b', digest: 'digest200000' },
+        'qwen3.8-27b': { model: 'qwen3.8:27b', digest: 'digest200000' },
       },
       missing: [{ alias: 'llama3.3-70b', model: 'llama3.3:70b' }],
     });
-    // Six models answered two problems each, once: one run for a screen arm.
+    // Five models answered two problems each, once: one run for a screen arm.
     const drafts = await store.listDrafts();
-    expect(drafts.filter((d) => d.alias !== 'haiku-think')).toHaveLength(12);
+    expect(drafts.filter((d) => d.alias !== 'haiku-think')).toHaveLength(10);
     expect(drafts.every((d) => d.alias === 'haiku-think' || d.run === 1)).toBe(true);
     // A third invocation finds the same server and adds no second sighting.
     const again = await run(args('generate', out, 'followup', ...FOLLOWUP), mini.fetch);
@@ -250,7 +250,6 @@ describe('pnpm eval:measure --fake from a design file', () => {
         'draft:local-think',
         'draft:qwen3.8-27b',
         'draft:qwen3.8-27b-mlx',
-        'draft:qwen3.8-27b-think',
         'refine:haiku-think',
         'rewrite1:haiku',
         'rewrite1:haiku-think',
@@ -260,18 +259,18 @@ describe('pnpm eval:measure --fake from a design file', () => {
 
     // The second judge: four arms of the measurements beside, in a folder of its own.
     const second = await run(
-      args('score', out, 'followup', '--judge', 'sonnet-think', '--max-cost', '20', ...TWO),
+      args('score', out, 'followup', '--judge', 'opus', '--max-cost', '20', ...TWO),
     );
     expect(second.code, second.text).toBe(0);
     expect(second.text).toContain(
-      'second judge  sonnet-think; 1 score(s) for each answer of draft:haiku, refine:haiku, call:haiku-think, call:sonnet',
+      'second judge  opus; 1 score(s) for each answer of draft:haiku, refine:haiku, call:haiku-think, call:sonnet',
     );
-    expect(second.text).toContain('Stage 2, second judge sonnet-think:');
-    const kept = await store.scoresOf('sonnet-think').listScores();
+    expect(second.text).toContain('Stage 2, second judge opus:');
+    const kept = await store.scoresOf('opus').listScores();
     expect([...new Set(kept.map((s) => armRef(s.arm)))].sort()).toEqual(
       ['call:haiku-think', 'call:sonnet', 'draft:haiku', 'refine:haiku'].sort(),
     );
-    expect(kept.every((s) => s.judge === 'sonnet-think' && s.score === 1)).toBe(true);
+    expect(kept.every((s) => s.judge === 'opus' && s.score === 1)).toBe(true);
     expect((await readdir(dir)).sort()).toEqual(
       [
         'answers',
@@ -280,7 +279,7 @@ describe('pnpm eval:measure --fake from a design file', () => {
         'report.json',
         'report.md',
         'scores',
-        'scores-sonnet-think',
+        'scores-opus',
         'spot-check',
       ].sort(),
     );
@@ -321,7 +320,8 @@ describe('pnpm eval:measure --fake from a design file', () => {
       '**Not listed by the server, so its arm was left out:** `llama3.3-70b` (`llama3.3:70b`); nothing was pulled',
     );
     expect(report).toContain('except `call:sonnet-think` at $0.2300');
-    expect(report).toContain('Second judge `sonnet-think`:');
+    expect(report).toContain('Second judge `opus`:');
+    expect(report).toContain('3 draws at most');
     expect(report).toContain('**Scripted models (`--fake`): nothing here measures anything.**');
     // The arm that was left out has no row, and its comparisons are said to be pending.
     expect(report).not.toContain('| `draft:llama3.3-70b` · screen |');

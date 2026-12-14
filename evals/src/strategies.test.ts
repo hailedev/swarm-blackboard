@@ -322,6 +322,7 @@ describe('the starting draft of a run', () => {
         attempts: 1,
         truncated: false,
         thinkingRoomTokens: 0,
+        overlongAttempts: 0,
       },
     };
     return outcome === 'void' ? { ...made, outcome, why: 'short' } : { ...made, outcome };

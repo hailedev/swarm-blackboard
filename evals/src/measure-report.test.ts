@@ -67,6 +67,7 @@ const called = (problemId: string, wordCount = 800): MeasuredAnswer => ({
     attempts: 1,
     truncated: false,
     thinkingRoomTokens: 0,
+    overlongAttempts: 0,
   },
 });
 

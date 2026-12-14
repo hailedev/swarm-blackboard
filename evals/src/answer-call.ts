@@ -30,6 +30,12 @@ import { isShort, wordCount } from './words';
 // own allowance buys. Such a reply that stops on its allowance is not salvaged: it is asked
 // for once more, and is void if it stops there again.
 //
+// The room is for thinking (ADR-0021). A reply of a model that thinks whose own text, its
+// output less its thinking, is longer than the answer's allowance counts as cut off at
+// that allowance: the same answer from a model that does not think would have been. A
+// call, a draft or a merge is then asked for once more and is void if it does it again; a
+// rewrite is handed back as cut off, for the refinement to discard (`overlong`).
+//
 // A merge that named its drafts is asked for once more (ADR-0018): that second request is
 // one call with no retry of its own (`askOnceMore`), and the caller keeps what it had when
 // nothing better comes back.
@@ -51,6 +57,13 @@ export interface AnswerRequest {
   thinkingRoomTokens: number;
   /** The most the call, and its one retry, may cost together. */
   capUsd: number;
+  /**
+   * What becomes of a reply whose own text is longer than `maxOutputTokens`, which only a
+   * model with room to think can write. `ask_again`, the default: it is not kept, and the
+   * answer is asked for once more. `cut_off`: it is returned as a reply cut off at its
+   * allowance, for a caller that discards such a reply itself.
+   */
+  overlong?: 'ask_again' | 'cut_off';
 }
 
 /** The prompt of an answer call: the body, then the sentence every arm is given. */
@@ -63,9 +76,18 @@ export interface AnswerReply {
   usage: Usage;
   latencyMs: number;
   modelId: string;
-  /** The reply used its whole allowance, so its end is probably missing. */
+  /**
+   * The reply is cut off at its allowance: it used the whole of it, or (a model that
+   * thinks) its own text is longer than the answer's allowance.
+   */
   truncated: boolean;
+  /** Its own text, the output less the thinking, is longer than the answer's allowance. */
+  overlong: boolean;
 }
+
+/** The output tokens of a reply that are its text: what is left when the thinking is taken off. */
+export const textTokens = (usage: Pick<Usage, 'outputTokens' | 'reasoningTokens'>): number =>
+  Math.max(0, usage.outputTokens - usage.reasoningTokens);
 
 type ProviderError = Exclude<ModelError, { kind: 'invalid_output' }>;
 
@@ -117,6 +139,7 @@ const askOnce = async (
     stoppedOnAllowance: boolean,
   ): Attempt => {
     const text = paragraphs.join(PARAGRAPH_SEPARATOR);
+    const overlong = thinks && textTokens(usage) > request.maxOutputTokens;
     return {
       kind: 'reply',
       reply: {
@@ -125,7 +148,8 @@ const askOnce = async (
         usage,
         latencyMs,
         modelId,
-        truncated: stoppedOnAllowance,
+        truncated: stoppedOnAllowance || overlong,
+        overlong,
       },
       stoppedOnAllowance,
     };
@@ -167,7 +191,13 @@ interface Spent {
   costUsd: number;
   /** Their latencies together. */
   latencyMs: number;
+  /** Replies among them whose own text was longer than the answer's allowance. */
+  overlong: number;
 }
+
+/** Why a reply whose own text is too long is not an answer, in words. */
+const describeOverlong = (reply: AnswerReply, request: AnswerRequest): string =>
+  `its own text is ${String(textTokens(reply.usage))} output tokens, over the answer's allowance of ${String(request.maxOutputTokens)}: the room on top is for thinking`;
 
 export type GuardedAnswer =
   | (Spent & { outcome: 'answered'; reply: AnswerReply })
@@ -193,6 +223,7 @@ export const askOnceMore = async (
       calls: 0,
       costUsd: 0,
       latencyMs: 0,
+      overlong: 0,
       outcome: 'not_run',
       why: `$${made.remainingUsd.toFixed(4)} does not cover the call at its whole allowance`,
     };
@@ -202,6 +233,7 @@ export const askOnceMore = async (
       calls: 1,
       costUsd: 0,
       latencyMs: 0,
+      overlong: 0,
       outcome: 'failed',
       why: describeProviderError(made.error),
       errorKind: made.error.kind,
@@ -212,12 +244,21 @@ export const askOnceMore = async (
       calls: 1,
       costUsd: made.usage.costUsd,
       latencyMs: 0,
+      overlong: 0,
       outcome: 'void',
       why: made.why,
       reply: null,
     };
   }
-  const spent = { calls: 1, costUsd: made.reply.usage.costUsd, latencyMs: made.reply.latencyMs };
+  const spent = {
+    calls: 1,
+    costUsd: made.reply.usage.costUsd,
+    latencyMs: made.reply.latencyMs,
+    overlong: made.reply.overlong ? 1 : 0,
+  };
+  if (made.reply.overlong) {
+    return { ...spent, outcome: 'void', why: describeOverlong(made.reply, request), reply: null };
+  }
   if (request.thinkingRoomTokens > 0 && made.stoppedOnAllowance) {
     return {
       ...spent,
@@ -247,13 +288,15 @@ export const askForAnswer = async (
   tags: ModelCallTags,
 ): Promise<GuardedAnswer> => {
   const thinks = request.thinkingRoomTokens > 0;
-  const spent: Spent = { calls: 0, costUsd: 0, latencyMs: 0 };
+  const askAgain = (request.overlong ?? 'ask_again') === 'ask_again';
+  const spent: Spent = { calls: 0, costUsd: 0, latencyMs: 0, overlong: 0 };
   const attempt = async (): Promise<Attempt> => {
     const made = await askOnce(request, Math.max(0, request.capUsd - spent.costUsd), tags);
     if (made.kind === 'reply') {
       spent.calls += 1;
       spent.costUsd += made.reply.usage.costUsd;
       spent.latencyMs += made.reply.latencyMs;
+      if (made.reply.overlong) spent.overlong += 1;
     } else if (made.kind === 'unusable') {
       spent.calls += 1;
       spent.costUsd += made.usage.costUsd;
@@ -264,7 +307,11 @@ export const askForAnswer = async (
   };
   /** A reply that may stand as the answer, short or not. */
   const keepable = (made: Attempt): AnswerReply | null =>
-    made.kind === 'reply' && !(thinks && made.stoppedOnAllowance) ? made.reply : null;
+    made.kind === 'reply' &&
+    !(thinks && made.stoppedOnAllowance) &&
+    !(askAgain && made.reply.overlong)
+      ? made.reply
+      : null;
   const failed = (error: ProviderError): GuardedAnswer => ({
     ...spent,
     outcome: 'failed',
@@ -300,7 +347,9 @@ export const askForAnswer = async (
     const why =
       last.kind === 'unusable'
         ? last.why
-        : `it stopped on its allowance of ${String(request.maxOutputTokens + request.thinkingRoomTokens)} output tokens`;
+        : last.reply.overlong && !last.stoppedOnAllowance
+          ? describeOverlong(last.reply, request)
+          : `it stopped on its allowance of ${String(request.maxOutputTokens + request.thinkingRoomTokens)} output tokens`;
     return {
       ...spent,
       outcome: 'void',

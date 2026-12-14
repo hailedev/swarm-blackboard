@@ -392,17 +392,20 @@ describe('a design file', () => {
       'draft:local-think',
       'draft:local-fast-think',
       'draft:qwen3.8-27b',
-      'draft:qwen3.8-27b-think',
       'draft:qwen3.8-27b-mlx',
       'draft:llama3.3-70b',
     ]);
     const record = design.value.record;
     expect(record.beside).toEqual(['closing', 'strategies']);
     expect(record.answerCaps).toEqual({ 'call:sonnet-think': 0.23 });
-    expect(Object.keys(record.runsBy)).toHaveLength(7);
+    // Six screen arms, each with one run and three draws at most (ADR-0021).
+    expect(Object.keys(record.runsBy)).toHaveLength(6);
+    expect(record.maxDrawsBy).toEqual(
+      Object.fromEntries(Object.keys(record.runsBy).map((name) => [name, 3])),
+    );
     expect(record.firstRewrites.map(armRef)).toEqual(['refine:haiku', 'refine:haiku-think']);
     expect(record.secondJudge).toMatchObject({
-      alias: 'sonnet-think',
+      alias: 'opus',
       scores: 1,
       thinkingRoomTokens: 8_000,
     });
@@ -413,8 +416,8 @@ describe('a design file', () => {
       'call:sonnet',
     ]);
     // 4 for the first question, 5 for the second, 4 for the third, the 6 pairs among the
-    // second judge's four arms, 14 for the screen, 5 among the leading arms.
-    expect(record.versus).toHaveLength(38);
+    // second judge's four arms, 12 for the screen, 5 among the leading arms.
+    expect(record.versus).toHaveLength(36);
     const judged = record.secondJudge?.arms ?? [];
     const among = record.versus.filter((v) =>
       [v.arm, v.against].every((arm) => judged.some((j) => armRef(j) === armRef(arm))),
@@ -489,6 +492,7 @@ describe('records made before ADR-0020', () => {
       sha256: 'f'.repeat(64),
       beside: ['closing', 'strategies'],
       runsBy: { 'draft:local': 1 },
+      maxDrawsBy: {},
       answerCaps: {},
       firstRewrites: [],
       secondJudge: null,
@@ -936,6 +940,7 @@ describe('scoring texts from wherever they were made', () => {
     sha256: 'f'.repeat(64),
     beside: ['earlier'],
     runsBy: {},
+    maxDrawsBy: {},
     answerCaps: {},
     firstRewrites: [REFINE],
     secondJudge: {
@@ -1089,6 +1094,237 @@ describe('scoring texts from wherever they were made', () => {
       'utf8',
     );
     expect(JSON.parse(written)).toMatchObject({ judge: 'sonnet-think', percent: 75 });
+  });
+});
+
+// ── The rules added after the rehearsal (ADR-0021) ──────────────────────────────────────
+
+describe('thinking room is for thinking', () => {
+  // Text is what is left of the output when the thinking is taken off: 3,300 output tokens
+  // of which 300 are thinking is 3,000 tokens of text, over the answer's 2,700.
+  const long = (tag: string): FakeResponse => answer(tag, 1_400, 3_300, 300);
+
+  it('asks once more for a draft whose own text is past the answer’s allowance, and counts it', async () => {
+    const w = scripted('w-model', SCENARIO_PRICING, {
+      'eval-draft': [long('long'), answer('D1', 600, 3_000, 2_400)],
+    });
+    const h = harness({ w }, { thinks: ['w'] });
+    const drawn = await h.pool.draft(problem, 'w', 1, 1, ALLOWANCE);
+    expect(w.calls).toHaveLength(2);
+    expect(drawn).toMatchObject({
+      kind: 'draft',
+      record: {
+        outcome: 'answered',
+        text: text('D1', 600),
+        detail: { attempts: 2, overlongAttempts: 1, truncated: false },
+      },
+    });
+  });
+
+  it('makes the draw void when it does it again, and the run draws another', async () => {
+    const w = scripted('w-model', SCENARIO_PRICING, {
+      'eval-draft': [long('long'), long('long again'), answer('D2', 600, 3_000, 2_400)],
+    });
+    const h = harness({ w }, { thinks: ['w'] });
+    const first = await h.pool.draft(problem, 'w', 1, 1, ALLOWANCE);
+    expect(first).toMatchObject({
+      kind: 'draft',
+      record: { outcome: 'void', text: null, detail: { attempts: 2, overlongAttempts: 2 } },
+    });
+    expect(first.kind === 'draft' && first.record.outcome === 'void' && first.record.why).toBe(
+      "its own text is 3000 output tokens, over the answer's allowance of 2700: the room on top is for thinking, on the second attempt too",
+    );
+    const second = await h.pool.draft(problem, 'w', 1, 2, ALLOWANCE);
+    expect(second).toMatchObject({ kind: 'draft', record: { outcome: 'answered', index: 2 } });
+  });
+
+  it('does not keep a rewrite that wrote into the room: the version before it stands, and it is not asked again', async () => {
+    const w = scripted('w-model', SCENARIO_PRICING, {
+      'eval-draft': [answer('D1', 600, 3_000, 2_400)],
+      'eval-critique': [
+        critique([finding('major', 1)], 1_000),
+        critique([finding('major', 2)], 900),
+      ],
+      'eval-revise': [answer('R1', 650, 2_900, 400), long('R2 too long'), answer('never', 600)],
+    });
+    const h = harness({ w }, { thinks: ['w'] });
+    const outcome = await runRefine(REFINE, h.context());
+    // The first rewrite fits (2,500 tokens of text) and is kept; the second does not.
+    expect(outcome).toMatchObject({
+      outcome: 'answered',
+      text: text('R1', 650),
+      detail: { revisions: 1, stopped: 'rewrite_cut_off' },
+    });
+    expect(w.calls.map((call) => call.request.tags.role)).toEqual([
+      'eval-draft',
+      'eval-critique',
+      'eval-revise',
+      'eval-critique',
+      'eval-revise',
+    ]);
+    if (outcome.outcome !== 'answered' || outcome.detail.kind !== 'refine') throw new Error('?');
+    const last = outcome.detail.rounds[1]?.revision;
+    expect(last).toMatchObject({ kept: false, truncated: true, attempts: 1 });
+    // What it wrote is on record, with the tokens that say why it was not kept.
+    expect(last?.text).toBe(text('R2 too long', 1_400));
+    expect(last?.usage).toMatchObject({ outputTokens: 3_300, reasoningTokens: 300 });
+    // Its first rewrite is then its final answer, and takes that answer's scores.
+    const first = firstRewriteAnswer(
+      { problemId: 'demo', arm: REWRITE, run: 1 },
+      recorded(outcome, REFINE),
+    );
+    expect(first === undefined ? null : scoredAs(first)).toEqual({
+      problemId: 'demo',
+      arm: REFINE,
+      run: 1,
+    });
+  });
+
+  it('leaves a critique alone: it is not an answer, and its findings are kept', async () => {
+    const w = scripted('w-model', SCENARIO_PRICING, {
+      'eval-draft': [answer('D1', 600, 3_000, 2_400)],
+      // 2,600 output tokens of which 100 are thinking: more text than a critique's 2,000.
+      'eval-critique': [
+        {
+          object: { findings: [finding('major', 1)] },
+          usage: { inputTokens: 800, outputTokens: 2_600, reasoningTokens: 100 },
+        },
+        critique([]),
+      ],
+      'eval-revise': [answer('R1', 650, 2_900, 400)],
+    });
+    const h = harness({ w }, { thinks: ['w'] });
+    const outcome = await runRefine(REFINE, h.context());
+    expect(outcome).toMatchObject({
+      outcome: 'answered',
+      text: text('R1', 650),
+      detail: { revisions: 1, stopped: 'clean' },
+    });
+  });
+});
+
+describe('a screen arm after the rehearsal', () => {
+  /** A local model that thinks and spends its whole allowance doing so: no paragraph is written. */
+  const ranOut = (): FakeResponse => ({
+    object: { paragraphs: [42] },
+    usage: { inputTokens: 400, outputTokens: ALLOWANCE + 8_192 },
+  });
+
+  it('has a void draw, not a failed one, when its model spent the whole allowance thinking', async () => {
+    const thinking = scripted('thinking', null, {
+      'eval-draft': [ranOut(), answer('local', 700, 6_000)],
+    });
+    const h = harness({ thinking }, { uncounted: { thinking: 8_192 } });
+    const first = await h.pool.draft(problem, 'thinking', 1, 1, ALLOWANCE);
+    expect(first).toMatchObject({
+      kind: 'draft',
+      record: {
+        outcome: 'void',
+        text: null,
+        words: 0,
+        why: 'it spent its whole allowance of 10892 output tokens, thinking included, and wrote no paragraph',
+        detail: { attempts: 1, truncated: true, thinkingRoomTokens: 8_192 },
+      },
+    });
+    // It was not asked a second time inside the draw: the next draw is the second chance.
+    expect(thinking.calls).toHaveLength(1);
+    expect(await h.pool.draft(problem, 'thinking', 1, 2, ALLOWANCE)).toMatchObject({
+      kind: 'draft',
+      record: { outcome: 'answered', index: 2, words: 700 },
+    });
+    expect(startingDraft(await readRunDrafts(h.store, 'demo', 'thinking', 1), 3)?.index).toBe(2);
+  });
+
+  it('still fails, to be tried again, when a model that does not think writes no paragraph', async () => {
+    const plain = scripted('plain', null, {
+      'eval-draft': [
+        { object: { paragraphs: [42] }, usage: { inputTokens: 400, outputTokens: ALLOWANCE } },
+      ],
+    });
+    const h = harness({ plain });
+    expect(await h.pool.draft(problem, 'plain', 1, 1, ALLOWANCE)).toMatchObject({
+      kind: 'failed',
+      why: 'truncated: the answer used its whole allowance of 2700 output tokens and not one paragraph was finished',
+    });
+  });
+
+  it('draws three times at most where its design says so, and is void on the problem after that', async () => {
+    const local = localWriter(Array.from({ length: 16 }, () => 50));
+    const s = stage({ local });
+    const options = { problems: [problem], maxDrawsBy: { 'draft:local': 3 } };
+    const tally = await s.generate(options);
+    expect(tally).toMatchObject({ items: 1, done: 1, failed: 0 });
+    // Three draws, each the call with its one retry: six calls, and no fourth draw.
+    expect(await s.store.listDrafts()).toHaveLength(3);
+    expect(local.calls).toHaveLength(6);
+    expect(s.lines.join('\n')).toContain('demo/draft-local--r1: VOID (all 3 draws are void)');
+    const key = { problemId: 'demo', arm: SCREEN, run: 1 };
+    expect(await readAnyAnswer(s.store, key, 3)).toMatchObject({
+      outcome: 'void',
+      why: 'all 3 draws of the run are void',
+    });
+    // Read with the pool's own limit of eight it would still be waiting for a fourth draw.
+    expect(await readAnyAnswer(s.store, key)).toBeUndefined();
+    // The next invocation knows the answer is void and draws no more.
+    expect(await s.generate(options)).toMatchObject({ done: 0, onDisk: 1 });
+    expect(local.calls).toHaveLength(6);
+  });
+
+  it('is read with its own limit by whatever scores it', async () => {
+    const local = localWriter(Array.from({ length: 6 }, () => 50));
+    const s = stage({ local });
+    await s.generate({ problems: [problem], maxDrawsBy: { 'draft:local': 3 } });
+    const record: DesignRecord = {
+      file: 'x.yaml',
+      sha256: 'f'.repeat(64),
+      beside: [],
+      runsBy: { 'draft:local': 1 },
+      maxDrawsBy: { 'draft:local': 3 },
+      answerCaps: {},
+      firstRewrites: [],
+      secondJudge: null,
+      versus: [],
+    };
+    const own: Measurement = {
+      manifest: ManifestSchema.parse({
+        label: 'now',
+        createdAt: '2026-12-14T00:00:00.000Z',
+        commit: null,
+        profile: 'cheap',
+        arms: [SCREEN],
+        runs: 2,
+        scoresPerAnswer: 2,
+        problemIds: ['demo'],
+        wordBudget: WORDS,
+        runCapUsd: 0.03,
+        comparisons: [],
+        design: record,
+        models: {},
+        caps: { generateUsd: null, scoreUsd: null },
+        fake: true,
+      }),
+      store: s.store,
+    };
+    const target = scoreTargetOf(own, [], SCREEN);
+    expect(target?.runs).toBe(1);
+    expect(await target?.read({ problemId: 'demo', arm: SCREEN, run: 1 })).toMatchObject({
+      outcome: 'void',
+      why: 'all 3 draws of the run are void',
+    });
+  });
+
+  it('takes its limit of draws from the design file, within the pool’s own', () => {
+    const yaml = 'profile: cheap\nruns: 2\narms: [refine:w, draft:local, draft:other]\n';
+    const three = parseDesign(`${yaml}screenDraws: 3\n`, 'x.yaml');
+    expect(three.ok && three.value.record.maxDrawsBy).toEqual({
+      'draft:local': 3,
+      'draft:other': 3,
+    });
+    // A design that does not say leaves the pool's eight, and a record made before has none.
+    const unsaid = parseDesign(yaml, 'x.yaml');
+    expect(unsaid.ok && unsaid.value.record.maxDrawsBy).toEqual({});
+    expect(parseDesign(`${yaml}screenDraws: 9\n`, 'x.yaml').ok).toBe(false);
+    expect(parseDesign(`${yaml}screenDraws: 0\n`, 'x.yaml').ok).toBe(false);
   });
 });
 

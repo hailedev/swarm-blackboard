@@ -161,6 +161,12 @@ const CallDetailSchema = z.object({
    * does not, and for every record made before there was such an arm.
    */
   thinkingRoomTokens: z.int().nonnegative().default(0),
+  /**
+   * Attempts whose own text, the output less the thinking, was longer than
+   * `maxOutputTokens` and so counted as cut off (ADR-0021): each was asked for once more.
+   * 0 in every record made before that rule.
+   */
+  overlongAttempts: z.int().nonnegative().default(0),
 });
 
 const SwarmDetailSchema = z.object({
@@ -524,6 +530,11 @@ export const DesignRecordSchema = z.object({
   beside: z.array(z.string().min(1)),
   /** Runs per problem of the arms that do not take the measurement's `runs`, by arm name. */
   runsBy: z.record(z.string(), z.int().min(1)),
+  /**
+   * The draws a run of a screen arm may take for its one answer, by arm name (ADR-0021);
+   * an arm not named here, and every arm of a record made before, has the pool's own limit.
+   */
+  maxDrawsBy: z.record(z.string(), z.int().min(1).max(MAX_DRAWS_PER_RUN)).default({}),
   /** The cap on one answer of the arms that do not take the run cap, by arm name. */
   answerCaps: z.record(z.string(), z.number().positive()),
   /** Refine arms, of this measurement or of one beside it, whose first rewrite is scored here. */
@@ -615,6 +626,13 @@ export const besideLabels = (manifest: Pick<Manifest, 'beside' | 'design'>): str
  */
 export const runsFor = (manifest: Pick<Manifest, 'runs' | 'design'>, arm: Arm): number =>
   arm.kind === 'call' ? 1 : (manifest.design?.runsBy[armRef(arm)] ?? manifest.runs);
+
+/**
+ * How many draws a run of the pool may take for a model: the pool's own limit, unless the
+ * design gives the screen arm on that model fewer.
+ */
+export const maxDrawsFor = (manifest: Pick<Manifest, 'design'>, alias: string): number =>
+  manifest.design?.maxDrawsBy[armRef({ kind: 'draft', alias })] ?? MAX_DRAWS_PER_RUN;
 
 // ── The store ────────────────────────────────────────────────────────────────────────────
 

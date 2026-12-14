@@ -205,6 +205,8 @@ export interface GenerateOptions {
   runsBy?: Readonly<Record<string, number>>;
   /** The cap on one answer of the arms that do not take the run cap, by arm name. */
   answerCaps?: Readonly<Record<string, number>>;
+  /** The draws a screen arm may take for its one answer, by arm name; the pool's eight otherwise. */
+  maxDrawsBy?: Readonly<Record<string, number>>;
 }
 
 export interface SwarmArm {
@@ -359,8 +361,13 @@ export const runGenerate = async (
       const screened = problemOf.get(key.problemId);
       const room = allowanceOf.get(key.problemId);
       if (screened === undefined || room == null) continue;
+      const maxDraws = Math.min(
+        MAX_DRAWS_PER_RUN,
+        options.maxDrawsBy?.[armRef(arm)] ?? MAX_DRAWS_PER_RUN,
+      );
       const known = startingDraft(
         await readRunDrafts(deps.store, key.problemId, arm.alias, key.run),
+        maxDraws,
       );
       if (known !== undefined) {
         tally.onDisk += 1;
@@ -368,9 +375,9 @@ export const runGenerate = async (
       }
       let voids = 0;
       let drawsUsd = 0;
-      let ended = `all ${String(MAX_DRAWS_PER_RUN)} draws are void`;
+      let ended = `all ${String(maxDraws)} draws are void`;
       let outcome: 'answered' | 'void' | 'failed' | 'not_run' = 'void';
-      for (let index = 1; index <= MAX_DRAWS_PER_RUN; index += 1) {
+      for (let index = 1; index <= maxDraws; index += 1) {
         // A further draw only while the draws so far leave something of the answer's cap.
         if (index > 1 && drawsUsd >= answerCapOf(arm)) {
           ended = `${String(voids)} void draws used the answer's cap`;
@@ -586,6 +593,7 @@ export const runGenerate = async (
         attempts: made.attempts,
         truncated: made.truncated,
         thinkingRoomTokens: uncounted,
+        overlongAttempts: 0,
       };
       await keep(
         made.void
@@ -671,7 +679,7 @@ export const runGenerate = async (
 
 const describeAnswered = (detail: AnswerDetail): string => {
   if (detail.kind === 'call') {
-    return `${detail.attempts > 1 ? ', on the second attempt' : ''}${detail.truncated ? ', TRUNCATED' : ''}${detail.thinkingRoomTokens > 0 ? `, ${String(detail.usage.reasoningTokens)} thinking tokens` : ''}`;
+    return `${detail.attempts > 1 ? ', on the second attempt' : ''}${detail.truncated ? ', TRUNCATED' : ''}${detail.thinkingRoomTokens > 0 ? `, ${String(detail.usage.reasoningTokens)} thinking tokens` : ''}${detail.overlongAttempts > 0 ? `, ${String(detail.overlongAttempts)} attempt(s) cut off for text past the answer's allowance` : ''}`;
   }
   if (detail.kind === 'sample') {
     const again =

@@ -20,6 +20,7 @@ import {
   armSlug,
   DRAFTS_PER_RUN,
   MAX_DRAWS_PER_RUN,
+  maxDrawsFor,
   runsFor,
   sameArm,
   SEVERITIES,
@@ -322,7 +323,10 @@ export const withDerived = (
         (arm, i, all) => all.findIndex((a) => sameArm(a, arm)) === i,
       ),
     },
-    answers: [...draftAnswers(input.drafts), ...input.answers],
+    answers: [
+      ...draftAnswers(input.drafts, (alias) => maxDrawsFor(input.manifest, alias)),
+      ...input.answers,
+    ],
     scores: [...input.scores, ...taken],
   };
 };
@@ -488,6 +492,7 @@ export const poolCountsOf = (
   drafts: readonly DraftRecord[],
   alias: string,
   wanted: number = DRAFTS_PER_RUN,
+  maxDraws: number = MAX_DRAWS_PER_RUN,
 ): PoolCounts => {
   const pooled = drafts.filter((d) => d.alias === alias);
   const usable = pooled.flatMap((d) => (d.outcome === 'failed' ? [] : [d]));
@@ -499,7 +504,7 @@ export const poolCountsOf = (
       const ofRun = pooled.filter((d) => d.problemId === problemId && d.run === run);
       if (ofRun.length > wanted) drewAgain += 1;
       if (ofRun.filter((d) => d.outcome === 'answered').length < wanted) short += 1;
-      const found = startingDraft(ofRun);
+      const found = startingDraft(ofRun, maxDraws);
       if (found === undefined) start.unknown += 1;
       else if (found === null) start.none += 1;
       else if (found.index === 1) start.first += 1;

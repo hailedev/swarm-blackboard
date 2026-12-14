@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import {
   armRef,
+  MAX_DRAWS_PER_RUN,
   parseAnyArm,
   sameArm,
   type Arm,
@@ -30,6 +31,7 @@ import { THINKING_ROOM_TOKENS } from './strategies';
 //     - refine:haiku-think
 //     - call:sonnet-think
 //     - draft:local                   # a screen arm: the first draw that is not void, one run
+//   screenDraws: 3                    # the draws a screen arm may take for its one answer
 //   answerCaps: { call:sonnet-think: 0.23 }
 //   firstRewrites: [refine:haiku, refine:haiku-think]
 //   secondJudge: { alias: sonnet-think, arms: [draft:haiku, refine:haiku] }
@@ -48,6 +50,8 @@ export const DesignFileSchema = z.strictObject({
   runCapUsd: z.number().positive().optional(),
   beside: z.array(z.string().min(1)).default([]),
   arms: z.array(ArmName).min(1),
+  /** The draws a screen arm may take on a problem; the pool's own limit when the file does not say. */
+  screenDraws: z.int().min(1).max(MAX_DRAWS_PER_RUN).optional(),
   answerCaps: z.record(z.string(), z.number().positive()).default({}),
   firstRewrites: z.array(ArmName).default([]),
   secondJudge: z
@@ -132,8 +136,10 @@ export const parseDesign = (
     arms.flatMap((a) => (a.kind === 'sample' ? [a.alias] : a.kind === 'refine' ? [a.writer] : [])),
   );
   const runsBy: Record<string, number> = {};
+  const maxDrawsBy: Record<string, number> = {};
   for (const arm of arms) {
     if (arm.kind !== 'draft') continue;
+    if (design.screenDraws !== undefined) maxDrawsBy[armRef(arm)] = design.screenDraws;
     if (drafting.has(arm.alias)) {
       problems.push(
         `${file}: arms: ${armRef(arm)} is already derived from the arm that drafts on \`${arm.alias}\``,
@@ -185,6 +191,7 @@ export const parseDesign = (
       sha256: createHash('sha256').update(text).digest('hex'),
       beside: design.beside,
       runsBy,
+      maxDrawsBy,
       answerCaps: design.answerCaps,
       firstRewrites,
       secondJudge:

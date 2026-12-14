@@ -2,6 +2,7 @@ import type { ScoreTarget } from './measure';
 import { armsReferred } from './measure-design';
 import {
   armRef,
+  maxDrawsFor,
   refineArmOf,
   runsFor,
   sameArm,
@@ -108,7 +109,14 @@ export const scoreTargetOf = (
   return {
     arm,
     runs: located.runs,
-    read: (key) => readAnyAnswer(located.measurement.store, key),
+    read: (key) =>
+      readAnyAnswer(
+        located.measurement.store,
+        key,
+        key.arm.kind === 'draft'
+          ? maxDrawsFor(located.measurement.manifest, key.arm.alias)
+          : undefined,
+      ),
   };
 };
 

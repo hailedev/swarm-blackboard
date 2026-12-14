@@ -17,11 +17,11 @@ import {
   answerId,
   armRef,
   armSlug,
-  MAX_DRAWS_PER_RUN,
   refineArmOf,
   sameArm,
   type AnswerKey,
   type Arm,
+  maxDrawsFor,
   type DesignRecord,
   type Manifest,
   type MeasuredAnswer,
@@ -141,7 +141,13 @@ export interface JudgedAnswer {
 export interface TwoJudges {
   alias: string;
   /** The second judge's calls: how many there were, how many thought at all, and how much. */
-  thinking: { calls: number; thought: number; meanTokens: number | null; roomTokens: number };
+  thinking: {
+    calls: number;
+    thought: number;
+    /** Thinking tokens per call, over every call. */
+    tokens: { min: number; median: number; max: number; mean: number } | null;
+    roomTokens: number;
+  };
   arms: JudgedArm[];
   pairs: JudgedPair[];
   gap: JudgeGap;
@@ -161,13 +167,17 @@ export interface ScreenRow {
   /** Median seconds of one draw. */
   secondsPerDraw: number | null;
   longestDrawSeconds: number | null;
+  /** The draws a problem may take for its one answer. */
+  maxDraws: number;
   /** Draws that failed, each with its reason: tried again by the next invocation. */
   failures: Flagged[];
 }
 
 export interface StepThinking {
   arm: Arm;
-  step: 'draft' | 'critique' | 'rewrite';
+  /** `call`: the answers of a call arm that thinks. The others: the steps of a refine arm. */
+  step: 'call' | 'draft' | 'critique' | 'rewrite';
+  /** Replies on record: the kept one of each answer or draft, every critique, every rewrite. */
   calls: number;
   thinkingTokens: { min: number; median: number; max: number; mean: number } | null;
   meanOutputTokens: number | null;
@@ -176,8 +186,10 @@ export interface StepThinking {
   /** The step's own allowance, without the room for thinking. */
   ownAllowance: number | null;
   /**
-   * Calls whose text alone (output less thinking) is longer than that allowance: the room
-   * is one allowance with the call's own, so a call that thinks little can write into it.
+   * Replies whose own text (output less thinking) was longer than that allowance. The room
+   * is for thinking (ADR-0021): such a reply counts as cut off at its allowance. A call or
+   * a draft was then asked for once more (the count is of attempts, discarded ones
+   * included); a rewrite was not kept; a critique is counted and nothing more.
    */
   pastOwnAllowance: number;
 }
@@ -233,6 +245,7 @@ const design = (manifest: Manifest): DesignRecord =>
     sha256: '',
     beside: [],
     runsBy: {},
+    maxDrawsBy: {},
     answerCaps: {},
     firstRewrites: [],
     secondJudge: null,
@@ -614,7 +627,7 @@ export const summariseFollowup = (input: FollowupInput): FollowupSummary => {
         thinking: {
           calls: judged.length,
           thought: judged.filter((u) => u.reasoningTokens > 0).length,
-          meanTokens: mean(judged.map((u) => u.reasoningTokens)),
+          tokens: stats(judged.map((u) => u.reasoningTokens)),
           roomTokens: spec.secondJudge.thinkingRoomTokens,
         },
         arms: panel.flatMap((entry): JudgedArm[] => {
@@ -666,7 +679,15 @@ export const summariseFollowup = (input: FollowupInput): FollowupSummary => {
       {
         arm: entry.arm,
         alias,
-        pool: poolCountsOf(manifest.problemIds, entry.runs, input.own.drafts, alias, 1),
+        pool: poolCountsOf(
+          manifest.problemIds,
+          entry.runs,
+          input.own.drafts,
+          alias,
+          1,
+          maxDrawsFor(manifest, alias),
+        ),
+        maxDraws: maxDrawsFor(manifest, alias),
         answered,
         minutesPerAnswer: answered === 0 ? null : total / answered / 60_000,
         secondsPerDraw: medianMs === null ? null : medianMs / 1_000,
@@ -685,48 +706,72 @@ export const summariseFollowup = (input: FollowupInput): FollowupSummary => {
     ];
   });
 
-  // Thinking, step by step, for the refine arms whose calls think.
+  // Thinking, call by call: the call arms that think, and each step of a refine arm that does.
+  type Tokens = { outputTokens: number; reasoningTokens: number };
+  const thinkingRow = (
+    arm: Arm,
+    name: StepThinking['step'],
+    usages: readonly Tokens[],
+    ownAllowance: number | null,
+    /** Attempts counted as cut off for their text, where the records count them; else read off the replies. */
+    cutOff: number | null,
+  ): StepThinking => ({
+    arm,
+    step: name,
+    calls: usages.length,
+    thinkingTokens: stats(usages.map((u) => u.reasoningTokens)),
+    meanOutputTokens: mean(usages.map((u) => u.outputTokens)),
+    withoutThinking: usages.filter((u) => u.reasoningTokens === 0).length,
+    ownAllowance,
+    pastOwnAllowance:
+      cutOff ??
+      (ownAllowance === null
+        ? 0
+        : usages.filter((u) => u.outputTokens - u.reasoningTokens > ownAllowance).length),
+  });
   const thinking = manifest.arms.flatMap((arm): StepThinking[] => {
+    if (arm.kind === 'call') {
+      const details = input.own.answers.flatMap((a) =>
+        sameArm(a.arm, arm) && a.outcome !== 'failed' && a.detail.kind === 'call' ? [a.detail] : [],
+      );
+      const thought = details.filter((d) => d.thinkingRoomTokens > 0);
+      if (thought.length === 0) return [];
+      return [
+        thinkingRow(
+          arm,
+          'call',
+          thought.map((d) => d.usage),
+          thought[0]?.maxOutputTokens ?? null,
+          thought.reduce((sum, d) => sum + d.overlongAttempts, 0),
+        ),
+      ];
+    }
     if (arm.kind !== 'refine') return [];
     const details = input.own.answers.flatMap((a) =>
       sameArm(a.arm, arm) && a.outcome !== 'failed' && a.detail.kind === 'refine' ? [a.detail] : [],
     );
     const drafts = input.own.drafts.flatMap((d) =>
       d.alias === arm.writer && d.outcome !== 'failed' && d.detail.thinkingRoomTokens > 0
-        ? [d.detail.usage]
+        ? [d.detail]
         : [],
     );
     const critiques = details.flatMap((d) => d.rounds.map((r) => r.critique.usage));
     const rewrites = details.flatMap((d) =>
       d.rounds.flatMap((r) => (r.revision === null ? [] : [r.revision.usage])),
     );
-    const answerAllowance =
-      input.own.drafts.flatMap((d) =>
-        d.alias === arm.writer && d.outcome !== 'failed' ? [d.detail.maxOutputTokens] : [],
-      )[0] ?? null;
-    const step = (
-      name: StepThinking['step'],
-      usages: readonly { outputTokens: number; reasoningTokens: number }[],
-      ownAllowance: number | null,
-    ): StepThinking => ({
-      arm,
-      step: name,
-      calls: usages.length,
-      thinkingTokens: stats(usages.map((u) => u.reasoningTokens)),
-      meanOutputTokens: mean(usages.map((u) => u.outputTokens)),
-      withoutThinking: usages.filter((u) => u.reasoningTokens === 0).length,
-      ownAllowance,
-      pastOwnAllowance:
-        ownAllowance === null
-          ? 0
-          : usages.filter((u) => u.outputTokens - u.reasoningTokens > ownAllowance).length,
-    });
+    const answerAllowance = drafts[0]?.maxOutputTokens ?? null;
     const steps = [
-      step('draft', drafts, answerAllowance),
-      step('critique', critiques, CRITIQUE_MAX_OUTPUT_TOKENS),
-      step('rewrite', rewrites, answerAllowance),
+      thinkingRow(
+        arm,
+        'draft',
+        drafts.map((d) => d.usage),
+        answerAllowance,
+        drafts.reduce((sum, d) => sum + d.overlongAttempts, 0),
+      ),
+      thinkingRow(arm, 'critique', critiques, CRITIQUE_MAX_OUTPUT_TOKENS, null),
+      thinkingRow(arm, 'rewrite', rewrites, answerAllowance, null),
     ];
-    return steps.some((s) => (s.thinkingTokens?.max ?? 0) > 0) ? steps : [];
+    return steps.some((step) => (step.thinkingTokens?.max ?? 0) > 0) ? steps : [];
   });
 
   // Where the rubric has run out: the arms within a few points of the best, problem by problem.
@@ -893,7 +938,7 @@ export const renderFollowupReport = (input: FollowupInput, summary: FollowupSumm
   lines.push(...renderStageOne(manifest, summary.stageOne));
   if (summary.screen.length > 0) {
     lines.push(
-      `**The screen.** One answer per problem for each model: the first draw that is not void, each draw the call arm’s call with its one retry, ${String(MAX_DRAWS_PER_RUN)} draws at most. Minutes per answer count every draw made for the model, the void ones and a model’s loading included, by the clock.`,
+      `**The screen.** One answer per problem for each model: the first draw that is not void, each draw the call arm’s call with its one retry, ${[...new Set(summary.screen.map((s) => String(s.maxDraws)))].join(' or ')} draws at most. A draw is void when it is under half the words asked for after its retry, or when a model that thinks spent its whole allowance thinking and wrote no paragraph. Minutes per answer count every draw made for the model, the void ones and a model’s loading included, by the clock.`,
       '',
     );
     lines.push(
@@ -940,21 +985,21 @@ export const renderFollowupReport = (input: FollowupInput, summary: FollowupSumm
   }
   if (summary.thinking.length > 0) {
     lines.push(
-      'Thinking tokens of the refine arms whose model thinks, call by call. Thinking is billed as output, so each call has room for it on top of its own allowance. The model decides how much to think, and may not think at all. The room and the call’s own allowance are one allowance to the model: a call that thinks little can write a longer text than its own allowance would have let it, and the last column counts those.',
+      'Thinking, call by call, for the arms whose model thinks. Thinking is billed as output, so each call has room for it on top of its own allowance. The model decides how much to think, and may not think at all. The room is for thinking: a reply whose own text, its output less its thinking, is longer than the call’s own allowance counts as cut off at that allowance. A call or a draft is then asked for once more and is void if it does it again; a rewrite is not kept, and the version before it stands. A critique is not an answer: its replies past the allowance are counted, and nothing more. The last column counts such replies, discarded attempts included.',
       '',
     );
     lines.push(
       ...table(
         [
-          'Refine arm',
+          'Arm',
           'Step',
-          'Calls',
+          'Replies on record',
           'Thinking tokens: min / median / max',
           'mean',
           'Mean output tokens billed',
-          'Calls that did not think',
+          'Replies that did not think',
           'Own allowance',
-          'Calls whose text alone ran past it',
+          'Replies whose text alone ran past it',
         ],
         summary.thinking.map((t) => [
           ref(t.arm),
@@ -1189,7 +1234,7 @@ export const renderFollowupReport = (input: FollowupInput, summary: FollowupSumm
     lines.push(
       j.thinking.roomTokens === 0
         ? `\`${j.alias}\` was given no room to think.`
-        : `**How much the second judge thought:** ${String(j.thinking.thought)} of its ${String(j.thinking.calls)} calls thought at all, ${num(j.thinking.meanTokens, 0)} thinking tokens a call on average, of ${String(j.thinking.roomTokens)} it had room for. The model decides whether to think; a call that did not is the first judge’s call made again.`,
+        : `**How much the second judge thought:** ${String(j.thinking.thought)} of its ${String(j.thinking.calls)} calls thought at all; thinking tokens a call, min / median / max ${j.thinking.tokens === null ? '—' : `${String(j.thinking.tokens.min)} / ${num(j.thinking.tokens.median, 0)} / ${String(j.thinking.tokens.max)}`}, mean ${num(j.thinking.tokens?.mean ?? null, 0)}, of ${String(j.thinking.roomTokens)} it had room for. The model decides how much to think.`,
       '',
     );
     lines.push(

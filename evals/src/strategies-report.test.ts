@@ -97,6 +97,7 @@ const callDetail = (attempts = 1) => ({
   attempts,
   truncated: false,
   thinkingRoomTokens: 0,
+  overlongAttempts: 0,
 });
 
 const draft = (

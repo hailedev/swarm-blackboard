@@ -1,4 +1,5 @@
-# The `followup` measurement (ADR-0020; asked for by Hai on 2026-12-13, after `strategies`).
+# The `followup` measurement (ADR-0020, amended by ADR-0021 after its rehearsal; asked for by
+# Hai on 2026-12-13, after `strategies`).
 # Five questions, answered beside `closing` and `strategies`, before deciding what the app
 # uses to make answers. `pnpm eval:measure generate --label followup --design <this file>`
 # reads it once and copies it into the manifest; the comparisons are here so that they are
@@ -12,14 +13,16 @@ arms: # worked through in this order: the two API arms, then the local screen
   - refine:haiku-think # question 1: draft, critiques and rewrites all by haiku-think
   - call:sonnet-think # question 2: the top of the range
   # Question 5, the screen: `draft:<alias>` is the first draw of the pool that is not void,
-  # each draw the call arm's call with its one retry, eight draws at most.
+  # each draw the call arm's call with its one retry. `qwen3.8-27b-think` was rehearsed and
+  # is not in it: two of its three draws spent their whole allowance thinking.
   - draft:local
   - draft:local-think
   - draft:local-fast-think
   - draft:qwen3.8-27b
-  - draft:qwen3.8-27b-think
   - draft:qwen3.8-27b-mlx
   - draft:llama3.3-70b
+
+screenDraws: 3 # a screen arm draws three times at most for its one answer on a problem
 
 # One thinking call at its whole allowance is 10,696 output tokens: $0.107 on Sonnet, plus
 # the prompt. $0.23 covers that call and its one retry; the words asked for do not move.
@@ -32,10 +35,12 @@ firstRewrites:
   - refine:haiku
   - refine:haiku-think
 
-# Question 4: a more careful judge, on four arms that exist already. One score per answer,
-# the first judge's prompt and schema, 8,000 output tokens of room for its thinking.
+# Question 4: a more careful judge, on four arms that exist already: Claude Opus 5.5, which
+# always thinks (`sonnet-think` was rehearsed as this judge and did not think at all). One
+# score per answer, the first judge's prompt and schema, 8,000 output tokens of room for
+# its thinking.
 secondJudge:
-  alias: sonnet-think
+  alias: opus
   scores: 1
   arms:
     - draft:haiku
@@ -103,9 +108,6 @@ comparisons:
     against: [draft:local-fast, draft:haiku]
   - group: '5. A better local writer?'
     arm: draft:qwen3.8-27b
-    against: [draft:local-fast, draft:haiku]
-  - group: '5. A better local writer?'
-    arm: draft:qwen3.8-27b-think
     against: [draft:local-fast, draft:haiku]
   - group: '5. A better local writer?'
     arm: draft:qwen3.8-27b-mlx
