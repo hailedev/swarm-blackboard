@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b-mlx"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:23:42.059Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0152394,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "targets": {
+      "reason": "Gives numeric targets (flake rate <1%, merge gate under 15 min, zero full-pipeline re-runs) and a baseline method (20 runs on stable main, per-test pass/fail logging), but there is no real note on what two engineer-weeks cannot reach beyond the 80/20 caveat.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "Week one logs every run with SHA and test-level pass/fail, runs 20 repeats on unchanged main, and classifies causes (timing, order dependence, external APIs, resource leaks); the data collection is largely automated, but the approach is somewhat hand-wavy, e.g. 'inspect the stack traces' and no mention of quarantine during diagnosis.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Three interventions are ordered with hour estimates (40, 20, 60 hours) summing to 1.5 engineer-weeks with a 0.5 buffer, and the caveats discuss when to shift priorities, but nothing is explicitly left out and the diagnosis cost is not budgeted.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "Names sharding across three containers (~15 min), moving slow tests to a nightly job, and the risk that browser tests may not parallelize or that nightly delays regression detection; it omits caching, test selection and job-scoped retries, and 3x sharding to 15 min ignores fixed setup time.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "Proposes a flaky-tag auto-disable for 48 hours with a ticket then deletion, a weekly flake review in retro, and a 2% threshold that pauses feature work; but the enforcer is vague and deleting an unfixed flaky test contradicts the constraint that tests may only be deleted if covered or obsolete.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly plausible, but the 'no new test may be merged if it fails on a re-run' rule is garbled, the 8%-flaky claim versus '30-40 tests responsible' is unsupported, the 'retry once' stop-gap hides flakiness (though this is acknowledged), and deleting flaky tests after 48 hours violates the stated deletion rule.",
+      "score": 1
+    }
+  },
+  "note": "A reasonably structured plan with concrete numbers and a sensible diagnose-first stance, but it is weakened by a deletion policy that contradicts the problem's constraint, thin CI-time levers (no caching or test selection), and lack of honesty about what the budget cannot reach.",
+  "usage": {
+    "inputTokens": 3362,
+    "outputTokens": 839,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0152394
+  }
+}

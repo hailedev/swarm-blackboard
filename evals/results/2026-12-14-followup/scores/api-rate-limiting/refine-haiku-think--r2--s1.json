@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:19:53.667Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0132925,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and refill at allowance/60 per second, and argues it against fixed windows (boundary doubling), sliding-window logs (memory), sliding-window counters (approximate), leaky bucket (rejects the burst) and GCRA.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Gives a per-region store design with a once-per-second async replicator, local-memory enforcement, share recomputation with a 5-point cap and 20% floor, and quantifies overshoot (100-300 extra requests on a 6,000/min plan) and under-admission (1,200/min at the floor share for 1-2 seconds).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Request path never touches the store, background calls carry a 2 ms deadline, a circuit breaker opens, regions keep enforcing last agreed share with queued-update replay on recovery, and the outage overshoot is bounded (about 300 requests over 60s).",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit/Remaining/Reset headers, notes Remaining lags by about one sync interval, gives 429 with Retry-After in seconds as a floor, advises jitter and exponential backoff, and tells scheduled jobs to spread requests.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly consistent (5% of 6,000 is 300/min, 1,200/min is 20/s, GCRA equivalence), and it states which bounds depend on the cap being enforced, but Retry-After in whole seconds contradicts the 100 ms time-to-next-token it cites, and the claim that a 60s outage admits 300 extra requests in total is not fully derived.",
+      "score": 2
+    }
+  },
+  "note": "Strong, quantified design with explicit failure bounds and client guidance; minor weaknesses are the Retry-After granularity inconsistency and a loosely justified outage overshoot bound.",
+  "usage": {
+    "inputTokens": 3346,
+    "outputTokens": 649,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0132925
+  }
+}

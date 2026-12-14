@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:37:24.576Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0153434,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 85.71428571428571,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives a week-by-week ordered plan (foundations, hook, dark launch, provisioning, ramp, soak, point of no return) with the state after each step and a flag-flip or delete-tagged-records rollback for each, and the order is justified by the dark launch -> staff -> percentage ramp logic.",
+      "score": 3
+    },
+    "credentials": {
+      "reason": "Covers lazy migration via a signed, rate-limited hook that verifies bcrypt, bulk import with $2a/$2b and cost-factor checks for dormant users, the fallback when import is unsupported, and retirement of legacy hashes (freeze, encrypted offline archive, then delete), though the security implications of the hook window are touched only briefly.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "States a clear rule (monolith session is authority, both paths create the same session row with the provider sid stored), covers logout via end-session, password change revoking sessions in both places, rollback mid-ramp and expiry skew; it only names API tokens, mobile and admin impersonation in the inventory rather than designing for them.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits a 13-week calendar with no downtime and flag-based reversibility and says to cut scope rather than slip the ramp, but gives no per-step effort estimates and does not name the specific step most likely to slip or add a buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return as stopping dual-write, with explicit go criteria (clean soak, zero dual-write mismatches, verified backup, rehearsed rollback drill), a password-change log to bound rollback after it, and an ordered cleanup list after a 30-90 day retention window; post-cutover monitoring is implied by the retention window rather than detailed as a week-long watch.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims about bcrypt portability, OIDC end-session and sid, the hook as a login dependency, and the fact that rollback after the cutover is only safe with the change log are accurate, and it flags the key unknown (bcrypt import support) honestly; minor inconsistencies include 'ramp' routing by stable hash while also saying the one-hour reversal holds before cutover, and the lazy-versus-bulk-import framing is slightly muddled.",
+      "score": 3
+    }
+  },
+  "note": "A strong, well-structured plan that is precise about the point of no return and credential retirement; its main gap is the lack of effort estimates and a named slip-risk step for the three-part-time-engineer constraint.",
+  "usage": {
+    "inputTokens": 3429,
+    "outputTokens": 836,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0153434
+  }
+}

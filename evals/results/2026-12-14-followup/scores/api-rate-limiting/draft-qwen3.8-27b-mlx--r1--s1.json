@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b-mlx"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:20:29.279Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0118825,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.888888888888886,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity 600 and refill 10 tokens/s, and contrasts it with leaky bucket and fixed window (boundary doubling), but never compares memory or accuracy cost against sliding window log/counter.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes Redis with regional replicas, a primary-region owner per customer or async replication, and names a ~1s / ~10-request over-admission; but the regional design is muddled (writing through a read-replica, an unstated latency for cross-region calls) and the inaccuracy figure is hand-wavy.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with a 2 ms timeout within the 5 ms budget and a local in-memory fallback that triples the effective limit to 1,800/min, but gives no description of how the system recovers or reconciles when the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives X-RateLimit-Limit/Remaining/Reset on every response, 429 with Retry-After, exponential backoff with jitter, and explicit advice for bursty jobs to pre-check Remaining and pace themselves.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The 1,800/min fallback figure and the 20-50 ms cross-region RTT are sound, but the 10-request over-admission is inconsistent with the later bound (replication lag times concurrent requests) and with 'rarely exceeds 5-10'; the 10/s refill claim of 'sending 600 in two seconds' is fine, yet stating 16% for free tier is derived from the same shaky figure, and the guarantees are only partly explicit.",
+      "score": 1
+    }
+  },
+  "note": "A competent, mostly complete design that covers all four success criteria with concrete numbers, but its cross-region state story is loosely specified, the over-admission estimate is internally inconsistent, and the fallback has no recovery path.",
+  "usage": {
+    "inputTokens": 2731,
+    "outputTokens": 631,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0118825
+  }
+}

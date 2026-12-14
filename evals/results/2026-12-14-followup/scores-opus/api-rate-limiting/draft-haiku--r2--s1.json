@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:52:09.121Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.0434972,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "It names a token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second. It compares this against fixed-window, leaky bucket and sliding-window log on burstiness, and against the log on memory and per-request writes.",
+      "score": 3
+    },
+    "state": {
+      "reason": "State lives in a region-local Redis-compatible store, with a one-third share per region rebalanced by gossip or a coordinator. Both errors are quantified: under-admission down to about 200 of 600, and overshoot of rate×T, about 10 requests or 1.7% with a 1 s sync.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "It sets a 2 ms hard timeout and a circuit breaker, falls back to a local-only bucket, and justifies failing open by the keep-serving requirement and its abuse cost. It does not describe how the fallback hands back to the shared store or reconciles overspend once the store recovers.",
+      "score": 2
+    },
+    "client": {
+      "reason": "It specifies 429 with Retry-After computed from time to the next token, plus RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset. It gives burst-relevant advice: Retry-After is usually under a second rather than a full minute, back off with jitter, and treat Remaining as advisory.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "There is an internal tension: the recommendation says bursty clients get their full minute's quota in one burst, but the one-third split caps a single-region burst at 200 of 600 until rebalancing. The 5 ms budget is also quietly reinterpreted as a median target, though the answer is otherwise explicit about which guarantees it does and does not make.",
+      "score": 2
+    }
+  },
+  "note": "A strong, specific design with quantified regional error; it is let down mainly by the unaddressed conflict between per-region shares and the full-burst promise, and by the missing recovery path after a store outage.",
+  "usage": {
+    "inputTokens": 2414,
+    "outputTokens": 1681,
+    "cacheReadTokens": 1106,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 1046,
+    "costUsd": 0.0434972
+  }
+}

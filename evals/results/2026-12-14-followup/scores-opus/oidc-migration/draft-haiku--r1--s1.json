@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:53:15.604Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.049055,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 57.14285714285714,
+  "scores": {
+    "sequencing": {
+      "reason": "The answer orders work by week ranges and gives end states and flag-based rollback for the early phases. Weeks 7-9 and 10-11 lack a clear end state and reversal path, and the order is only loosely justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes a just-in-time hook: the IdP calls the monolith's verification endpoint, bcrypt is checked, and the account is created on success. It covers dormant users with an email and an explicit product decision, and it retires hashes through a read-only retention period before dropping the column. Security risks of the window, such as exposure and rate limiting of the verification endpoint, are not discussed.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "It sets a clear rule: the OIDC callback creates a monolith session, which stays authoritative for application access. Logout ends both sessions, and password change invalidates monolith sessions through back-channel logout or a session-version check. API tokens are inventoried but not handled, and mid-switch expiry and admin accounts are only gestured at with 'we need to define'.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "The 13-week timeline plausibly fits, but it gives no effort estimate per step for three part-time engineers and does not name or buffer the step most likely to slip.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It gives a cutover criterion (high migrated share, hook errors at baseline for two weeks, tested table restore), a cleanup list and a billing-cycle monitoring period. The criterion 'high share' is vague, and the point of no return is defined inconsistently: first as the delegate-only flip, then as dropping the hash column.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The OIDC relying-party and lazy-migration mechanics are broadly sound. However, the answer contradicts itself on where the point of no return is, and its 'move source of truth' phase muddles the IdP-primary and monolith-fallback roles. It also leaves open a reset path that conflicts with the no-forced-reset constraint, though it flags this honestly.",
+      "score": 1
+    }
+  },
+  "note": "A coherent strangler-style plan with sound lazy migration and session handling, weakened by having no effort estimates, an inconsistent definition of the point of no return, and thin treatment of edge cases.",
+  "usage": {
+    "inputTokens": 2915,
+    "outputTokens": 1556,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1255,
+    "reasoningTokens": 799,
+    "costUsd": 0.049055
+  }
+}

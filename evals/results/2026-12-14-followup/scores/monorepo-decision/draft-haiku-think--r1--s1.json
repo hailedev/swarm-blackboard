@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:31:01.196Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.018377,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 78.57142857142857,
+  "scores": {
+    "recommendation": {
+      "reason": "Clearly recommends a middle path (libraries-only monorepo plus consumer-verification gate) with reasons tied to the company's situation (pain concentrated in three libraries, five teams, one-sprint limit, deploy ownership), and names a condition for revisiting (product repos later suffering the same propagation problem), though it doesn't sharply state when a full monorepo would win.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "Gives a concrete mechanism: pre-merge CI runs consumer test suites against the library branch head via local link/replace, then per-package tags/changesets and Renovate grouped bump PRs within hours; it also notes what still slips through (thin/flaky consumer suites, version skew, laggards) and a fallback, but its note that Renovate bumps are human-merged leaves some lag.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Day-by-day incremental plan (days 1-2 import with history and path-filtered CI, days 3-5 teams add the gate and Renovate), parallel publishing for two weeks, and each team keeping its own pipeline and deploy trigger; however it never names which library goes first or which one proves the approach, and the effort figure is just 'one platform engineer' plus 'a few hours' per team.",
+      "score": 2
+    },
+    "ci-cost": {
+      "reason": "Names specific techniques (path filters, dependency/Go build caching, eliminating reruns and hotfix releases) and estimates a 15-30% increase in library CI minutes with a measure-first caveat and a nightly-verification fallback; it does not discuss the tooling investment or affected-graph tooling risk in depth.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "Lists real risks of its own path (merge contention at the library monorepo, two release pipelines, Go subdirectory tagging pitfalls, gate only as good as consumer tests, version skew, half-measure drift) with CODEOWNERS/review SLA and test-investment mitigations, but doesn't single out the one it worries about most.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Technical claims hold: Go subdirectory modules need path-prefixed tags like libs/parser/v1.4.0, changesets for TS, Renovate grouping, git filter-repo/subtree, replace/link for local consumer testing; it is precise about limits, noting verification depends on consumer test quality, though it glosses over how cross-repo consumer checkout in CI is wired.",
+      "score": 3
+    }
+  },
+  "note": "A well-reasoned, honest middle-path recommendation with a real propagation mechanism and plausible tooling details; its main gaps are not naming the first library to migrate and only partially covering the CI tooling investment.",
+  "usage": {
+    "inputTokens": 3166,
+    "outputTokens": 891,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1254,
+    "reasoningTokens": 0,
+    "costUsd": 0.018377
+  }
+}

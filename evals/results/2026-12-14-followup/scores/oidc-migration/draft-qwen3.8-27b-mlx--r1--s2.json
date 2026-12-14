@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b-mlx"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:37:57.209Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.015557399999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 28.57142857142857,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven ordered weekly steps each state a 'what is true after' and mostly a rollback, but Step 4 admits the rollback may disrupt users, Step 5 calls rollback 'risky', and Step 6 is irreversible, so not every step is reversible; ordering is thinly justified and the Step 3 and 4 flow is muddled.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "It does a lazy migration at login with a dormant-user case, but Step 1 sends the bcrypt hash from the monolith to the provider with vague 'verify or import' language rather than using the provider's login-time hook, and the dormant-user handling contradicts itself, claiming no migration while Step 4 does a silent migration and Step 6 adds an emergency hook that only runs on failed logins.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "It gives a rule that both session types are recognised and a local session is invalidated when the user logs in via the provider, but logout, token validation, API clients, admin accounts and mid-switch expiry are not covered, and the tricks like a one-hour local timeout are crude.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "It proposes a seven-week timeline for three part-time engineers with no effort estimates, ignores that the quarter is about 13 weeks, never names the step most likely to slip, and claims Step 6 is deployed in a low-traffic window, which sits oddly against the no-downtime constraint and the one-hour reversal limit.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It identifies Step 6 (disabling local password verification) as the point of no return with a '99% migrated' criterion and a cleanup list (archive hashes for 30 days, stop writing hashes), but it has no post-cutover monitoring period, and the 99% criterion contradicts the premise that dormant users are not migrated.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Material problems: bcrypt hashes cannot be 'sent to' a provider to be verified in the way described, Step 3's redirect to OIDC after local verification is incoherent, Step 6 disables password checks and then leaves an 'emergency hook' that cannot work without them, and the claim that dormant users can still log in contradicts the stated irreversibility; the plan's steps do not fit together.",
+      "score": 0
+    }
+  },
+  "note": "The plan has a plausible week-by-week shape and a defined point of no return, but its credential migration, session handling and post-cutover treatment of dormant users are internally inconsistent and thin on the effort, slippage and reversibility detail the constraints demand.",
+  "usage": {
+    "inputTokens": 3456,
+    "outputTokens": 852,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015557399999999999
+  }
+}

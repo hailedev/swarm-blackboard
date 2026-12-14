@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku-think"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-14T10:35:28.277Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0117005,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the plan allowance and refill of allowance/60 per second, and compares it against fixed window (boundary doubling), sliding-window log (memory cost), sliding-window counter (approximate), leaky bucket (wrong for bursts) and GCRA, covering both burstiness and memory/accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region in-process buckets with a per-region store, one-second async share reconciliation with a 20% floor, and quantifies roughly 100-300 extra requests in the worst second plus under-admission to about one third of plan after traffic shifts.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a ~2 ms store deadline off the request path, a circuit breaker, continued local enforcement from the last known bucket and share, and queued updates replayed on recovery, with the overshoot cost and alerting named.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Provides RateLimit-Limit/Remaining/Reset headers, Retry-After on 429 with a note that it is a floor (about 100 ms for 600/min), jitter and exponential backoff, and explicit advice for burst clients to spread requests.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and the guarantees and non-guarantees are explicit (the overshoot bound, the lagging Remaining header, the backend capacity caveat). However, the outage overshoot of 'up to roughly the number of regions times its share' is muddled given that shares sum to the quota, and Retry-After in whole seconds contradicts the ~100 ms retry figure.",
+      "score": 2
+    }
+  },
+  "note": "A strong, specific design that covers every success criterion with quantified trade-offs, with minor inconsistencies in the outage overshoot bound and in Retry-After granularity.",
+  "usage": {
+    "inputTokens": 2730,
+    "outputTokens": 613,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0117005
+  }
+}

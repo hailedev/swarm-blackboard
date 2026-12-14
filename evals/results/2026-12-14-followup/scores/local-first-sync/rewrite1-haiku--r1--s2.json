@@ -1,0 +1,48 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:35:10.761Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0149749,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 88.88888888888889,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for text/metadata plus content-addressed filesystem blobs for 10 MB attachments, and rejects pure key-value (no queryable indexes), server-first DB with sync wrapper (forces a server before a product), and flat JSON files (atomic writes/merge pain), each tied to offline-first, attachment size, or team constraints.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Specifies a sequence CRDT for text, per-field LWW for title/tags, immutable attachments, and a quiet dismissable 'merged both versions' notice with 'View earlier version' (rejecting a pick-one screen); failure modes covered include attachment-reference-vs-delete tombstones, log/tombstone growth, compaction vs checkpoints, and merge-interleaving surprises, though very long offline periods are not explicitly addressed.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Concrete path: same op-log data model ships in release one, hosted relay is just another peer storing the same ciphertext ops, versioned batches that old clients keep syncing; also lists what must be decided now (E2E key model, protocol versioning, release-one transport, checkpoint retention).",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Technically sound and well-fitted (SQLite cross-platform, content-hash dedup, idempotent batch import via hash, CRDT convergence, E2E implying no server search/recovery) and explicitly flags limits and unverified assumptions like CRDT library maturity per platform, though the shared-folder transport on iOS/Android is asserted somewhat optimistically and sizes/limits are only partly quantified.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Names five risks (CRDT growth, merge surprises, mobile attachment cost, key loss, team underestimating sync cost) with concrete early tests (fuzz fork/merge with compaction, month-long log size measurement, dogfood, throttled 10 MB sync, interrupted/duplicated file tests) and a thin fallback ('adjust the text CRDT or add compaction'), but fallbacks are not given for each risk.",
+      "score": 2
+    }
+  },
+  "note": "A strong, coherent answer that ties storage, CRDT merging, a concrete release-one transport, and an E2E-ciphertext relay migration together, with good risk testing; its main gaps are per-risk fallbacks and slightly optimistic treatment of cross-platform shared-folder sync and CRDT library maturity.",
+  "usage": {
+    "inputTokens": 3292,
+    "outputTokens": 828,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0149749
+  }
+}

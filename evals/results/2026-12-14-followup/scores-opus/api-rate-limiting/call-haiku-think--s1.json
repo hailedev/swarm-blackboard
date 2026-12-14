@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:52:57.524Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.0369172,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "The answer names a token bucket implemented as GCRA, with capacity equal to the per-minute allowance and refill at allowance/60 per second, and compares it on burstiness with fixed-window (boundary doubling) and leaky bucket (rejects paid bursts), and on memory and accuracy with the sliding-window log.",
+      "score": 3
+    },
+    "state": {
+      "reason": "State lives in in-process memory per region with async 500 ms reconciliation against a shared store, and the error is quantified: up to 1,800 (3x) for a cross-region initial burst, plus a stated steady-state error, with home-region and fixed-split alternatives discussed.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Sync runs off the request path with a 200 ms background timeout, falls back to last-known shares and then local-only enforcement after 30 s with an alert, and fails open with clear reasoning; it never says how regions reconcile or restore global shares when the store comes back.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset, rejections get 429 with Retry-After, and burst clients are told to wait for a batch refill, add jitter and cap retries.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The design is largely sound and candid about over-admission, but Retry-After is described as whole seconds yet said to be at most 0.1 s for paying customers. The steady-state figure of '10 requests per minute' also conflates a per-sync-interval lag error with a per-minute rate.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-reasoned design with a quantified multi-region error and sound fail-open logic, held back only by missing recovery behaviour and a couple of unit inconsistencies.",
+  "usage": {
+    "inputTokens": 2739,
+    "outputTokens": 1287,
+    "cacheReadTokens": 1106,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 696,
+    "costUsd": 0.0369172
+  }
+}

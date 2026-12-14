@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:36:28.516Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0133825,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and argues against fixed-window (1,200 burst at the boundary), sliding-window log (timestamp per request at 6,000/min) and leaky bucket (rejects the legitimate burst) on both burstiness and memory.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region in-memory buckets with equal plan/3 shares, rebalanced by roughly 1s publication to a shared store, rejects a global counter at 60-150 ms cross-region RTT, and quantifies overshoot (about 300 extra for a 6,000/min plan, about 30 for 600/min) plus the under-admission of a single-region burst capped at 200 for a 600/min plan.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Local bucket never waits on the network, with skip-reconciliation when slow, a fallback to an equal plan/3 share per region after a threshold, and admit-on-limiter-error, with reasoning about bounded overshoot; however it gives no explicit timeout value and only implies recovery rather than describing the switch back to shared shares.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, 429 with Retry-After computed from refill rates, and advice to retry with jitter and not route around the limiter, though advice specific to burst-style scheduled jobs is thin.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Arithmetic and mechanisms hold up and the answer is explicit about what it does not guarantee (approximate global enforcement, transient overshoot, regional under-admission, clock skew); minor wrinkles are that the 3x-plan figure for a full-plan fallback is loosely stated and the one-second Retry-After rounding is slightly conservative.",
+      "score": 3
+    }
+  },
+  "note": "A strong, self-aware design that compares algorithms, quantifies cross-region inaccuracy in both directions, and keeps the hot path local; its main gaps are an unstated timeout value and a thin recovery story after an outage.",
+  "usage": {
+    "inputTokens": 3041,
+    "outputTokens": 719,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0133825
+  }
+}

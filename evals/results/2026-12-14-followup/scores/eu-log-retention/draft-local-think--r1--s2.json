@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:42:02.365Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0141235,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.63636363636363,
+  "scores": {
+    "schedule": {
+      "reason": "Gives 90d application logs, 30d infrastructure logs, 12mo audit logs and 90d backups, each with a purpose-based reason (debugging utility, real-time incident response, forensic accountability), but there is no concrete minimisation or pseudonymisation inside each class (e.g. no free-text scrubbing or IP truncation); it only recommends classification scanning in the caveats.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "Notices that 90-day backups and logs outlive the 30-day promise, and proposes tenant flagging, a cleanup job and quarantine of terminated-tenant data in backups with honest limits, but it leaves 90-day application logs and a 12-month audit trail inconsistent with the 30-day promise without explaining how they are reconciled, and the quarantine mechanism within backup files is hand-wavy; it does flag that contract wording may need alignment.",
+      "score": 2
+    },
+    "enforcement": {
+      "reason": "Names a tenant lifecycle watcher, a retention registry, a daily log management job, storage-layer lifecycle policies for backups, plus signed removal commands, append-only audit trail, checksummed manifests in a separate bucket and monthly review; it is concrete but over-engineered, and per-store mechanisms (log platform TTLs, etc.) are not really specified.",
+      "score": 3
+    },
+    "gdpr": {
+      "reason": "Correctly uses minimisation, purpose limitation and storage limitation and cites Art. 17(3)(e) and Recital 162, but the Recital 162 / 17(3)(e) citation is a stretch for the backup exception, it misses controller/processor roles and data subject requests, and it wrongly suggests IP addresses might not be personal data and mischaracterises SCCs/transfers as 'before data leaves EEA'; it does flag uncertainties but not that it is not legal advice.",
+      "score": 1
+    },
+    "fit": {
+      "reason": "Claims to fit six engineers but proposes three custom idempotent services, a retention registry, cryptographically signed commands and tamper-evident manifests, which is heavy for a six-person team; no owners are named and no minimal first version is offered.",
+      "score": 1
+    }
+  },
+  "note": "A coherent, well-structured policy with a sensible schedule and a notable honest-limits section, but its enforcement design is over-built for the team, the GDPR framing has gaps and a questionable IP-address assumption, and the 30-day promise is not fully reconciled for logs.",
+  "usage": {
+    "inputTokens": 2926,
+    "outputTokens": 816,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0141235
+  }
+}

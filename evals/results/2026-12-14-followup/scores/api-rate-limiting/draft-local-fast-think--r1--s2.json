@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:36:03.181Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0119645,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and contrasts it with fixed-window and sliding-window log (boundary waste, per-timestamp memory), but never states bucket size or refill rate for the plan tiers; its claim that a burst is followed by idle 'until the window resets' also muddles bucket vs window semantics.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes per-instance local buckets with async replication to a geo-replicated Redis and gives a 15–20% over-admission figure, but the figure is unjustified and local-per-instance state (not per-region share) means a customer spread over many instances could exceed far more than stated.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with reasoning (availability over accuracy) and says the local cache continues, but gives no timeout value meeting the 5 ms budget, and the 'last known bucket count' fallback and recovery procedure are vague.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Mentions 429 with Retry-After and exponential backoff with jitter, but never names the limit/remaining/reset headers and offers no specific advice for burst clients such as the scheduled job.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky or contradictory: 'blindly accepts local requests' while also saying fail-open yields 429s, a local dictionary as primary with Redis as 'single source of truth', and the unsupported 15–20% error bound; it does admit limits and over-quota risk but not precisely.",
+      "score": 1
+    }
+  },
+  "note": "The answer picks sensible high-level choices (token bucket, local-first, fail-open, 429 with Retry-After) but stays generic, leaves out parameters, timeouts and concrete headers, and contains internal inconsistencies and an unsupported error figure.",
+  "usage": {
+    "inputTokens": 2962,
+    "outputTokens": 593,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0119645
+  }
+}

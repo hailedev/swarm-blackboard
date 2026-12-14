@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:23:27.943Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0154374,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (flakiness 8% to under 2%, CI 45 to 30 minutes) and a week-one baseline, but the 'baseline' is simply asserted as 8% and 45 minutes, and the 'fail on two of three runs' filter is not a per-test pass-rate method over N runs; it also never honestly discusses what two engineer-weeks can or cannot reach.",
+      "score": 1
+    },
+    "diagnosis": {
+      "reason": "It describes instrumentation logging every test outcome to a dashboard, automatic re-runs to find fail-to-pass transitions, and cause buckets (timing, shared state/resource contention, environmental drift), which is a real method with some automated collection, though it omits order dependence and external services and the 'fail on two of three runs' filter would miss genuinely flaky tests.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "It lists three ordered interventions with costs (0.5, 0.5, 1 engineer-week), but these already sum to 2 weeks before diagnosis, instrumentation, parallelization and quarantine pipeline work, so the budget does not actually fit, and it never says what is deliberately left out.",
+      "score": 1
+    },
+    "ci-time": {
+      "reason": "It names specific levers (parallel workers across five nodes, git-diff test selection, package caching, unit test caching), but gives no expected effect per lever and, apart from a brief warning that provisioning time may negate gains, no per-lever risks; test selection by diff is also not flagged as a risk to coverage or trust, and CI time is then claimed to drop to 30 minutes without justification.",
+      "score": 1
+    },
+    "prevention": {
+      "reason": "It gives a concrete mechanism: auto-flag unexpected failures within one hour, owner must fix or move the test within 48 hours, and PRs need a stability validation step, with enforcement via the pipeline and a rotating senior triage role; however 'moving to a maintenance repository' risks becoming a graveyard and the consequence of breach beyond that is thin.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "It contains inconsistencies and shaky claims: 'only two engineers dedicate sustained effort' contradicts the two engineer-weeks total, 'forty-minute CI reduction' contradicts the 15-minute target, the 'three sequential re-runs for every failing build' would worsen CI time, 'ephemeral container mirroring production exactly' is overstated, and the closing summary claims the budget matches when it does not.",
+      "score": 1
+    }
+  },
+  "note": "The answer is structured and covers every requested section with plausible tooling choices, but its numbers are internally inconsistent, the budget is over-allocated, and it lacks honest limits and trade-off reasoning.",
+  "usage": {
+    "inputTokens": 3161,
+    "outputTokens": 899,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0154374
+  }
+}

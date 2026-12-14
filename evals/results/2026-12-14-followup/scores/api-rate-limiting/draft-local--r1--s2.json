@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "local"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:35:51.064Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0120025,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.888888888888886,
+  "scores": {
+    "algorithm": {
+      "reason": "It names Sliding Window Log and compares it to Token Bucket on burstiness and mentions memory cost later, but the burst argument is wrong (a token bucket with capacity equal to the quota also permits the full-minute burst) and no bucket size or refill parameters are stated.",
+      "score": 2
+    },
+    "state": {
+      "reason": "It proposes a single globally replicated Redis/DynamoDB store with all three regions querying it and names stale-replica over-admission, but gives no cross-region latency figure and the quantification is vague ('burst size plus a small margin').",
+      "score": 2
+    },
+    "failure": {
+      "reason": "It chooses fail-open with a circuit breaker and a 2ms timeout that fits the budget and gives reasoning, but the fallback is a stale cache or 'permissive default' rather than a proper local in-memory limiter, and recovery is only 'resume once the store stabilizes'.",
+      "score": 2
+    },
+    "client": {
+      "reason": "It specifies 429 with Retry-After, X-RateLimit-Limit/Remaining/Reset headers, and exponential backoff with jitter, but offers little burst-specific advice (e.g. pacing or spreading scheduled jobs).",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: the token-bucket critique is mistaken, a cross-region 'globally consistent' store cannot meet a 5ms budget, a 2ms breaker threshold against inter-region RTT is unrealistic, and a 100ms local cache of a shared window undercounts other regions; it does admit unbounded over-admission on failure.",
+      "score": 1
+    }
+  },
+  "note": "A well-structured, complete-looking design, but its core algorithm argument and its assumption of a low-latency globally consistent store are technically weak, and the failure fallback is thin.",
+  "usage": {
+    "inputTokens": 2971,
+    "outputTokens": 595,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0120025
+  }
+}

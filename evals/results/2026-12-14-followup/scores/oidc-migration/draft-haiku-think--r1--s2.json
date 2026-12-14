@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:36:53.789Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.017907,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "The plan runs week by week (discovery, AuthProvider seam, bulk import and pilot, cohort cutover, soak, cleanup), each with an end state and a mostly flag-flip rollback (e.g. 'switching the flag off, which takes minutes'), but reversal is stated per stage rather than per step and the ordering rationale is only lightly justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It leads with bulk bcrypt hash import and uses the login-time hook as a fallback for rejected hashes, and says dormant users need no action since their hashes are already imported; it covers frozen hashes with 90-day retention then deletion, but the hook is treated as a minor fallback rather than the core lazy migration, and security implications of the hash export are only briefly noted.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "It sets a clear rule (the monolith session cookie stays authoritative, created after OIDC login with subject/auth time/expiry), covers logout via RP-initiated and back-channel logout, session lifetime not exceeding the IdP's, and password-change rules, and mentions mobile API tokens and staff pilots, but admin accounts and mid-switch expiry get only passing treatment.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "It gives an 11-12 week total with weekly ranges per phase and keeps everything flag-based for no downtime, but it gives no per-step effort estimates in person-weeks and does not name the step most likely to slip with a buffer, beyond saying the timeline slips if bcrypt import fails.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return as freezing local password writes, with explicit criteria (two weeks at 100% with no rollback incidents, zero hook-dependent users, verified snapshot, signed-off decision) and a concrete cleanup list in order, but lacks a stated post-cutover monitoring period or metrics beyond the pre-cutover soak.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Claims about bcrypt prefixes, cost factor, the 72-byte limit, OIDC RP-initiated and back-channel logout, and hash retention are sound and the caveats are honest about the dependency on IdP bcrypt import; one weak spot is that the point of no return is described as a policy freeze while 'rollback' still conceptually works against current local hashes, which is fine but not deeply explored.",
+      "score": 2
+    }
+  },
+  "note": "A solid, well-sequenced plan with good caveats; it is weakest on explicit effort estimates, naming the slip-prone step, and post-cutover monitoring and dual-run edge cases.",
+  "usage": {
+    "inputTokens": 3011,
+    "outputTokens": 875,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1254,
+    "reasoningTokens": 0,
+    "costUsd": 0.017907
+  }
+}

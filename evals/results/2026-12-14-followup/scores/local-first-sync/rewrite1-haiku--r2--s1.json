@@ -1,0 +1,48 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:19:28.375Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0131769,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite with CRDT document BLOBs, a denormalised list table, FTS5 search and content-addressed filesystem attachments, and rejects plain LWW SQLite, OT engines (need a server), manual-resolution snapshots and Realm-style vendor sync, with reasons tied to no server, text loss and lock-in.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Describes deterministic CRDT merge with both insertions kept, a visible merged indicator with prior-version snapshot, an explicit edit-beats-delete rule with a Keep/Delete banner, and keep-both attachment handling, but does not address divergence after weeks offline or the semantic mess of interleaved same-spot edits.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path: same log format from day one, stable device id and counter, idempotency on (device id, counter), the server as just another transport, and opt-in upload of existing logs with no conversion; it also names what to fix now (version field, device id, unknown-field tolerance).",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Mostly sound (Automerge/Yjs merge semantics, FTS5, atomic rename, checksummed log), but a hybrid of an ops table and a CRDT BLOB is redundant, folder sync can lose or reorder atomic renames across iCloud/Syncthing, and mobile platform limits on folder or LAN peer sync (especially iOS) go unmentioned.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Lists five risks with concrete early tests (synthetic history benchmarks on mid-range phones, replaying recorded logs on a newer build, support-ticket monitoring, beta transfer timing, demand measurement), and gives some mitigations (compaction, version field, blob/text split), though fallbacks are not given for every risk.",
+      "score": 2
+    }
+  },
+  "note": "Strong, well-reasoned design that ties choices to the constraints and gives a clear no-migration path; it loses points for glossing over CRDT merge quality on long-offline divergence, mobile platform limits for the serverless transports, and fallbacks when risk signals fire.",
+  "usage": {
+    "inputTokens": 2943,
+    "outputTokens": 718,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0131769
+  }
+}

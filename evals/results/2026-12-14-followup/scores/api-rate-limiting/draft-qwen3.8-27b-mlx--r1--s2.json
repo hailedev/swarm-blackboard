@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b-mlx"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:36:15.634Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0122025,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.888888888888886,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity 600 and refill 10 tokens/s, and contrasts it with leaky bucket and fixed window (boundary doubling) on burstiness, but does not compare memory or accuracy against sliding window log/counter.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Proposes Redis with a consistent-hash/primary-region designation or async replication, and quantifies over-admission (~10 requests, one second of tokens), but the design is muddled: 'local read-replica actively written to' is incoherent, and it never states the latency of the cross-region path it needs to meet 5 ms.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with reasoning, a 2 ms timeout that fits the budget, and an in-process local bucket fallback with the 3x (1,800/min) worst case quantified, but gives no description of how the system recovers or reconciles when the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives X-RateLimit-Limit, Remaining and Reset headers on every response, 429 with Retry-After, and specific advice for bursty jobs to pre-check Remaining and pace; slightly muddied by describing Reset as when the next token is available and by suggesting exponential backoff on top of Retry-After.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: 'read-replica actively written to' is contradictory, a per-request 2 ms write to a remote authoritative region would not meet the budget given the 20-50 ms RTT it cites itself, and the over-allocation bound is inconsistent (10 requests vs 'replication lag times concurrent requests'). It is explicit about trade-offs and the 3x outage inflation, but the core cross-region mechanism is not sound.",
+      "score": 1
+    }
+  },
+  "note": "A solid, well-organised answer that hits all four success criteria with concrete numbers, but its regional state design is internally inconsistent and its latency/accuracy claims do not fully hold together.",
+  "usage": {
+    "inputTokens": 2731,
+    "outputTokens": 663,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0122025
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:20:41.446Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0131525,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 91.66666666666666,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and compares it against fixed window (1,200-request boundary burst), sliding-window log (per-request timestamp memory cost) and leaky bucket (rejects the legitimate burst).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region local buckets with plan/3 shares and about-1-second reconciliation through a shared store, rejects the single global counter on 60-150 ms latency, and quantifies overshoot (~300 extra for 6,000/min, ~30 for 600/min) and the 200-per-region cap on single-region bursts.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Local bucket never waits on the network so the hot path stays within budget, skipped reconciliation when the store is slow, a fallback to plan/3 per region after an unreachability threshold, and fail-open on limiter errors with reasoning; however it gives no explicit timeout value and only implies recovery (resumed reconciliation).",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies 429 with Retry-After, RateLimit-Limit/Remaining/Reset headers on every response, worked retry intervals (0.01 s and 0.1 s rounded up to 1 s), and jitter advice against thundering herd; burst-specific advice for clients is thin.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims and numbers are consistent and the answer is explicit about non-guarantees (bounded transient overshoot, regional cap before rebalancing, monotonic clocks), but one point is muddled: it says a client's regional burst is capped at 200 while also claiming the global burst is capped at the plan limit, and the 'fail open to a conservative local limiter' wording is slightly loose.",
+      "score": 3
+    }
+  },
+  "note": "A strong, well-quantified design that meets the latency and availability constraints and is honest about its inaccuracy; its main gaps are the unspecified store timeout and recovery detail, and a slightly confusing treatment of the burst-versus-regional-share tension.",
+  "usage": {
+    "inputTokens": 3041,
+    "outputTokens": 696,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0131525
+  }
+}

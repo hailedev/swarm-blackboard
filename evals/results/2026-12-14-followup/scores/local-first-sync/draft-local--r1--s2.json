@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "draft",
+    "alias": "local"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:34:32.300Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0132149,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.111111111111114,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite with attachments stored as files on disk and rejects Realm/Core Data as ecosystem-coupled, which ties to phone-plus-laptop portability, but the '10MB limits' DB-bloat claim is muddled and the two-developer cost is not really argued.",
+      "score": 2
+    },
+    "conflicts": {
+      "reason": "Gives a mechanism (CRDT via Yjs/Automerge) and says users see a merged view with in-line annotations for ambiguous merges, and notes attachments could be kept as both versions, but conflates CRDT with OT, never covers delete-vs-edit conflicts or weeks-offline divergence, and the attachment-failure handling is vague.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Proposes a SyncProvider abstraction with LocalOnly and HostedSyncProvider, UUID note IDs, and the same schema so the server ingests existing data via the normal push protocol, which is a concrete no-export path, but it omits identity/account linking and what must be fixed now (CRDT state persisted, op log, schema versioning).",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material errors: 'CRDT-based operational transformation' conflates two distinct approaches, OT is wrongly offered as a CRDT fallback and CRDTs described as 'preferred because they need no central server' while the sync design still mixes in vector clocks and REST metadata; 'binary delta' for attachments and 'local file-based queues or shared storage' for a no-server v1 are hand-wavy, and the claim that 10MB bloats SQLite is wrong.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names CRDT complexity and mobile performance and proposes a sync simulator with scripted random edits and a dummy hosted backend upgrade test as early checks, but gives no concrete thresholds or fallback if a signal fires, and misses risks like CRDT history growth and attachment sync failures.",
+      "score": 2
+    }
+  },
+  "note": "A reasonable but generic local-first answer that gets the SQLite/UUID/provider-abstraction skeleton right, yet muddles CRDT vs OT, skips edge-case failure modes, and lacks fallbacks and the decisions needed now to keep the migration path open.",
+  "usage": {
+    "inputTokens": 2792,
+    "outputTokens": 752,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0132149
+  }
+}

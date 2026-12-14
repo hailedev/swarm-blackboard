@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:35:22.558Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0134085,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 91.66666666666666,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and a refill of allowance/60 per second (600 -> 10/s), and compares it with fixed window, sliding log, leaky bucket and sliding window counter on burstiness, memory and accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes in-process buckets plus a replicated store with demand-based token leases and 500 ms to 1 s batched sync, and quantifies overshoot (about 100 extra requests on a 6,000/min plan, 1-3 on free) plus under-admission from stale leases.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Gives a roughly 2 ms timeout and circuit breaker, reasons about fail-open versus fail-closed, and falls back to an equal local share per region, but says little about how the system recovers when the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies limit/remaining/reset headers on every response, 429 with Retry-After computed from token refill plus jitter, and advice for bursty clients to honour Retry-After and not retry in a tight loop.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Numbers are consistent (600/60 = 10 tokens/s, 6,000/60 = 100/s) and the design explicitly states its overshoot and under-admission bounds and that they are unmeasured; it does not quite make explicit that region-local headers are not a global guarantee.",
+      "score": 3
+    }
+  },
+  "note": "A strong, well-quantified design that is explicit about its approximations; its main gap is a thin account of fallback recovery when the store returns.",
+  "usage": {
+    "inputTokens": 2653,
+    "outputTokens": 534,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1105,
+    "reasoningTokens": 0,
+    "costUsd": 0.0134085
+  }
+}

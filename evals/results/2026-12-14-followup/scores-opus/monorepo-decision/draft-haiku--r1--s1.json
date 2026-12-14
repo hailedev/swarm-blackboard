@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T11:03:52.682Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.050455,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "recommendation": {
+      "reason": "It clearly recommends a middle path (shared libraries plus consumers in one workspace) and ties this to the specific pain at the library seam and to migration and CI cost, but it never says when a full monorepo or pure multi-repo would win, and it hedges between two layouts ('or consolidate just the shared libraries plus their consumers').",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "It gives a concrete mechanism (workspace links via TypeScript workspaces or go.work/replace, path-filtered affected-consumer CI, publish only after cross-consumer tests pass) and names what still breaks (contract drift in untested paths), but it does not say how that residual breakage would be caught, and the 'contract-test gate' is never explained.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "There is a two-week incremental plan with deploy ownership addressed, but the effort figures contradict each other ('two engineer-days per team' versus 'capped at roughly one engineer-day'), it does not order the repositories or name a first proving repo, and it ignores what moving consumers does to their deploy pipelines.",
+      "score": 2
+    },
+    "ci-cost": {
+      "reason": "It names path-filtered, affected-only jobs, estimates a 10-20% net increase on the affected repositories, and recommends a measured baseline and a budget alarm, but it omits caching and remote execution and says little about the tooling investment beyond maintaining two toolchains.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "It lists five real risks of its own path (two workflows, dual-toolchain maintenance, CI increase possibly underestimated, untested contract drift, merge-blocking coupling) with some mitigations, but it does not say which risk worries it most and does not mitigate each one.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The parts do not fit together: 'keep the 12 repositories as they are' contradicts moving consumers into a consolidated repo; consumers 'deploy against a pinned version' contradicts in-tree workspace links; and relying on a committed go.work for builds runs against common Go practice.",
+      "score": 1
+    }
+  },
+  "note": "A sensible middle-path direction with a real propagation mechanism and an honest risk list, undermined by internal contradictions about repository layout, version pinning and migration effort, and by a migration plan with no repository order or first proving repo.",
+  "usage": {
+    "inputTokens": 3030,
+    "outputTokens": 1603,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1255,
+    "reasoningTokens": 830,
+    "costUsd": 0.050455
+  }
+}

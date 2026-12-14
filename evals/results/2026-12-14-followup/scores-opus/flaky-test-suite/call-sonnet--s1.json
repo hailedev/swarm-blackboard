@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:56:52.480Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.047739,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 78.57142857142857,
+  "scores": {
+    "targets": {
+      "reason": "The answer sets numeric week-six targets: flake-caused failures from ~8% to under 1.5%, median CI under 20 minutes with p90 under 25, and 80% fewer re-runs. Its baseline uses 30–60 days of CI history with per-test fail-and-pass on the same commit. It is candid that the 8% may be folklore and that the targets assume flakes are concentrated.",
+      "score": 3
+    },
+    "diagnosis": {
+      "reason": "The answer ranks tests by flake count times re-run cost. It then reproduces them in isolation, in random order and in parallel under throttling, maps each failure pattern to a cause category, and forbids changes during diagnosis. Data collection is automated by emitting JUnit results with failure message and runner ID to a shared store.",
+      "score": 3
+    },
+    "interventions": {
+      "reason": "Interventions are ordered (quarantine, fix by cause, covered retirement) with day costs, and deletions respect the coverage constraint. However, the cost summary totals 11.5–12 days against a 10-day budget. The proposed trim ('stop at the top 10 to 15') is not re-costed to show it actually fits, so the plan stops short of a clean payoff-per-effort cut.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "The answer gives several specific levers ranked by payoff: parallel stages, sharding browser tests across 3–4 runners, caching, push-versus-merge selection, API seeding, and pushing assertions down a level, with a 20-minute target. Only runner cost is flagged as a risk. The coverage risk of path-based browser-test selection is not discussed.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "The rule is concrete: automatic quarantine on a second same-commit flake within 14 days, a named owner with a 7-day SLA, a 50-clean-run return, a 30-day forced resolution, and a 20-run gate for new tests. It is enforced through a fortnightly retro review, and a feature pause is triggered if the flake rate exceeds 3% for two weeks.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Most cause-pattern claims are sound, but the numbers do not hold together. A 99.5% per-test pass rate over 30 runs cannot be measured at that resolution, since one failure gives about 96.7%. If many of 400 tests sat near 99.5% they would far exceed the 1.5% suite-level target. The budget also overruns.",
+      "score": 1
+    }
+  },
+  "note": "A strong, specific plan with good diagnosis and prevention, weakened by a per-test reliability target that is statistically inconsistent with the suite-level flake target and a cost total that does not cleanly fit the two engineer-week budget.",
+  "usage": {
+    "inputTokens": 3467,
+    "outputTokens": 1681,
+    "cacheReadTokens": 1255,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 788,
+    "costUsd": 0.047739
+  }
+}

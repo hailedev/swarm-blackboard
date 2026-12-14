@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-14T10:35:40.422Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0142625,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Specifies token bucket with capacity equal to the plan per minute and refill of plan/60 per second, then argues against fixed windows (boundary double-burst), sliding-window logs (memory), sliding-window counters (approximate), leaky bucket (rejects/queues the legit burst), and mentions GCRA.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region stores with owner-only writes, 1-second replication of counters, and proportional share allocation with a 5-point per-round cap and a 20% floor; quantifies roughly 100-300 extra requests in the worst second and 1,200 requests/min throttling on a sudden shift to a floor-share region.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Request path never calls the store, background calls use a 2 ms deadline, a circuit breaker opens on failures, regions fall back to their last agreed share (an in-memory local bucket), and queued updates are replayed on recovery; it also explains why fail-open is acceptable for free clients.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Gives RateLimit-Limit/Remaining/Reset headers, a 429 with Retry-After, jitter and exponential backoff, notes that Remaining is a regional view that lags, and advises burst clients to spread requests across the minute.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Numbers are mostly consistent (5% of 6,000 = 300/min; 1,200/min = 20/s; one token every 100 ms at 600/min), and it is explicit about what it does not guarantee (the overshoot bound depends on the cap being enforced in code, remaining lags, backend capacity is not protected). However, the claim that shares converge in one or two sync intervals contradicts the 5-point cap (moving from a 20% floor toward a needed 33%+ share takes several rounds), the stated 300-request outage bound is not clearly justified, and the 100-300 extra request overshoot figure is loosely derived.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-structured design that meets the success criteria on the algorithm, regional state, failure fallback and client-facing signals; its main weakness is internally inconsistent convergence and overshoot arithmetic around the capped share rebalancing.",
+  "usage": {
+    "inputTokens": 3346,
+    "outputTokens": 746,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0142625
+  }
+}

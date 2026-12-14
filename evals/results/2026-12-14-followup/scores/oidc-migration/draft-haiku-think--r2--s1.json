@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku-think"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:21:12.757Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0143434,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 71.42857142857143,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives a week-banded ordered sequence (staging check, verify endpoint, staff-only OIDC, hook ramp, optional bulk import, IdP default, soak) with the state after each and a flag-based rollback, but does not explicitly justify the ordering and gives a per-step rollback only for some steps.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration through the IdP hook calling a bcrypt verify endpoint, the dormant-user case (bulk import or hook still working after cutover), and retiring hashes only after the point of no return with a backup, but says little about the security implications of the window (e.g. rehash/plaintext exposure to the endpoint beyond rate limiting and shared secret).",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States a clear rule that the monolith keeps local server-side sessions created after the OIDC callback, existing sessions are untouched, and logout must end both sessions via back-channel logout; it flags password-change divergence and API clients with password grants as an open question, but does not work through session expiry mid-switch or admin accounts.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits a 13-week timeline with flag-guarded small steps for three part-timers and asserts no downtime and flag-based rollback, but gives no effort estimate per step and does not name which step is most likely to slip or buffer it.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return (deleting hashes and disabling the verify endpoint) with explicit criteria (all active accounts migrated, 60-90 days stable, sign-off, encrypted backup), a post-cutover monitoring period, and a concrete cleanup list; it places this after the quarter, which sits slightly awkwardly with the goal of ending the quarter with OIDC in control.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims about bcrypt (prefix, cost, 72-byte limit), OIDC relying party with local session, back-channel logout, and hook-based migration are sound, and it honestly caveats the dependency on IdP bcrypt import and the monolith becoming a runtime dependency of login; one wrinkle is calling the hash import a way to avoid the hook while also saying the hook path persists.",
+      "score": 3
+    }
+  },
+  "note": "A strong, well-structured plan with sound technical claims and an excellent cutover section; weakest on effort estimates and slip risk, and on dual-run edge cases like mid-switch expiry and admin accounts.",
+  "usage": {
+    "inputTokens": 2979,
+    "outputTokens": 826,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0143434
+  }
+}

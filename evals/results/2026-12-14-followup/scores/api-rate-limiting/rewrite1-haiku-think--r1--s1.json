@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:20:51.952Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0132925,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with capacity equal to the leased allowance and refill at lease/60 per second (600 tokens, 10/s), and argues against fixed window (double burst at boundary), sliding log (timestamp per request memory), leaky bucket (queuing breaks 5 ms) and sliding window counter (approximate, shared counts).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes a replicated KV store as authoritative with regions leasing demand-sized token blocks and reporting every 500 ms to 1 s, plus a regional coordinator splitting leases across nodes, and quantifies overshoot (~100 extra for a 6,000/min plan at 1 s lag, 1 to 3 for free) and under-admission from stale leases.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Request path never waits on the store, calls have a ~2 ms timeout and circuit breaker, and regions fall back to a local per-minute share (plan/3) with reasoning for fail-open; however the recovery path is only implied ('until the store recovers') and the fallback is not restored to lease mode explicitly.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies limit/remaining/reset headers on every response using IETF RateLimit fields, 429 with Retry-After equal to time to next refill plus jitter, and advises clients to pace themselves and not retry in tight loops.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Most claims are sound and the design is explicit about guarantees and unmeasured bounds, but the outage section is muddled: the 600-extra arithmetic is inconsistent with the stated bound (held lease L is already counted in the plan, so excess comes from fallback F per minute), and the free-plan 'single-region fallback of its full allowance' recommendation is unexplained.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-reasoned design that covers all four success criteria with quantified inaccuracies, with its main weakness being the confusing outage-overshoot arithmetic.",
+  "usage": {
+    "inputTokens": 3251,
+    "outputTokens": 668,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0132925
+  }
+}

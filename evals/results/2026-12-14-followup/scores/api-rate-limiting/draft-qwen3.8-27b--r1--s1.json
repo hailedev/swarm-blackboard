@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:20:23.763Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0149405,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 69.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "It names a sliding window log (with a fixed window counter fallback) and argues it against token bucket and fixed window on burstiness and boundary spikes, but the token bucket critique is wrong (a bucket sized to the quota admits a full burst), it never discusses the memory cost of logging 6,000 timestamps per client, and it gives no bucket or refill parameters.",
+      "score": 2
+    },
+    "state": {
+      "reason": "It puts Redis in each region, explains that cross-region sync writes would break the 5ms budget, and names the inaccuracy as up to 3x over-admission (1,800 req/min on a 600 plan), but there is no async sync or per-region share to bound it, and the local LRU cache is claimed to mitigate cross-region leakage when it cannot.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "It uses a circuit breaker with a 2ms threshold and falls back to an in-memory sliding window, with reasoning that availability beats accuracy, but it never says how the breaker closes or how local state re-syncs with Redis, and it states the 'open-by-default' label while describing a local limiter.",
+      "score": 2
+    },
+    "client": {
+      "reason": "It specifies 429 plus X-RateLimit-Limit/Remaining/Reset headers on every response, Retry-After, and exponential backoff with jitter, but the Retry-After formula is garbled (max(timestamps), or 0), it misplaces Retry-After in the body, and it gives no advice tailored to burst clients such as spreading scheduled jobs.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are wrong: cross-region latency of 50-150ms is called one-way, the token bucket burst critique is incorrect, a local LRU cache cannot see other regions' traffic, the 10-server fallback example is self-contradictory (6,000 vs 600), and the sliding log plus cache design is internally muddled, though the 3x regional bound and the explicit error list are reasonable.",
+      "score": 1
+    }
+  },
+  "note": "A reasonably complete answer that covers all four required areas and honestly quantifies the 3x regional over-admission, but it is weakened by a flawed token bucket argument, a mis-specified Retry-After calculation, and a fallback analysis with arithmetic and logic errors.",
+  "usage": {
+    "inputTokens": 3650,
+    "outputTokens": 753,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0149405
+  }
+}

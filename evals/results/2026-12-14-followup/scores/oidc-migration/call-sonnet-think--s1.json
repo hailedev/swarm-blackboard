@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:21:36.160Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0153534,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 85.71428571428571,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives a week-by-week sequence of six phases (foundations, hook, dark launch, provision, ramp, soak) ending with the point of no return, each with a stated rollback (flag flip, disable hook, delete tagged records) and a 'true at the end' statement, though the order is justified only lightly.",
+      "score": 3
+    },
+    "credentials": {
+      "reason": "Covers lazy migration via a bcrypt-verification hook plus optional bulk hash import, the dormant-user case (already imported, or the hook stays live and the unmigrated count tracked), and retirement via freeze, retention window and encrypted archive then delete; it discusses the hook's security (mTLS, rate limiting, no secret logging) but says little on the security implications of the dual-store window.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "States a clear rule (monolith session is the authority, both login paths create the same session row with the IdP sid stored), covers logout including end-session, password-change revocation, rollback mid-ramp and expiry skew; however, API clients, mobile clients and admin accounts are only listed in the inventory, not given handling.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits a 13-week calendar with a staff-first ramp and states scope will be cut rather than the ramp slipped, but gives no effort estimates per step and does not name a specific step as most likely to slip, only flagging the bcrypt-import unknown and hook limits as risks.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return (stopping dual-write, provider as sole password store) with an explicit go criterion (clean soak, verified backup, rehearsed drill, password-change log) and an ordered cleanup list after a 30-90 day retention window; the post-cutover monitoring is a retention window rather than a defined week of monitoring.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound: bcrypt is portable, the $2a/$2b prefix and cost factor check is apt, OIDC end-session and sid usage are right, and the rollback-after-cutover limitation is honestly stated; minor looseness remains, such as the pre-cutover dual-write of a password change to the IdP via the hook-based design, and the assumption that the provider can accept direct imports is flagged as unknown.",
+      "score": 3
+    }
+  },
+  "note": "A well-structured, honest plan that is strongest on reversibility, credential migration and cutover discipline, but thin on effort estimation for the three-person part-time team and on edge cases like API clients and admin accounts.",
+  "usage": {
+    "inputTokens": 3429,
+    "outputTokens": 837,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0153534
+  }
+}

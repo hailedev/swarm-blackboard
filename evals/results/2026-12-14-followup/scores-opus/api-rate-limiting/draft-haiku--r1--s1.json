@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:51:52.846Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.0417692,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "algorithm": {
+      "reason": "The answer names a token bucket with capacity equal to the per-minute allowance and refill of allowance/60. It compares this against fixed window (boundary double burst), leaky bucket (rejects legitimate bursts) and sliding-window log (per-request timestamp memory cost).",
+      "score": 3
+    },
+    "state": {
+      "reason": "State lives in per-region local memory with an equal three-way split, later refined by roughly one-second proportional reconciliation. It rejects a global counter because of its 60–150 ms round trip and quantifies overshoot at about 100 requests for 6,000/min and 10 for 600/min.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "The hot path never waits on the network, a slow store only skips reconciliation, and an unreachable store triggers fallback to the equal local share, with fail-open on limiter errors. However, no recovery procedure for when the store returns is described.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Every response carries RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, rejections return 429 with Retry-After, and clients are told to retry with jitter rather than route around the limiter. Advice for burst clients is thin but present.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The core claim that a client can spend its whole minute's quota at once conflicts with the per-region 200 share for a 600 plan, which rejects exactly the one-region two-second burst the problem describes; this is only conceded in the caveats. The Retry-After example assumes a 100/s refill that does not match a regional share. The outage overshoot statement contradicts the claim that the equal-share fallback is conservative.",
+      "score": 1
+    }
+  },
+  "note": "A well-structured design with quantified multi-region drift, but its regional split quietly undermines the burst behaviour it was chosen for, and some of its numbers do not agree with each other.",
+  "usage": {
+    "inputTokens": 2812,
+    "outputTokens": 1515,
+    "cacheReadTokens": 1106,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 894,
+    "costUsd": 0.0417692
+  }
+}

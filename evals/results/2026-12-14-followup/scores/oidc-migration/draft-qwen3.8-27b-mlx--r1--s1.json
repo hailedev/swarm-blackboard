@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b-mlx"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:22:11.325Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0143774,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 33.33333333333333,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven numbered steps with the state after each and rollback notes for Steps 1-5, but Step 4 is called a point of no return and then declared reversible, Step 6/7 are explicitly irreversible, and the weekly ordering is thinly justified.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "Step 1 sends bcrypt hashes to the provider on login (hook direction is backwards and 'verify or import' is vague), and dormant users are handled by an 'emergency hook' that is contradictory and ends in a possible forced reset, violating the constraint; no plan for retiring old hashes beyond a 30-day archive.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "States that the app recognizes both session types and invalidates the local session when a user logs in via the provider, plus shortening local timeout to one hour, which is a basic rule; logout, API clients, admin accounts and mid-switch expiry are not covered.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Compresses the migration into seven weeks with no per-step effort estimates for three part-time engineers, names no step likely to slip, and leaves most of the quarter unused as buffer without saying so.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Identifies Step 6 (disabling local password verification) as the point of no return with a 99%-migrated criterion and lists archiving hashes and removing code, but there is no post-cutover monitoring period and the criterion is inconsistent with the dormant-user handling.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Multiple material errors: bcrypt hashes cannot be 'sent to a migration endpoint' by a login hook the way described, the provider's lazy-migration hook calls out to the legacy store rather than receiving hashes, and Step 6 disables password checks yet relies on an 'emergency hook' to verify legacy hashes; the dormant-user claims contradict each other.",
+      "score": 0
+    }
+  },
+  "note": "The answer has a plausible week-by-week skeleton but is undermined by a misunderstood credential-migration mechanism, a self-contradictory dormant-user story that breaks the no-forced-reset constraint, and thin treatment of sessions, effort estimates and risk.",
+  "usage": {
+    "inputTokens": 3456,
+    "outputTokens": 734,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0143774
+  }
+}

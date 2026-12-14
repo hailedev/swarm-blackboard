@@ -1,0 +1,48 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:50:48.556Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.04511,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "storage": {
+      "reason": "It recommends embedded SQLite for metadata and text, with content-addressed blob files for attachments. It rejects key-value stores (no indexes), server-first databases (force a server) and flat JSON files (atomic writes and merging) for reasons tied to offline use and 10 MB attachments.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "It specifies a sequence CRDT for text, per-field last-writer-wins for title, tags and folder, immutable hashed attachments and a tombstone rule for removals. It describes a quiet dismissable banner with 'View earlier version', and covers failure modes: odd interleaving, the attachment-delete conflict, and keeping operations for long-offline devices.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "The concrete path is identical ciphertext operation batches, versioned so the hosted relay accepts every shipped format, and it names encryption-first as the decision to make now. Identity is under-specified: it never explains how a second device obtains the user-held account key without a server, and the key model is left as an open question despite being called foundational.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The parts are mostly sound, but some claims are imprecise. Keeping operations 'as long as any device might still be missing them' has no defined bound without a server, which conflicts with the per-note compaction budget. Per-note encryption weakens the promised content-hash deduplication. The CRDT gate claims a 'named fallback' it never names. iCloud Drive is listed as a shared-folder option without noting it is unavailable on Android.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "It names five risks (CRDT growth, merge surprises, attachment cost on mobile data, key loss, team capacity). Most get an early test, such as log-size measurement, dogfooding, a throttled 10 MB transfer and interrupted-file tests. Key loss and team capacity have no detection test, and the only fallback given ('adjust the CRDT or add compaction') covers just two risks.",
+      "score": 2
+    }
+  },
+  "note": "A strong, specific design whose main gaps are how device identity and keys are distributed without a server, a few imprecise claims, and fallbacks missing for most risks.",
+  "usage": {
+    "inputTokens": 3297,
+    "outputTokens": 1585,
+    "cacheReadTokens": 1110,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 862,
+    "costUsd": 0.04511
+  }
+}

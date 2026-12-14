@@ -1,0 +1,52 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:21:28.702Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0159114,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 78.57142857142857,
+  "scores": {
+    "sequencing": {
+      "reason": "The answer gives a week-by-week sequence (weeks 1-2 through 12-13) with a stated state after each step and a flag/config rollback, ending with IdP as default login; however, per-step reversal is stated mostly in aggregate ('each step is reversible because legacy hashes are never altered') and the ordering is justified only briefly, with the final point of no return falling after the quarter.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes lazy migration through the IdP hook verifying against the monolith's bcrypt endpoint, optional bulk import by copying hashes, the dormant-user tail kept alive by the hook, a password-change freeze to prevent divergence, and retirement of hashes at the point of no return with an encrypted backup, though it says little about the security risk of the long window (verify endpoint exposure, plaintext passwords passing through the hook).",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "It gives a clear rule (the monolith keeps its local server-side session, the OIDC callback creates it, existing sessions are untouched) and logout via back-channel to both, but the edge cases are thin: API clients with password grants are only an open question, and expiry mid-switch and admin accounts are barely handled.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "The staged flag-guarded plan with a staff pilot, load test, and defined rollback thresholds plausibly fits three part-time engineers, and the point of no return is deliberately placed after the quarter, but there is no effort estimate per step and no step is named as most likely to slip or buffered (only a caveat about bcrypt import support).",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It defines the point of no return (deleting hashes and disabling the verify endpoint) with explicit criteria (all active accounts migrated, 60-90 days stable, written sign-off, encrypted backup), plus a cleanup list and monitoring thresholds, but the post-cutover monitoring is not framed as a week-after watch and the 60-90 day soak is longer than the quarter.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and precise (bcrypt 72-byte limit, hash prefix and cost factor check, back-channel logout where supported, IdP session lifetime matching, support resets propagated via admin API), with candid caveats about IdP bcrypt support and the hook making the monolith a runtime dependency; minor looseness remains, such as the contradictory claim that bulk import lets the IdP verify without the monolith while 'the hook remains the path' for dormant users.",
+      "score": 3
+    }
+  },
+  "note": "A technically sound and well-reasoned plan, strongest on credential migration and the point-of-no-return criteria, but weaker on effort estimation, slippage planning, and dual-run edge cases like API clients and admin accounts.",
+  "usage": {
+    "inputTokens": 3238,
+    "outputTokens": 931,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0159114
+  }
+}

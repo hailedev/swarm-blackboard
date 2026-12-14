@@ -1,0 +1,52 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:37:10.296Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0158554,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 90.47619047619048,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives week-banded steps (1-2 gate, 2-4 seams, 4-6 import/pilot, 6-9 cohort cutover, 9-11 soak and freeze, 12 cleanup) with an explicit end state for the early steps, flag-based reversal for each, and a justified ordering (e.g., do not route cohorts until write-back sync is live), though later steps' end states are thinner.",
+      "score": 3
+    },
+    "credentials": {
+      "reason": "Covers bulk bcrypt import with a hook fallback for rejected hashes, dormant users handled by import so no action is needed, and retirement via frozen hashes kept for a retention window then deleted, with security notes on export handling; it does not really analyse the security implications of leaving the lazy-migration window open.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "States a clear rule (monolith local session stays authoritative, created after OIDC login, lifetime capped by IdP), covers logout via RP-initiated and back-channel, and handles mobile, API tokens, internal tools, and third-party keys; admin accounts and mid-switch expiry get only brief treatment (staff pilot, lifetime cap).",
+      "score": 3
+    },
+    "constraints": {
+      "reason": "Fits 11-12 weeks of part-time work with week-banded estimates and names the bcrypt-acceptance gate as the main schedule risk with a stated slip of several weeks, but gives no per-step engineer effort and does not explicitly buffer the step most likely to slip.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Defines the point of no return precisely (monolith stops being credential source of truth), gives a three-part criterion (two weeks clean at 100%, zero hook dependence, freeze plus snapshot), and a detailed cleanup list; however the post-cutover monitoring window is the same soak before the freeze rather than a week of monitoring after it.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "OIDC, bcrypt and session claims are sound, and it precisely flags limits: 72-byte truncation, hash prefix and cost compatibility, the password-change rollback caveat, and the sync write-back requirement; one slightly loose point is whether an IdP post-change hook can reliably emit a bcrypt hash back, which it hedges rather than overclaims.",
+      "score": 3
+    }
+  },
+  "note": "A strong, realistic plan that is explicit about the one place the one-hour reversibility breaks (IdP password changes) and fixes it with write-back sync; it is weaker on per-engineer effort estimates and on a dedicated post-cutover monitoring period.",
+  "usage": {
+    "inputTokens": 3570,
+    "outputTokens": 859,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0158554
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T11:00:10.213Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.0412272,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 96.96969696969697,
+  "scores": {
+    "schedule": {
+      "reason": "Each class gets a period tied to its purpose: application logs 30 days for debugging, raw infrastructure IPs 30 days for security monitoring, narrow audit logs 13 months for security and accountability, backups 35 days for disaster recovery. Each also gets minimisation steps: no free text by default, hashed identifiers, truncated or salted IPs, and narrow audit fields.",
+      "score": 3
+    },
+    "deletion": {
+      "reason": "It relies on backup expiry plus a deletion ledger replayed after any restore, and admits a tenant cannot be surgically removed from a snapshot, giving a worst case of roughly 30+35 days. It ties practice to contract wording by requiring the backup residual period and the audit-log exception to be written into the contract or a DPA amendment.",
+      "score": 3
+    },
+    "enforcement": {
+      "reason": "It names concrete per-store mechanisms: object-store lifecycle policies, per-index retention on the log platform, retention set in the backup service, an append-only audit bucket, and IaC under review. It proves they ran with monthly config snapshots, an automated oldest-record check that alerts and keeps its output, and a per-tenant deletion ledger with counts.",
+      "score": 3
+    },
+    "gdpr": {
+      "reason": "Storage limitation, minimisation, Art. 32, accountability, the Art. 28 processor role and 28(3)(g), the Art. 17 versus contract distinction and Breyer on IPs are all used correctly. It has an explicit 'not claimed' list, says it is not legal advice, and flags US and sector rules as open; the only weakness is that the lawful basis for audit logs is left loosely as 'likely legitimate interests' without saying the company would be a controller for that processing.",
+      "score": 3
+    },
+    "fit": {
+      "reason": "It uses built-in platform features rather than heavy tooling, and a single named engineer runs a short monthly review, which suits six people. However, it does not name an owner for each mechanism, and it does not sequence a smallest defensible first version.",
+      "score": 2
+    }
+  },
+  "note": "This is a precise, well-hedged policy that fully meets the substantive criteria; it falls short only on assigning owners per mechanism and phasing the work for a small team.",
+  "usage": {
+    "inputTokens": 3426,
+    "outputTokens": 1365,
+    "cacheReadTokens": 1116,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 636,
+    "costUsd": 0.0412272
+  }
+}

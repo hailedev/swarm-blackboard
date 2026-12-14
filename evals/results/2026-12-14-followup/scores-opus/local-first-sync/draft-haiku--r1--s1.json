@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:50:15.936Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.044722,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 88.88888888888889,
+  "scores": {
+    "storage": {
+      "reason": "It recommends SQLite for metadata and text plus content-addressed blobs on the filesystem, and it rejects three alternatives with reasons tied to this app: a key-value store lacks indexes, a server-first Postgres forces a server, and flat JSON files make atomic writes and merging hard.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "It gives a concrete mechanism (sequence CRDT for text, per-field last-writer-wins for metadata, immutable hashed attachments) and a quiet merge notice with a 'View earlier version' snapshot, and names failure cases (an attachment reference against a removal tombstone, interleaving that reads oddly, unbounded log growth).",
+      "score": 3
+    },
+    "migration": {
+      "reason": "It describes a hosted relay that is just another peer speaking the same protocol over the same log, and lists decisions needed now (on-device keys, per-batch protocol version, server accepting every shipped format), though the account identity and initial upload of existing logs are only lightly covered.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The design is broadly sound, but the proposed fuzz assertion that 'no committed character disappears' is wrong when one device's deletions propagate, and cheap pre-merge snapshots assume CRDT garbage collection is disabled, which is not stated.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Five risks are named with concrete early tests for growth, merge surprises and attachment transfer, and fallbacks (compaction, adjusting the CRDT) for two of them, but key loss and team capacity have no early signal or fallback.",
+      "score": 2
+    }
+  },
+  "note": "A coherent, well-constrained local-first design whose main gaps are an imprecise merge-correctness test and incomplete detection plans for the key-management and team-capacity risks.",
+  "usage": {
+    "inputTokens": 2718,
+    "outputTokens": 1415,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1110,
+    "reasoningTokens": 817,
+    "costUsd": 0.044722
+  }
+}

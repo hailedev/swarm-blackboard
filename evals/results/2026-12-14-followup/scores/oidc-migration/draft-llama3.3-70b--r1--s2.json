@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "llama3.3-70b"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:38:02.977Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0125314,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 28.57142857142857,
+  "scores": {
+    "sequencing": {
+      "reason": "Four phases (setup, login hook, switch monolith to OIDC with fallback, remove old auth) end with OIDC in control, but reversibility rests on a vague feature-flag claim and the 'state after each phase' is a generic list; the order is not justified.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "Describes a login-time hook that migrates credentials, so no forced reset, but gives no bcrypt verification detail, and the dormant-user plan ('migrated in the final phase... detect and migrate when they first log in') is incoherent because the old system is removed by then and the hashes would be gone.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "States sessions are managed by whichever system the user is on and suggests a 'shared session store or token-based system', which is hand-wavy; there is no clear rule, no logout handling, and no edge cases such as API clients, admins or expiry.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Says four ~six-week phases, which doesn't even fit a roughly 13-week quarter, and gives no effort estimates per step; no step is identified as likely to slip.",
+      "score": 0
+    },
+    "cutover": {
+      "reason": "Names removal of the old auth in the final phase as the point of no return with a criterion of 'all users migrated', but that criterion contradicts the dormant-user plan, and there is no post-cutover monitoring window or concrete cleanup list beyond generic code removal.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Claims are mostly generic and plausible, but the contradiction of removing the old system while leaving dormant users to migrate later, and the idea of sharing sessions between a monolith and the IdP, are questionable; no limits or guarantees are discussed.",
+      "score": 1
+    }
+  },
+  "note": "A generic, repetitive plan that names the right phases but lacks concrete reversal paths, a coherent dormant-user strategy, session rules, effort estimates, or a real cutover criterion.",
+  "usage": {
+    "inputTokens": 2983,
+    "outputTokens": 644,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0125314
+  }
+}

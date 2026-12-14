@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:18:19.040Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0159025,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 88.88888888888889,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite in WAL mode with CRDT op log plus content-addressed blobs, and rejects syncing the SQLite file, platform-only sync (CloudKit), and server-authoritative queues for reasons tied to offline use, cross-platform paid service, 10 MB attachments, and a no-server start.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Explains deterministic CRDT merge, the no-modal 'merged from 2 devices' indicator plus history view, and covers failure areas: attachment delete-vs-edit kept and flagged, rich-text merge oddities, interleaving; it does not address devices offline for weeks (log growth/compaction is only mentioned under risks) or delete-vs-edit of the note itself.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Concrete path: the on-device op log is the same format, client adds relay URL and credentials, uploads existing ops on first connect, user sees only 'sync on'; also says to version the operation schema from day one, add version fields, and decide encryption/key management before launch.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound (immutable files avoid 'conflicted copy' problems, OT needs a sequencer, content-addressed blobs converge, Automerge/Loro exist) and it is precise about the 1 MB chunking and rich-text limits, though the user-owned folder transport as a first-release sync path is somewhat dubious and the 'merges cleanly' claim is slightly overconfident.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Lists five risks (log growth, key loss, surprising merges, team capacity, folder transport edge cases) with concrete early tests (50,000-edit benchmark, property-based convergence tests, 30-tester beta, recovery drill, delayed/reordered delivery tests), but gives only a snapshot-compaction fallback for log growth and no fallbacks for the others.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-tied-to-constraints answer that is excellent on storage, conflicts and migration, and slightly weaker on explicit fallbacks for its risk signals and on the long-offline case.",
+  "usage": {
+    "inputTokens": 2985,
+    "outputTokens": 716,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1109,
+    "reasoningTokens": 0,
+    "costUsd": 0.0159025
+  }
+}

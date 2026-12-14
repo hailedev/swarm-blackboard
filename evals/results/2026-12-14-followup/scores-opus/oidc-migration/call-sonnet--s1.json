@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:54:51.097Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.049395,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.95238095238095,
+  "scores": {
+    "sequencing": {
+      "reason": "Six dated steps run from dark integration to staff to a sticky 1/5/25% canary, then full rollout, sweep and cutover; each has a 'True afterwards' state and a flag-based rollback, and the order is justified by risk (dark first, staff before customers).",
+      "score": 3
+    },
+    "credentials": {
+      "reason": "It describes a login-time hook that verifies bcrypt and lets the provider rehash, offers bulk bcrypt import or an indefinitely kept hook for dormant users, retires hashes through a write freeze, backup and dropping the column last, and covers window security (rate-limited hook, no password logging, fail closed).",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "There is a clear rule: all sessions stay monolith-issued and are tagged with the path that created them, existing sessions survive, and logout is local until RP-initiated logout once the provider is authoritative; but session expiry mid-switch is not discussed and API clients are explicitly deferred rather than handled.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Week ranges are given per step with no downtime and flag reversion in minutes, and Step 4 is named as the likeliest to slip, but no explicit buffer is allocated and week 12 is already tightly packed.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "The point of no return is defined as the provider being the sole password authority with hashes deleted, reached via a one-week write freeze, a backup and a multi-day hold, followed by a concrete cleanup list; the criterion ('clean hold') lacks measurable thresholds such as a migrated percentage or error rate.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Claims about bcrypt import, hooks and RP-initiated logout are sound and it is candid about limits, but routing password changes to the provider for migrated users makes the monolith hashes stale, so flipping the flag back in Step 4 would not cleanly restore those users despite the claim that the stores never diverge.",
+      "score": 2
+    }
+  },
+  "note": "This is a well-ordered, flag-driven lazy migration plan with good attention to dormant users and cleanup, weakened by thin dual-run edge cases, no explicit schedule buffer, and a rollback gap around password changes made after migration.",
+  "usage": {
+    "inputTokens": 3161,
+    "outputTokens": 1825,
+    "cacheReadTokens": 1255,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 1083,
+    "costUsd": 0.049395
+  }
+}

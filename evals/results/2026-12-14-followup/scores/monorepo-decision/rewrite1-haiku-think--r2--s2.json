@@ -1,0 +1,52 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-14T10:47:44.988Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0142014,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 83.33333333333334,
+  "scores": {
+    "recommendation": {
+      "reason": "Clear middle-path recommendation (libraries into one repo, services stay separate) with reasons tied to the company (pain concentrated in three libraries, one-sprint limit, tooling burden), and it names a condition to revisit a full monorepo after six months of CI data, though that condition is vague rather than a sharp trigger.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "Gives a concrete mechanism: fan-out job on library PRs that links the candidate build into each consumer (pnpm workspace link, go.work replace), runs the full consumer suite, blocks merge, publishes only when green; it also names what still breaks (workspace-vs-published resolution differences, weak consumer tests) and a published-version smoke test to catch it.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Two-week incremental plan with two rotating engineers in week one and half-day canary PRs per team in week two, with an effort estimate and explicit deploy ownership; but it gives no ordering of libraries/consumers and does not name a first consumer or library that proves the approach.",
+      "score": 2
+    },
+    "ci-cost": {
+      "reason": "Specific techniques (fan-out only for consumers of the changed library, affected-graph tooling for TS, changed-module detection for Go, build caches) and illustrative arithmetic (about 50 min per change, about 200 per month) with the honest direction (library minutes up, consumer flat); it also notes tooling ownership at about a tenth of an engineer, though the tooling build risk is only lightly treated.",
+      "score": 3
+    },
+    "honesty": {
+      "reason": "Lists real risks of its own path (shared gate blocked by flaky suites, workspace-vs-publish divergence, semver discipline, version sprawl, ongoing tooling owner, unmeasured benefit) each with a mitigation, but does not single out the one risk the author worries about most.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Technically sound and precise about limits: go.work replace is local, pnpm workspace linking differs from published resolution, and weak consumer tests give false safety; the migration effort claim is slightly optimistic (the week-one scope is dense, and the 'two and a half team-days' figure is loosely derived), but nothing is materially wrong.",
+      "score": 3
+    }
+  },
+  "note": "A well-reasoned middle-path answer with a concrete fan-out mechanism, honest CI arithmetic, and real risks; its main gaps are the lack of a repository order/first proving case in the migration and no explicit single biggest worry.",
+  "usage": {
+    "inputTokens": 2893,
+    "outputTokens": 829,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0142014
+  }
+}

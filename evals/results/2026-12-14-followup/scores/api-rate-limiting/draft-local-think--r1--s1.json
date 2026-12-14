@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:20:11.257Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0136085,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 50,
+  "scores": {
+    "algorithm": {
+      "reason": "Names sliding window log and compares it with fixed window and token bucket, but the argument against token buckets is wrong (a bucket sized to the per-minute quota admits a full-minute burst), no bucket size or refill parameters are given, and the claim that a sliding log avoids per-request storage overhead contradicts the stated eight KB per customer log.",
+      "score": 1
+    },
+    "state": {
+      "reason": "Describes a three-layer design (local ring buffers, regional coordinator, global store) with 500 ms async sync and quantifies overshoot, but the layers are muddled (a fetch to the coordinator on a local miss threatens the 5 ms budget) and the quantification is internally inconsistent.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Specifies an optimistic local-only mode with a 20% margin, local ring buffer fallback and background reconciliation on recovery, but gives no timeout value tied to the 5 ms budget and does not reason about fail-open versus fail-closed; the 'rolling back inflated counters' recovery is vague.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Lists X-RateLimit-Limit, -Remaining, -Reset, Retry-After on a 429 with Retry-After computed from the oldest entry in the window, and mentions backoff, though advice specifically for burst clients (such as pacing a scheduled job) is thin.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Several claims break: it says token buckets penalize full-minute bursts (false), 1% of 6,000 is 60 not 50, 'thirty excess requests for free accounts' exceeds half of a 60-request quota, 'three hundred' for high tier contradicts earlier numbers, and 500 ms sync with a 20% permissive fallback while still claiming accuracy bounds is loosely reasoned.",
+      "score": 0
+    }
+  },
+  "note": "The answer is well organized and covers all four requested areas with headers and a fallback, but its core algorithmic argument is wrong and its overshoot numbers are inconsistent, undermining trust in the design.",
+  "usage": {
+    "inputTokens": 3329,
+    "outputTokens": 684,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0136085
+  }
+}

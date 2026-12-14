@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:20:57.824Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0133205,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and refill rate allowance/60, and compares it against fixed windows (boundary doubling), sliding-window logs (memory cost at 6,000 req/min), sliding-window counters (approximate), leaky bucket (wrong for bursts) and GCRA.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region stores with owner-only writes, 1-second background replication, summed global usage, proportional shares with a 20 percent floor, and quantifies both over-admission (100-300 extra requests in the worst second) and under-admission (floor-share throttling of about 100 req/min for 1-2 seconds).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Request path never calls the store, background calls use a 2 ms deadline, a circuit breaker opens and regions enforce their last agreed share from memory, and queued consumption is replayed on recovery, with quantified worst-case overshoot (about 1,200 extra requests per minute on the largest plan).",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit, Remaining and Reset headers, notes that Remaining is a regional view lagging by about a sync interval, gives Retry-After on 429 as a floor, advises jitter and exponential backoff, and tells scheduled jobs to spread requests rather than burst.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and explicit about guarantees (regional lag, outage overshoot, and a note that quota limiting does not protect backend capacity), but some details are shaky: the 6,000/min floor example mixes 100 req/min with 20 req/s, which is inconsistent, and the outage overshoot reasoning is loose about the 20 percent step.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-reasoned design with a local-first request path, quantified inaccuracy in both normal and degraded modes, and a complete client contract, marred only by a couple of inconsistent numeric examples in the share-floor and outage-overshoot analysis.",
+  "usage": {
+    "inputTokens": 3160,
+    "outputTokens": 689,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0133205
+  }
+}

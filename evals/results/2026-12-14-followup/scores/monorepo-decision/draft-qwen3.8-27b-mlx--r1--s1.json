@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b-mlx"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:31:57.049Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0128694,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.38095238095239,
+  "scores": {
+    "recommendation": {
+      "reason": "It clearly recommends a 'middle path' (shared libraries plus direct consumers in a monorepo with remote caching) and ties it to the propagation, deploy-ownership and CI-cost constraints, but it never states when full monorepo or staying multi-repo would be the better choice, and it is internally muddled about whether everything or only shared libs move.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "It gives a real mechanism (dependency-graph detection of impacted consumers, tests run in the same CI run, no version bump), but it never covers what still breaks, such as consumers outside the monorepo or already-deployed services, or how that gets caught.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "It gives a two-week phased plan and says deploy pipelines stay team-owned, but 'Week 1 / Week 2' fits poorly with a one-sprint total stop, the claim that 'remaining repos migrate in parallel without pausing feature work' is unsupported, there is no effort estimate, and no repo order or proof-point beyond the shared libs and direct consumers.",
+      "score": 1
+    },
+    "ci-cost": {
+      "reason": "It names remote caching and affected-target execution and gives numbers (5,000 to 3,000 minutes/day, $500/month cache), but those figures are invented with no basis, and it understates the tooling investment and risk of adopting Bazel or Nx across Go and TypeScript.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "It lists toolchain complexity, cache infrastructure cost and team friction with brief mitigations, but the risks are downplayed ('negligible', 'manageable'), it never names the one it worries about most, and it ignores real issues like CI blast radius, repo-wide breakage, and history and permissions migration.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Claims about affected-graph CI and remote caching are broadly right, but there are questionable parts: the monorepo build 'never fails due to other teams' code' contradicts atomic cross-consumer testing, 'built once and consumed as a local artifact' is vague about team-owned deploys, and caching alone doesn't guarantee a 40% saving.",
+      "score": 1
+    }
+  },
+  "note": "A readable answer that picks a direction and gives a plausible propagation mechanism, but its migration plan, invented CI numbers and shallow risk section are thin, and it contains a few internal inconsistencies.",
+  "usage": {
+    "inputTokens": 2402,
+    "outputTokens": 794,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0128694
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:51:06.900Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.049242,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "storage": {
+      "reason": "It recommends embedded SQLite holding Automerge/Yjs document BLOBs, with an ops table, denormalised list and FTS5 tables, and content-addressed attachment files. It rejects LWW SQLite (loses offline text), OT (needs a central server), whole-file snapshots and Realm (vendor sync lock-in), all for reasons tied to the offline, no-server constraints.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "It names CRDT character merge as the mechanism and describes what the user sees: a merged-from-two-devices indicator plus a 30-day prior-version snapshot. It also covers the failure cases explicitly: a causal-clock delete-versus-edit rule with a restore banner, and both attachment files kept when each side replaced it.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "The path is concrete: the hosted endpoint accepts the same segment and entry format, (device id, counter) makes delivery idempotent, and the first sync behaves like adding a second laptop. It also says what must be decided now: a stable device id, a monotonic counter and a version field in every record.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The parts exist and fit together, but some claims are loose. A folder-transport reader that 'requests re-send on the next exchange' has no obvious channel to make that request. 'No text disappears' overlooks one device deleting a span the other was editing. Limits such as Yjs/Automerge runtimes on mobile or document size bounds are not pinned down.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Each of five risks gets an early test and most get a fallback: synthetic-history benchmarks with compaction, replaying old segments against the version field, beta transfer instrumentation with separate blob sync, and a demand-based trigger for the hosted service. The 'users distrust merges' risk relies on a lagging signal (support tickets) rather than an early test.",
+      "score": 3
+    }
+  },
+  "note": "A strong, constraint-aware design with a clean migration story, held back mainly by a few imprecise technical claims about the folder transport and about what CRDT merging guarantees.",
+  "usage": {
+    "inputTokens": 3255,
+    "outputTokens": 1800,
+    "cacheReadTokens": 1110,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 1099,
+    "costUsd": 0.049242
+  }
+}

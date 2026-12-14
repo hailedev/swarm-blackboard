@@ -1,0 +1,52 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:21:19.996Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0162354,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 83.33333333333334,
+  "scores": {
+    "sequencing": {
+      "reason": "The plan runs weeks 1-2 discovery, 2-4 seams, 4-6 bulk import and pilot, 6-9 cohort cutover, then soak and point of no return, with an end state after most steps and flag-flip rollback justified (e.g. 'switching the flag off, which takes minutes'); the reversal path for the build-seams step and the order rationale are thin.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Bulk import of bcrypt hashes with a hook fallback means dormant users migrate with no action, failed-hash users migrate on next login, and hash export is flagged as sensitive with frozen hashes retained then deleted; however it treats hook-based lazy migration as a fallback rather than the primary route and gives limited analysis of the security window.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "The monolith's session cookie stays authoritative with a local session recording IdP subject and expiry, logout is local plus RP-initiated, back-channel logout is tested before 25%, and session lifetime is capped by the IdP's; it also covers mobile PKCE, API tokens, internal tools and third-party keys, but session expiry mid-switch and admin accounts are not specifically addressed.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "It states 11-12 weeks of part-time work and names the bcrypt-acceptance go/no-go gate as the thing that would push the timeline out by several weeks, but gives no per-step effort estimate and no explicit buffer.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "The point of no return is defined as the monolith ceasing to be the credential source of truth, reached via two weeks at 100% with no rollback incidents, reconciliation, a write freeze and snapshot, with a detailed cleanup list (hash retention then deletion, endpoint/hook removal, secret rotation, field drops); post-cutover monitoring is only implied by the soak before the freeze rather than a week after.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "It is accurate and precise about limits: it flags that IdP bcrypt import support ($2a/$2b prefix, cost, 72-byte limit) must be confirmed, recognises that IdP password changes break local hash rollback and designs a write-back sync with a stated exception, and uses PKCE and back-channel logout correctly; the claim that the IdP's password-change event can write bcrypt hashes back is plausible but assumed.",
+      "score": 3
+    }
+  },
+  "note": "A strong, honest plan that surfaces the rollback-versus-password-change tension and a hard go/no-go gate, though it lacks per-step effort estimates and some dual-run edge cases such as admin accounts and mid-switch expiry.",
+  "usage": {
+    "inputTokens": 3570,
+    "outputTokens": 897,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0162354
+  }
+}

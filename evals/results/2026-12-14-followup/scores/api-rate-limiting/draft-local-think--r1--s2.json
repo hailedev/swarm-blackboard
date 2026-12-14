@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:35:57.785Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0138585,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.888888888888886,
+  "scores": {
+    "algorithm": {
+      "reason": "Names sliding window log and compares it to fixed windows and token buckets, but the burstiness argument is wrong (it claims token buckets penalize two-second bursts, when a bucket sized to the minute quota permits exactly that), no bucket size or refill parameters are given, and the memory discussion contradicts itself (calls the log's storage excessive, then adopts it).",
+      "score": 2
+    },
+    "state": {
+      "reason": "Describes a three-layer design (local ring buffers, regional coordinator, global store) with 500 ms async sync, and names over-admission during the sync interval with specific numbers, though the layering and 'consistent hashing rings per region' are muddled and a miss on the local path would imply a cross-node fetch.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Chooses fail-open with a local-only mode and 20% margin and says reconciliation runs afterward, but gives no timeout meeting the 5 ms budget, and 'rolling back inflated local counters' is vague; the fallback is local ring buffers rather than a clearly specified in-memory bucket with a recovery story.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Specifies X-RateLimit-Limit/Remaining/Reset, 429 with Retry-After computed from the oldest request in the window, and mentions exponential backoff, but gives little actual advice for burst clients beyond a loose claim that backoff aligns with job schedules.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Several claims are inconsistent: 'roughly 1%' overshoot is stated as 'up to fifty' for 6,000/min and later 'three hundred' for high-tier; 500 ms of 60 requests/min is nowhere near 30 excess for free accounts; sliding log is called both the right fit and too storage-heavy; 8 KB per window is plausible only for ~6,000 timestamps but is not derived. It does openly list what it does not guarantee.",
+      "score": 1
+    }
+  },
+  "note": "A structurally complete answer that covers all four areas and is candid about trade-offs, but its core algorithm argument is flawed and its overshoot numbers are internally inconsistent.",
+  "usage": {
+    "inputTokens": 3329,
+    "outputTokens": 709,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0138585
+  }
+}

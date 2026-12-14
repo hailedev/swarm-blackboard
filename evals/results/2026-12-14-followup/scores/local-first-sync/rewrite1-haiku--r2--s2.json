@@ -1,0 +1,48 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-14T10:35:17.222Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0131069,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 88.88888888888889,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite with CRDT blob docs, an ops table, a denormalised list table, FTS5, and content-addressed filesystem attachments, and rejects LWW SQLite (loses offline text), OT (needs a server), snapshot files (manual conflicts) and Realm (vendor lock-in) with reasons tied to no-server, text-loss and ownership constraints.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Explains Automerge/Yjs merge of concurrent inserts, a merged-from-two-devices indicator with 30-day prior snapshot, an explicit edit-beats-delete rule with a Keep/Delete-again banner, and both-files-kept for attachment conflicts; it does not really address failure of weeks-offline divergence or interleaved same-character merge quality, though it covers deletes and attachments.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Gives a concrete path: stable device id, monotonic counter and version field from day one, folder/peer transport now, then an opt-in account whose endpoint accepts the same log with (device id, counter) idempotency so existing logs upload without conversion, and it states what to build in now.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The parts fit (SQLite+FTS5, Automerge/Yjs, content-addressed blobs, per-device append logs with atomic rename) and limits like CRDT history growth are named, but it never says how a device bootstraps from the log or what the 'ops table' holds alongside native CRDT updates, and it glosses over Automerge/Yjs mobile bindings; sound overall with minor gaps.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Lists five risks (document growth, log format break, user trust in merges, attachment stalls, hosted-service cost) each with a concrete early test or signal and some mitigation like compaction and separate blob sync, but fallbacks if a signal fires are only partly specified.",
+      "score": 2
+    }
+  },
+  "note": "A thorough, constraint-aware answer that is strongest on storage, conflict behaviour and migration design, and slightly weaker on fallbacks and a few technical specifics.",
+  "usage": {
+    "inputTokens": 2943,
+    "outputTokens": 711,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0131069
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:22:26.911Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0159894,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "sequencing": {
+      "reason": "The plan gives ordered week-ranges with an end state for most phases (e.g., 'nothing user-facing has changed', 'rollback is turning the flag off') and a reason for ordering (gate first, then flag-based RP, then hook, ramp, flip), but several steps lack an explicit reversal path (the Weeks 5-6 hook step has none and Weeks 1-2 relies on being non-user-facing) and the flip's reversibility is hedged.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes a just-in-time migration hook that verifies the bcrypt hash at login, treats dormant users via notice email and a reset-on-next-login fallback, hardens the endpoint as a credential oracle, and discusses hash retirement (read-only retention then drop) and stale-hash risk, though it contradicts itself by saying the reset is 'the one user-visible reset' while the constraint forbids forced resets.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "States a clear rule (monolith server-side session remains authority, created in the OIDC callback), logout ends both sessions, password change invalidates via back-channel logout or session-version, and sessions are revocable from one admin action; it does not address API clients' tokens beyond inventorying them, expiry mid-switch, or admin accounts specifically.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Phases are laid out in a week-by-week schedule that plausibly fits a quarter and uses flags for sub-hour rollback, but there is no per-step effort estimate for three part-time engineers and no named step most likely to slip with a buffer, apart from the provider-capability gate.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines a criterion (90% of ~36,000 migrated, hook error rate at baseline two weeks, tested restore), distinguishes the flip from the true point of no return, lists cleanup (remove form, delete bcrypt code and endpoint, purge hook, rotate secret, close flags, drop column), and monitors for a billing cycle; the post-cutover monitoring is vague and the plan's design of the point of no return is somewhat muddled.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Core claims about JIT migration, OIDC callback sessions, back-channel logout and bcrypt verification are sound and it flags the provider-capability risk; however, it describes the IdP as calling the monolith for verification then 'creating the account with the verified credential' loosely, and the reset-for-dormant-users default effectively violates the stated no-forced-reset constraint, which is a notable inconsistency.",
+      "score": 2
+    }
+  },
+  "note": "A solid, security-aware strangler plan with a good JIT hook design and a well-reasoned point of no return, weakened by the forced reset for dormant users contradicting the constraint, thin reversal stories per step, and no effort estimates or slip buffer.",
+  "usage": {
+    "inputTokens": 3162,
+    "outputTokens": 954,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0159894
+  }
+}

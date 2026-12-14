@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:19:58.864Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0129285,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket implemented as GCRA with explicit parameters (bucket = plan quota, refill quota/60, e.g. 600 tokens at 10/s, free 60 at 1/s) and compares against fixed window, sliding log (memory proportional to quota), sliding counter, and leaky bucket (queueing latency).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Per-region Redis with full local bucket plus async exchange of max-merged consumption counters every 250-500 ms, with quantified error: up to 3x (1,800 vs 600) in the lag window, 3x under partition, and the rejected static 1/3 split justified.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "3 ms deadline fits the 5 ms budget, fail-open reasoned, circuit breaker with probes, an in-memory per-node fallback bucket with stated sizing (quota/nodes x2), and recovery when the breaker closes; Redis flush also handled.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit/Remaining/Reset/Policy headers, 429 with JSON body and Retry-After rounded up, notes Remaining is an estimate, and gives burst-client advice on jitter, honoring Retry-After and spreading jobs.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and consistent (2x first-minute bound, 100 req/s hot-key point, Redis TIME for clock skew, max-merge idempotence), and it explicitly states what it does not guarantee; the claim that sliding-window log would not be cheaper is slightly loose but not wrong.",
+      "score": 3
+    }
+  },
+  "note": "A thorough design that meets every success criterion, with quantified inaccuracy, a latency-budgeted failure path, and honest open questions about tier-level guarantees.",
+  "usage": {
+    "inputTokens": 3349,
+    "outputTokens": 612,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0129285
+  }
+}

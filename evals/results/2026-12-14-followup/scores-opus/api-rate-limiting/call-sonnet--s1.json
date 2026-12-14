@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:48:07.073Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.043402,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 88.88888888888889,
+  "scores": {
+    "algorithm": {
+      "reason": "It names a token bucket with capacity equal to the minute quota and a refill of quota/60 per second (600 tokens at 10/s). It compares this on burstiness with fixed window (2x at boundaries), sliding-window counter and leaky bucket, and on memory with the sliding-window log (up to 6,000 entries).",
+      "score": 3
+    },
+    "state": {
+      "reason": "State lives in per-region Redis behind an in-process cache, with per-region allocations rebalanced asynchronously every 1–2 s. A global store is rejected for its cross-region latency, and both error directions are quantified: roughly 10–20 or 100–200 requests of overshoot per sync interval, and false 429s after about 200 requests in a one-region burst.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "It fails open on a 2 ms timeout, justified by the no-takedown requirement. A circuit breaker skips the store for a few seconds, a coarse per-instance in-memory fallback limits abusers, and fail-open rate is alerted on.",
+      "score": 3
+    },
+    "client": {
+      "reason": "It specifies RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers, plus 429 with a jittered Retry-After and a machine-readable body. It explicitly documents that a full-quota burst is allowed and that clients should back off with jitter.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "There is a concrete internal contradiction: the answer says cross-region round trips take tens to over 100 ms, yet proposes a synchronous 2 ms-bounded borrow from a peer region, which would almost always time out. The 'up to 3x' versus '2–3%' overshoot reasoning is also muddled when allocations sum to the quota.",
+      "score": 1
+    }
+  },
+  "note": "A thorough, well-structured design that meets every success criterion, undermined mainly by an infeasible synchronous cross-region borrow within 2 ms and a loosely argued overshoot bound.",
+  "usage": {
+    "inputTokens": 3403,
+    "outputTokens": 1213,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1106,
+    "reasoningTokens": 556,
+    "costUsd": 0.043402
+  }
+}

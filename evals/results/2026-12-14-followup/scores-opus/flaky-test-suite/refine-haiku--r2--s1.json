@@ -1,0 +1,52 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:56:15.318Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.049963,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 73.80952380952381,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric six-week targets: flake rate under 2% of runs, median under 25 min, p90 under 35 min and 80% fewer re-runs. The week-one baseline, however, comes from run-level CI history plus per-test logging added only from then on, not per-test pass rates over N runs. The caveats about the budget being tight do not say which targets the 10 days can realistically reach.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It tags past fail-then-pass tests by cause (timing, shared state and order dependence via randomised and isolated runs, clock and random data, external services, runner exhaustion, product races). It reproduces each candidate with 50x loops and ranks by frequency times merge blockage. A per-test CI result log and automatic flagging collect the data.",
+      "score": 3
+    },
+    "interventions": {
+      "reason": "Interventions are ordered and costed (quarantine 0.5, top-ten fixes 2.5, infra 1, speed-ups 2, rule 0.5, diagnosis 3.5), totalling exactly 10 days, and moving duplicated end-to-end tests to nightly is explicitly deferred. The ordering is by damage rather than payoff per effort, and 2.5 days for ten root-cause fixes plus free deletion review is optimistic with zero slack.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It names specific levers: browser sharding into 4–6 jobs, unit-first fail-fast, dependency and artefact caching, single scoped retries, a deferred nightly move, and a critical-path focus. The expected effect is only qualitative ('largest single gain', 'substantially'), and the only lever whose risk is discussed is retries.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It gives a five-day fix-or-quarantine window with an issue owner and no indefinite quarantine, automatic flake counting, a 2% threshold that triggers fix-before-features, and repeated-run gating for new tests. It never names who enforces the weekly review or the threshold.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The claims are generally sound (explicit waits over sleeps, sharding only helping if the critical path shrinks, retries masking regressions). However, the flake rate is defined as the share of failing runs that pass on re-run and then equated with 8% of all runs, and the repeated runs for new tests add CI time without acknowledgement.",
+      "score": 2
+    }
+  },
+  "note": "A well-structured, budget-conscious plan with strong diagnosis; it is weaker on quantified speed-up effects, on per-test baselining, and on naming who enforces the prevention rule.",
+  "usage": {
+    "inputTokens": 3303,
+    "outputTokens": 1825,
+    "cacheReadTokens": 1255,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 957,
+    "costUsd": 0.049963
+  }
+}

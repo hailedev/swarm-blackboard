@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "local"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:20:05.012Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0132825,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.77777777777778,
+  "scores": {
+    "algorithm": {
+      "reason": "Names Sliding Window Log and compares it to Token Bucket on burstiness, but the argument is wrong (Token Bucket with capacity equal to the quota also permits the whole-minute burst, and 'tokens not pre-filled due to lag' is not a real property), and it states no bucket size or refill parameters and only later mentions memory cost.",
+      "score": 1
+    },
+    "state": {
+      "reason": "Proposes a globally replicated Redis Cluster/DynamoDB with a timestamp list per API key and names replication-lag over-admission, even giving a ~1.6% figure for free tier; but a synchronous cross-region read cannot fit a 5ms budget, the over-admission is only vaguely quantified ('burst size plus a small margin'), and the 'globally consistent' store claim contradicts the stale-replica discussion.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Specifies fail-open with a circuit breaker opening at 2ms timeout and a local cache fallback, with reasoning about availability over accuracy; but it never describes an actual local in-memory bucket enforcing limits or how the system recovers/re-closes the circuit, and the 'last known good cache' is just stale state.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Provides X-RateLimit-Limit, Remaining and Reset headers, a 429 with Retry-After, and exponential backoff with jitter, but gives no specific advice for bursty clients such as spreading scheduled jobs or honoring the reset boundary.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: Token Bucket is mischaracterized as rejecting bursts, a 100ms local cache of a sliding-window count for a shared quota is dubious, a 2ms timeout for a cross-region store is unrealistic, 'divergence is minor (milliseconds)' conflicts with the bursty admission window, and the answer does honestly admit unbounded inaccuracy during failure.",
+      "score": 1
+    }
+  },
+  "note": "A readable, complete-looking design with honest caveats, but the central algorithm argument is flawed and the latency story for a cross-region log store does not hold up against the 5ms constraint.",
+  "usage": {
+    "inputTokens": 2971,
+    "outputTokens": 723,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0132825
+  }
+}

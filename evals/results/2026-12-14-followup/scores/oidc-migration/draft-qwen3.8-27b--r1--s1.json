@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:22:04.923Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0146114,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "sequencing": {
+      "reason": "Four phases are laid out in order with the state after each and a general feature-flag rollback, but reversal is asserted for the whole plan rather than per step, the ordering is only loosely justified, and Phase 2 (monolith issuing OIDC tokens) is muddled.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It offers a login-time sync with a fallback and a bulk bcrypt import for dormant users, but it has the mechanism backwards (monolith pushes plaintext to the IdP rather than the IdP calling a hook), proposes 'update the credential' on every login, and never says how old hashes are retired or discusses the security implications of the window.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "It describes mapping IdP user IDs to monolith sessions and a dual-session state, but gives no clear rule for which system owns a session, nothing on logout, session expiry mid-switch, API clients or admin accounts.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "A 6-8 week timeline is claimed with a percentage rollout, but there is no effort estimate per step, no reference to three part-time engineers, and no step named as likely to slip or buffered; the plan only uses about 8 of 13 weeks without saying why.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "A point of no return is named with a criterion (100% of active users have authenticated via the IdP) and a cleanup list, but the criterion is unrealistic for dormant users, there is no post-cutover monitoring period, and the plan itself contradicts whether the point is crossed in Phase 4 or never.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: the monolith forwarding plaintext passwords to an IdP 'migration endpoint' inverts how login-time migration hooks work, 'OIDC-compliant migration hook' is not a thing, the IdP falling back to the monolith's endpoint is hand-waved, the claim that IdPs 'only support plaintext' is dubious, and Phase 4 contradicts itself on irreversibility.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable-looking phased outline that gets the lazy-migration plus bulk-import idea roughly right, but it has the hook direction wrong, is thin on sessions and effort estimates, and contradicts itself on reversibility and the point of no return.",
+  "usage": {
+    "inputTokens": 3363,
+    "outputTokens": 776,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0146114
+  }
+}

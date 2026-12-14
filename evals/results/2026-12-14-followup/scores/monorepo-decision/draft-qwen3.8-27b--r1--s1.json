@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:31:50.135Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.014275399999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 50,
+  "scores": {
+    "recommendation": {
+      "reason": "Clearly recommends a middle path (monorepo for the three shared libraries only) and ties it to the stated pain (async versioning/publishing, not repo count) and avoiding bottlenecks for unrelated domains, but never states the condition under which full monorepo or staying multi-repo would win.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "Gives a mechanism (atomic merge, platform CI running consumer contract/integration tests pre-merge) but fails to explain how consumers living in the nine untouched repos are tested inside the platform repo, and claims propagation is 'instantaneous and atomic' without saying what still breaks.",
+      "score": 1
+    },
+    "migration": {
+      "reason": "Plan is vague and internally inconsistent: it says to copy consumer test suites into the platform repo and have old repos' CI 'fetch code from the platform repo' without explaining how services actually consume the libraries post-move, and gives no repo order or first proof-point; deploy ownership is only asserted ('not giving up team-owned deploys').",
+      "score": 1
+    },
+    "ci-cost": {
+      "reason": "Names specific techniques (remote caching, path filtering, shared compiled artifacts) and says minutes should drop, but the claims are loose (e.g., 'not rebuilding the same shared code') and it ignores that running consumer tests on every library change could increase minutes, and gives no estimate or tooling-cost discussion.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "Lists real risks of its own path (platform repo as bottleneck, flaky CI hurting five teams, tooling learning curve, dead-code maintenance of old repos), with a few mitigations like choosing Turborepo/Nx over Bazel, but does not name the single risk it worries about most.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims don't fit together: it says Turborepo/Nx can handle a mixed TypeScript+Go build graph (Nx/Turborepo are JS-centric), asserts consumer tests can run in the platform repo without the consumer code, and calls independent versioning 'a bug'; plus it claims zero stopped work for nine repos while the consumers still need rewiring.",
+      "score": 1
+    }
+  },
+  "note": "A clear, readable middle-path recommendation that addresses all four asks at a high level, but the mechanism for consumer validation, the migration mechanics, and some tooling claims are underspecified or shaky.",
+  "usage": {
+    "inputTokens": 3095,
+    "outputTokens": 796,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.014275399999999999
+  }
+}

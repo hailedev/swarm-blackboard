@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:46:16.025Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.017617,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 85.71428571428571,
+  "scores": {
+    "recommendation": {
+      "reason": "Clearly recommends moving only the three shared libraries into one monorepo and names deciding reasons tied to the company (pain concentrated in three libraries, one-sprint limit, team-owned deploys), and says a fuller consolidation should be reconsidered if product repos start suffering the same propagation problem.",
+      "score": 3
+    },
+    "propagation": {
+      "reason": "Gives a concrete mechanism: pre-merge CI that runs consumer suites against the library branch head via local link/replace, plus automated per-package publishing and Renovate bump PRs within hours; it also notes residual version skew and dependence on consumer test quality, though how late breakage after a consumer upgrade is caught is only partly covered.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Day-by-day incremental plan (days 1-2 import with history, days 3-5 per-team consumer jobs, two weeks parallel publishing before archiving) with deploy ownership explicitly kept; however it does not order the repositories or name which library/consumer proves the approach first, and the 'one platform engineer' effort claim is thin.",
+      "score": 2
+    },
+    "ci-cost": {
+      "reason": "Names path filters, dependency and Go build caching, and a nightly-verification fallback, and gives a hedged 15-30% estimate of increased library CI minutes with a measure-first step; it does not describe the tooling investment needed (e.g. affected-graph tooling) or its risk in depth.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "Lists real risks of its own path (monorepo contention, two release pipelines, Go subdirectory tagging, weak consumer test suites, persistent version skew, permanent half-measure) with some mitigations like CODEOWNERS and review SLA, but never singles out the one risk the author worries most about.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Technical claims hold up: Go subdirectory modules need path-prefixed tags like libs/parser/v1.4.0, changesets for TS, replace directives for local linking, Renovate grouped bumps; it is careful about limits such as gate quality depending on consumer tests, though the claim that Renovate lag is 'hours' and the one-sprint effort are optimistic.",
+      "score": 3
+    }
+  },
+  "note": "A well-argued, internally consistent middle-path answer with a real propagation mechanism and honest caveats; its main gaps are repository ordering and first proof point in the migration, and a shallower treatment of CI tooling investment.",
+  "usage": {
+    "inputTokens": 3166,
+    "outputTokens": 815,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1254,
+    "reasoningTokens": 0,
+    "costUsd": 0.017617
+  }
+}

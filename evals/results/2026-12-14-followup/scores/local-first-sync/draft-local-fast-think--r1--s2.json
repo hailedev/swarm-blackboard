@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:34:45.125Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0141109,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "storage": {
+      "reason": "Recommends Automerge documents plus UUID-referenced attachment files with SQLite only as a local index/FTS, and rejects SQL-only (loses text under LWW), Realm/managed DBs (need a server, violating the no-server constraint), and flat JSON (cannot reconcile offline paragraph edits), so rejections are tied to the offline and no-server constraints.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Gives a concrete mechanism (CRDT merge with unique insertion IDs, no conflict markers, append-only for simultaneous attachments, history/undo notification) but the failure analysis is thin: it never addresses delete-vs-edit, weeks-offline divergence, or attachment replacement, and the 'logically contradictory text' notification is hand-wavy since a CRDT cannot detect semantic contradiction.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Concrete path: same Automerge payloads and blobs uploaded on first authentication, no format change, background upload with no export or re-import; but it does not say what to decide now (stable document/device IDs, identity before accounts, doc schema versioning, blob hashing) to keep the path open.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains material technical errors: Automerge uses change hashes/heads rather than vector clocks, its documents are binary rather than 'JSON payloads', WebRTC/Bluetooth peer-to-peer sync on phones is asserted without addressing NAT/signaling (which needs a server) or platform limits, 'compaction once acknowledged across all devices' is poorly defined for a CRDT, and 'formatting changes' guarantees are overclaimed.",
+      "score": 1
+    },
+    "risks": {
+      "reason": "Names three risks (CRDT bloat, large-attachment sync, effort within six months) each with a concrete early test such as randomized 10k-op scripts, throttled-network trials and multi-device usability sessions, but gives no explicit fallback if a signal fires beyond vague scope adjustment, and the usability test is a weak detector for the effort risk.",
+      "score": 2
+    }
+  },
+  "note": "A well-structured and mostly responsive answer with a strong storage rationale and usable risk tests, but weakened by technical inaccuracies (vector clocks, JSON payloads, unexamined P2P transport) and shallow conflict failure modes and migration prerequisites.",
+  "usage": {
+    "inputTokens": 3030,
+    "outputTokens": 794,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0141109
+  }
+}

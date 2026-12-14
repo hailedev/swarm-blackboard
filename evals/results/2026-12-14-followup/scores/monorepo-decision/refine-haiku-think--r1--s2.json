@@ -1,0 +1,52 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:46:31.480Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0173494,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 85.71428571428571,
+  "scores": {
+    "recommendation": {
+      "reason": "Clear recommendation (monorepo only for the three libraries, nine product repos stay separate, plus a consumer-verification gate) with reasons tied to this company: the pain is concentrated in three libraries, a full monorepo would force a single build graph and cross-team merge queue in one sprint, and it conflicts with team-owned deploys; it also states a reconsideration condition (if product repos start suffering the same propagation problem), though the condition under which the other option wins is only sketched.",
+      "score": 3
+    },
+    "propagation": {
+      "reason": "Gives a concrete mechanism (pre-merge CI that builds each consumer against the library branch via link/replace, apidiff and declaration diffs forcing the full consumer matrix, changesets/Go subdirectory tags, Renovate grouped bumps) and explicitly covers what still breaks (behavioural breaks with intact signatures, version skew) and how it is caught (consumer suites, nightly matrix with publish gated on its result).",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Day-by-day plan within about one sprint (import with history, vanity module paths, release pipelines, pilot consumer per language on day five as a go/no-go, then about 4 team-hours per team), deploy ownership explicitly unchanged, parallel publishing for two weeks before archiving; the proving pilot is named, but the order in which the three libraries are moved is not specified.",
+      "score": 2
+    },
+    "ci-cost": {
+      "reason": "Names path filters, dependency and Go build caching, and fewer reruns, and gives an estimation formula (sum of consumer suite minutes times change frequency) with the honest statement that no figure is known; however it does not state a direction with magnitude and the tooling investment and its risk are only lightly covered.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "Lists real risks of its own path (coordination point and merge contention, two release pipelines, Go tagging pitfalls, weak or flaky consumer suites, cross-repo token surface, version skew, becoming a permanent half-measure) with mitigations such as CODEOWNERS, review SLA and nightly gating, but does not single out the one risk the author worries most about.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Technical claims are sound and precise: Go subdirectory modules need libs/parser/v1.4.0-style tags, import paths change on move and a vanity domain avoids that, apidiff and declaration diffs for API surface, changesets and Renovate usage, and it is explicit that signature checks do not catch behavioural breaks; minor looseness is that a Go replace-based cross-repo build and the vanity domain setup are only briefly described.",
+      "score": 3
+    }
+  },
+  "note": "A well-grounded, honest middle-path answer with a concrete propagation mechanism, a feasible incremental plan and candid caveats on unmeasured CI cost; it falls short of the top marks on repository ordering, a quantified CI direction and a single named top risk.",
+  "usage": {
+    "inputTokens": 3742,
+    "outputTokens": 974,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0173494
+  }
+}

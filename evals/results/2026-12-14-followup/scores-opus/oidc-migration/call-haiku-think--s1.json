@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:54:30.054Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.048699,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 76.19047619047619,
+  "scores": {
+    "sequencing": {
+      "reason": "The answer gives a week-by-week sequence (spike, flagged OIDC path, shadow and pilot, bulk import, 10/50/100% ramp, freeze, point of no return, cleanup) with a 'State afterwards' line and a flag-flip reversal for each, and justifies building the hook and import before any user-facing change.",
+      "score": 3
+    },
+    "credentials": {
+      "reason": "It describes a non-destructive bulk import of bcrypt hashes with a login-time hook fallback, covers dormant users through the import, and retires hashes by archiving them encrypted and then dropping the column; on security it covers disabled-account propagation and hash drift, but not the handling of exported hashes in transit or the lack of a deadline for hook-only accounts.",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "It sets a clear rule that the monolith stays the session authority after the OIDC callback and explains the separate provider session and end-session logout, but API clients appear only as an open caveat, and session expiry mid-switch and admin accounts are not covered.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "The weekly timeline plausibly fits a quarter with no downtime, but it gives no effort estimates for three part-time engineers and does not name or buffer the step most likely to slip.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Week 12 is named as the point of no return, reached only after a week at 100% with no unresolved incidents, a rehearsed sub-hour rollback and written sign-off, followed by 30 days of stability and a concrete decommission list (local login code, hash column, hook, flags, legacy sessions, audit logging).",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Once logins and password changes move to the provider in weeks 8–10, local hashes go stale for anyone who changes a password, so the claim that reverting before week 12 is 'simply flipping routing back' does not hold and the real point of no return comes earlier than stated; running the hook in 'shadow mode' is also loosely specified.",
+      "score": 1
+    }
+  },
+  "note": "A well-structured, reversible staged plan with strong cutover and credential handling, weakened by having no effort estimates and an internal inconsistency about when rollback stops being a simple routing flip.",
+  "usage": {
+    "inputTokens": 2937,
+    "outputTokens": 1835,
+    "cacheReadTokens": 1255,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 1096,
+    "costUsd": 0.048699
+  }
+}

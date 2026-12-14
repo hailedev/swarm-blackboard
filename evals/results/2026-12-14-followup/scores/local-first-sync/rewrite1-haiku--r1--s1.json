@@ -1,0 +1,48 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:19:20.229Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0140549,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite for text/metadata plus content-addressed filesystem blobs, and rejects a pure key-value store (no queryable indexes), server-first DB with sync wrapper (forces a server), and flat JSON files (atomic writes/merging), tied to offline-first, 10 MB attachments, and no-server constraints.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Describes a sequence CRDT for text, per-field LWW for metadata, immutable attachments, the quiet 'merged both versions' notice with 'View earlier version', and failure points including delete-vs-reference tombstones, interleaving surprises, and log growth; offline-for-weeks is only implicitly covered via compaction and retention windows.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Same operation-log data model ships in release one and syncs later; the hosted relay is just another peer storing the same ciphertext ops, protocol versioning keeps old clients working, and the answer explicitly says key model, checkpoint retention and transport must be decided now to keep the path open.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and the parts fit together (SQLite + blobs, Yjs/Automerge-style CRDT, content-hash batches, E2E relay), with precise limits like no server-side search and recovery-phrase tradeoffs, and it flags CRDT library maturity per platform as unverified; a minor stretch is that CRDT compaction and checkpoints interplay is described loosely and shared-folder sync via third-party tools is optimistic.",
+      "score": 3
+    },
+    "risks": {
+      "reason": "Names five risks (log growth, merge surprises, mobile attachment cost, key loss, team capacity/transport edge cases) with concrete early tests like fuzz merging, log-size measurement, dogfooding, throttled transfer and interrupted-file tests, but gives only a vague fallback ('adjust the text CRDT or add compaction') rather than a fallback per risk.",
+      "score": 2
+    }
+  },
+  "note": "A strong, specific and internally consistent answer that covers storage, merge behaviour, a no-migration hosted path and early risk tests, with the main gap being explicit fallbacks for each risk signal.",
+  "usage": {
+    "inputTokens": 3292,
+    "outputTokens": 736,
+    "cacheReadTokens": 1109,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0140549
+  }
+}

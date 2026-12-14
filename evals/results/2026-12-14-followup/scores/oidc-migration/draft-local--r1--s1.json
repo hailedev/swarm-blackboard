@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "local"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:21:43.311Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.015335399999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 33.33333333333333,
+  "scores": {
+    "sequencing": {
+      "reason": "Six phases are laid out in order, but the reversal story is only given for Phases One and Three; Phase Four is called 'rollback-capable' without a mechanism and Phase Five is irreversible. There are no timelines, and the order is not justified (e.g. Phase Three says users 'already migrated in Phase One' when only logged-in users were migrated).",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "It describes lazy migration at login (verify bcrypt locally, create the IdP user via the hook) and the dormant-user case, but it contradicts itself: Phase Three claims the IdP 'now holds the migrated bcrypt hash' for everyone, and Phase Five deletes the hashes while dormant users still depend on them. Hash retirement is not coherently planned and the security window is not discussed.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "There is a rule that a session valid in either store is accepted, plus mirroring between stores. The mirroring of sessions between a server-side session store and an OIDC IdP is muddled, logout is never addressed, and API clients, admin accounts and mid-switch expiry are not covered.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "It mentions no effort estimates, no staffing or part-time fit and no slip risk. The only gesture at the constraints is a note that the deletion window 'doesn't require downtime', and the one-hour reversibility is not demonstrated beyond a flag toggle.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "It names deleting local password hashes as the point of no return with a criterion ('100% of active sessions mapped', hook working) and lists cleanup items plus a one-to-two-week stabilization period. However, the criterion is flawed because dormant users are still unmigrated at that point, so the deletion would strand them, and the monitoring plan is thin.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "There are material errors. Deleting hashes while relying on a lazy migration hook that reads those hashes is self-defeating; the claim that the IdP holds the bcrypt hash or provides 'first-login update' without breaking verification is hand-waved; a 'commented-out' code path is not a sound rollback; and the claim that Phase Two ensures all sessions are mirrored is not credible.",
+      "score": 0
+    }
+  },
+  "note": "The plan has a plausible overall shape (dual-auth, flagged rollout, lazy migration, cleanup), but it is internally inconsistent about dormant users and hash deletion, and it neglects effort estimates, logout and API clients.",
+  "usage": {
+    "inputTokens": 3395,
+    "outputTokens": 842,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.015335399999999999
+  }
+}

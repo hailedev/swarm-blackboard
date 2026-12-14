@@ -1,0 +1,52 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:32:22.560Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.016699400000000003,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 78.57142857142857,
+  "scores": {
+    "recommendation": {
+      "reason": "Clear middle-path recommendation (monorepo only for the three libraries) with reasons tied to the company: pain is concentrated in the libraries, a full monorepo would force cross-language tooling and a merge queue within one sprint and conflict with team deploys, while process-only fixes leave validation after publish; the condition for switching is only weakly stated (reconsider fuller consolidation if product repos start suffering the same problem).",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "Gives a concrete mechanism: pre-merge CI checks out each consumer at head with local link/replace, runs their suites, plus automated per-package publishing and Renovate bumps within hours; it also names what still breaks (behavioural breaks with intact signatures) and catches via apidiff/d.ts diffing, full-matrix triggers and a nightly run.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "Day-by-day plan within one sprint, with pilot consumers per language, parallel publishing before archiving old repos, and deploy ownership explicitly unchanged; but it is inconsistent about stopped feature work (platform engineer's whole sprint vs 'only' that engineer) and never says which library moves first or which repo proves the approach, only a pilot consumer per language.",
+      "score": 2
+    },
+    "ci-cost": {
+      "reason": "Names specific techniques (path filters, Go/dependency caching, nightly fallback, removing reruns) and estimates direction and magnitude (+15-30% on library pipelines, review after a quarter), but the tooling investment and its risk are not really costed and the estimate is explicitly unanchored.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "Lists real risks of its own path (merge contention at a shared coordination point, two release pipelines, Go tagging pitfalls, thin or flaky consumer suites, token surface, version skew, permanent half-measure), with mitigations such as CODEOWNERS, the nightly fallback and a measurement step; it names CI cost as the 'most important caveat' but never singles out one risk as the main worry.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Technical claims hold: Go subdirectory modules need path-prefixed tags like libs/parser/v1.4.0, apidiff for Go, d.ts diffing, changesets, Renovate grouping, replace directives; it is precise about what the gate does not guarantee (behavioural breaks, copied code, thin suites), with a minor looseness in how the cross-repo gate ties to the 'one sprint' accounting.",
+      "score": 3
+    }
+  },
+  "note": "A well-argued, technically sound middle-path answer with a strong propagation mechanism and honest limits; it is weaker on CI-cost tooling investment, on naming the first repo that proves the approach, and on an unambiguous effort accounting for the one-sprint budget.",
+  "usage": {
+    "inputTokens": 3602,
+    "outputTokens": 937,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.016699400000000003
+  }
+}

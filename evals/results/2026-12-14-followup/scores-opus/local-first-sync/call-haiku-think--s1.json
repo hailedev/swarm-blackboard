@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "call",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:51:24.822Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.042638,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "storage": {
+      "reason": "It recommends SQLite as the source of truth with attachments as content-addressed files on disk. It rejects blobs inside the database or CRDT because 10 MB files bloat every sync, and rejects a cloud-primary store because it makes the server load-bearing, both tied to the offline and attachment constraints.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "It describes CRDT merging for text, per-field last-writer-wins with a hybrid logical clock for metadata, hash-keyed attachments, delete-versus-edit handling with a 30-day trash, and a quiet 'merged from two devices' notice with one-tap restore. It also names interleaved same-sentence edits as the failure case, though it does not address long offline periods or acknowledge that metadata last-writer-wins silently drops one edit.",
+      "score": 3
+    },
+    "migration": {
+      "reason": "The path is concrete: a versioned operation-log format from release one, a user-folder sync target as a test bed, and a first hosted sync that uploads the log and missing blobs by hash. It names decisions to make now (format versioning, a library-independent envelope, encryption), but never addresses user or account identity for linking devices to the hosted service.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The parts fit together and the benchmark limits are specific, but some claims are loose. Saying OT requires a central server is an overstatement. 'The server merges them into its replica' conflicts with the end-to-end encryption option it raises, since an encrypted server cannot read content to merge it. Running a separate operation log alongside Automerge's own history duplicates state without saying why.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Each risk has a concrete early test with a threshold: 5x storage growth, 200 ms merge on a 50 KB note, restore-action counts in a beta, and a randomized two-device harness. Fallbacks when a signal fires are vague ('a rethink of compaction') or missing, for example for merge latency.",
+      "score": 2
+    }
+  },
+  "note": "A coherent, constraint-aware design with measurable risk tests, held back by unaddressed account identity, a tension between end-to-end encryption and server-side merging, and thin fallback plans.",
+  "usage": {
+    "inputTokens": 2474,
+    "outputTokens": 1626,
+    "cacheReadTokens": 1110,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 903,
+    "costUsd": 0.042638
+  }
+}

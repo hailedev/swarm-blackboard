@@ -1,0 +1,52 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:22:34.683Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0145034,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 54.761904761904766,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven ordered steps with weeks, an end-state per step and rollback stated for Steps 1-3 (delete client, disable hook, revert flag), but Steps 4-7 have weaker or no explicit reversal paths and the ordering is only loosely justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes the lazy login-time hook verifying bcrypt then storing the provider's own hash, plus a bulk pass creating 'needs migration' users for dormant accounts, and the security notes (no password logging, rate limiting, idempotency) are good, but the dormant-user end state is a forced recovery-flow password reset after the point of no return, which contradicts the no-forced-reset constraint.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "Gives a clear rule (monolith session authoritative, provider session advisory), logout that ends the provider session, and introspection with a 60s cache and fail-closed/fail-open policy, but mentions mobile clients and admin accounts only as uncovered open items.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Admits that only Steps 1-4 likely fit the quarter and Steps 5-7 may spill over, which is honest but means the plan does not fit the constraint; there is no per-step effort estimate and no named slip-risk step with a buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return with explicit criteria (four weeks of logins, two weeks dark, verified restorable backup), a cleanup list and two weeks of post-cleanup monitoring, but the dormant-user reset rule violates the no-forced-reset requirement and dropping the hash table beyond recovery is inconsistent with the hour-reversibility ethos.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The OIDC, hook, bcrypt and introspection claims are broadly sound and the answer flags the key uncertainty about whether the provider stores its own hash, but it is internally inconsistent (hashes 'dropped beyond recovery' vs. archived backup, forced reset vs. the stated no-reset constraint) and introspection on every request is an odd fit for opaque monolith sessions.",
+      "score": 2
+    }
+  },
+  "note": "A competent, specific plan with good lazy-migration and dual-session detail, undermined by a dormant-user policy that forces resets and by only partially fitting the one-quarter constraint.",
+  "usage": {
+    "inputTokens": 3224,
+    "outputTokens": 793,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0145034
+  }
+}

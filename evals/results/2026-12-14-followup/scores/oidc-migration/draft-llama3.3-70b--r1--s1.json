@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "llama3.3-70b"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:22:18.379Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0136714,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 33.33333333333333,
+  "scores": {
+    "sequencing": {
+      "reason": "Four phases (IdP setup, login hook, monolith redirect with fallback, remove old auth) end with OIDC in control, but reversibility is a single generic feature-flag claim and the final removal phase is not reversible; the state after each phase is a vague restatement and the order is not justified.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "Describes a login-time hook that migrates credentials, which is the right shape, but never says it verifies the bcrypt hash before creating the IdP user, and the dormant-user handling is incoherent: 'migrated in the final phase' contradicts needing credentials at first login after the old system is removed, so dormant users would be locked out or reset; hash retirement and security of the window are not covered.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "States that migrated users' sessions belong to the provider and unmigrated users' to the monolith, but then proposes a shared session store or token validation without choosing; there is no logout behaviour, no mid-switch expiry, no API clients, and no admin accounts.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Four six-week phases is plausible in shape (and arithmetically exceeds the quarter), with no effort estimates per step, no identification of the step likely to slip, and no buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Names removal of the old auth system in the final phase as the point of no return with a criterion of 'all users migrated' verified by tests, but that criterion is unrealistic for dormant users, there is no post-cutover monitoring window with a duration, and the cleanup list is generic (remove code, update config).",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Largely generic and not wrong in terms of OIDC, but internally inconsistent: it requires all users migrated before removal while also saying dormant users migrate after removal, and it asserts every phase is reversible while the final phase deletes the fallback; no precision about bcrypt verification or what the IdP hook can and cannot do.",
+      "score": 1
+    }
+  },
+  "note": "A generic, repetitive outline that gets the broad shape (lazy migration hook, fallback flag, final removal) but lacks the specifics, reversibility per step, dormant-user and session handling, and effort estimates the problem demands, and contains a contradiction about dormant users at cutover.",
+  "usage": {
+    "inputTokens": 2983,
+    "outputTokens": 758,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0136714
+  }
+}

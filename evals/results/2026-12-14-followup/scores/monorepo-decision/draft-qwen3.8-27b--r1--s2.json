@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:47:06.504Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0140054,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "recommendation": {
+      "reason": "It clearly recommends a middle path (extract only the three shared libraries into a `platform` monorepo) and ties it to the stated pain (async versioning/publishing, not repo count) and to avoiding bottlenecks across unrelated domains, but it never states the condition under which full monorepo or staying multi-repo would win.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "It gives a mechanism (no publish cycle, same-commit atomic change, platform CI running consumer integration/contract tests pre-merge), but the nine consumer services live in other repos, so the claim that propagation is 'instantaneous and atomic' to them is inconsistent, and it never says what still breaks or how that is caught.",
+      "score": 1
+    },
+    "migration": {
+      "reason": "It scopes work to one sprint for the engineers touching the libraries only, leaves the other nine repos untouched and mentions deploy ownership, but it hand-waves the hard part ('old repos fetch code from platform' or 'thin wrappers'), gives no effort estimate, repo order, or first-proof repo.",
+      "score": 1
+    },
+    "ci-cost": {
+      "reason": "It names remote caching, incremental builds and path filtering with a stated direction (fewer minutes), but offers no estimate of magnitude and ignores that running consumer test suites in platform CI adds minutes, and that cross-repo caching is largely moot with only three libraries in the new repo.",
+      "score": 1
+    },
+    "honesty": {
+      "reason": "It lists real risks of its own path (platform repo as bottleneck, flaky/slow CI, tooling learning curve, maintaining old repos in transition) with some mitigation like choosing Turborepo/Nx over Bazel, but it does not name the single risk the author worries about most and downplays others.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The central design is internally contradictory: consumer services stay in their own repos yet are said to be validated atomically against library changes; copying consumer test suites into platform creates drift, and old repos fetching from platform is unexplained; the claim that independent versioning was 'a bug' is overstated.",
+      "score": 1
+    }
+  },
+  "note": "A clear and readable middle-path recommendation, but its core mechanism does not actually fit its own scope (consumers stay outside the monorepo), leaving the propagation, migration and CI-cost claims shaky.",
+  "usage": {
+    "inputTokens": 3095,
+    "outputTokens": 769,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0140054
+  }
+}

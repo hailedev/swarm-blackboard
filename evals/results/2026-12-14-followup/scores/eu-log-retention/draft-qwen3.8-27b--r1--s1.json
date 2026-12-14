@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:26:45.259Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0142675,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 54.54545454545454,
+  "scores": {
+    "schedule": {
+      "reason": "Gives periods per class (90d app/infra logs, 12mo audit, 90d backups) with purpose-based reasons (troubleshooting, security requirement, RPO), but the intro's 'four-tier' claim lumps app and infra logs together, and minimisation within classes is only gestured at (audit logs 'less likely' to hold free text) with no pseudonymisation, scrubbing of free text, or IP truncation.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "Notices the conflict and proposes logical deletion plus a 'deletion override' flag, but deleting one customer's data from daily backup files is unexplained and implausible, leaves backups and logs holding data up to 90 days, and dismisses this as 'not covered by the contractual definition' rather than aligning contract wording with practice (no per-tenant keys, no delete-on-restore, no contract amendment).",
+      "score": 1
+    },
+    "enforcement": {
+      "reason": "Names a job scheduler, cron job for backups, and WHERE created_at clauses, with job execution logs (start/end, records deleted, exit status) in a separate immutable bucket reviewed monthly; mechanisms are generic rather than per store (no S3 lifecycle rules or log-platform TTLs), and the proof covers only job runs, not verified absence of data.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "Correctly cites storage limitation Art 5(1)(e), purpose limitation, accountability Art 5(2), treats IPs as personal data, and disclaims legal advice, but omits controller/processor roles (central for a B2B SaaS), lawful basis, and data subject requests, and its 'common/standard industry practice' justification for keeping data past the promise is weak.",
+      "score": 2
+    },
+    "fit": {
+      "reason": "Relies on simple cron jobs and a monthly review by 'the security team', which suits six engineers, but no owner is named per mechanism, the backup deletion override is not realistic for a small team, and there is no minimum-viable-first phasing.",
+      "score": 1
+    }
+  },
+  "note": "Competent on schedule, GDPR basics and enforcement evidence, but the weakest point is the core task: the 30-day deletion promise is hand-waved with an implausible per-customer backup purge and a legalistic redefinition of 'customer data' instead of a workable mechanism or contract alignment.",
+  "usage": {
+    "inputTokens": 3188,
+    "outputTokens": 778,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0142675
+  }
+}

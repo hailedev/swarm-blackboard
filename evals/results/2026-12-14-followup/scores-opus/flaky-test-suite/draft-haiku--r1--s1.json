@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:55:13.494Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.063583,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 73.80952380952381,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric week-six targets: flaky-failure rate from about 8 % to at most 2 % (stretch under 1 %) and p90 pipeline time to about 25 minutes. It also builds the baseline from 60–90 days of CI history with per-test failure counts. It does not honestly assess whether two engineer-weeks, with only 0.25 week of CI work, can actually reach 25 minutes, and it blurs 'share of failing runs that are flaky' with 'flaky failures as a share of all runs'.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It ranks tests by flake count from history and re-runs the top ~40 in loops of 50–100 on isolated agents and under load. It classifies each into named cause categories (shared state, timing, async races, external dependencies, resource contention) and collects the data automatically via CI export or a script over the job API.",
+      "score": 3
+    },
+    "interventions": {
+      "reason": "Interventions are ordered with explicit costs (quarantine 0.1, shared state 0.4, timing 0.3, stubbing 0.2, rebalancing 0.1) and justified by payoff, and the caveats say what to cut first. However, the costs sum to 1.1 weeks against a stated 1.0-week fix allocation, and fixing all shared-state isolation in 0.4 week is optimistic.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It names several specific levers: parallel stages with a unit-test gate, duration-based browser sharding, lockfile-keyed caching, and affected-test selection on pull requests with the full suite on main and nightly. It gives only an aggregate expected effect, does not discuss the risk of each lever, omits job-scoped retries, and double-counts sharding between the fix and CI budgets.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It provides a concrete mechanism: quarantine within one day, fix or remove within one week, a 2 % rolling-window alert, 20 repeated runs before merging new tests, a rotating owner, and 10 % of sprint capacity. It does not say what happens when the alert fires or a deadline is missed.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Claims about flakiness causes and CI tooling are sound, and the caveats about product race conditions and quarantine risk are good. There are a few slips: the 'formally removed within one week' rule risks breaching the deletion constraint, the flake-metric definitions are muddled, and the 25-minute target on a 0.25-week CI budget is unsupported.",
+      "score": 2
+    }
+  },
+  "note": "This is a well-structured, diagnosis-first plan with strong data collection and a solid prevention rule, but its effort arithmetic and CI-time target are optimistic and it does not spell out the risks of each CI lever or what happens when a breach occurs.",
+  "usage": {
+    "inputTokens": 3282,
+    "outputTokens": 2209,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1255,
+    "reasoningTokens": 1281,
+    "costUsd": 0.063583
+  }
+}

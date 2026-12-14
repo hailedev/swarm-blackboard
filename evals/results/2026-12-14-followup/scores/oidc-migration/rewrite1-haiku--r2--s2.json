@@ -1,0 +1,52 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-14T10:38:18.347Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.016473400000000003,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 50,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven ordered steps with week ranges and the state after each (e.g. Step 1 ends with 'nothing user-visible has changed'), and rollback is given for Steps 1-3 (delete client, disable hook, revert flag), but Steps 4-7 lack explicit reversal paths and the order is only loosely justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Clearly describes lazy migration via the login-time hook verifying against the existing bcrypt hash, with a bulk 'needs migration' stub creation and the dormant-user case; however, Step 6 imposes a forced reset on dormant users via recovery flow, which violates the no-forced-reset constraint, and the security implications of the window are only lightly covered (no hash-retirement timeline beyond drop/archive).",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "Gives a clear rule (monolith session authoritative, provider session advisory; monolith creates its own session after OIDC login), logout propagation to the provider, introspection with a 60s cache and fail-open/closed rules; but expiry mid-switch, API clients and admin accounts are mostly left as open questions (mobile long-lived tokens explicitly uncovered).",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Fits a 13-week timeline with the dependency on dormant-user policy and honestly says Steps 5-7 may spill into the next quarter, and names the hash-storage assumption as the first thing to verify, but gives no per-step effort estimates for three part-time engineers and no explicit buffer; the spillover itself undermines fitting the quarter.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines the point of no return concretely (login/verification code removed, hashes dropped, no monolith sessions) with a criterion (every active user logged in via provider in four weeks, old path dark two weeks, verified backup) and a cleanup list; monitoring afterward is two weeks. However, the criterion allows crossing with dormant users still unmigrated, and dropping hashes after only two weeks of monitoring is weak relative to the one-hour reversibility requirement.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Mostly sound on OIDC, bcrypt verification and introspection, but internally inconsistent: Step 5 promises dormant users keep their old password via the hook, while Step 6 forces them to reset, and the plan flags uncertainty about whether the provider stores its hash after the hook, which is the core mechanism and is typically documented behavior; also fail-open reads during introspection failure is a questionable security trade-off. Also 'ending the monolith's role' is mislabeled as keeping introspection when sessions are removed in cleanup.",
+      "score": 1
+    }
+  },
+  "note": "A well-structured phased plan with solid lazy-migration and dual-session design, but it breaks the explicit no-forced-reset constraint for dormant users, contradicts itself on that point, and gives little effort estimation or reversal detail for the later steps.",
+  "usage": {
+    "inputTokens": 3224,
+    "outputTokens": 990,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.016473400000000003
+  }
+}

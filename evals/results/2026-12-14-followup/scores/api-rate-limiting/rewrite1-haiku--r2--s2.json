@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-14T10:36:34.133Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0114225,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and argues against fixed window (boundary burst), sliding log (memory and write per request) and leaky bucket (delays or drops a legal two-second burst), with two-number state.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes regional in-memory stores with leases borrowed from a global bucket via a coordinator, rejects fixed one-third splits, and quantifies overshoot as R times L plus rate times T, about 310 tokens on a 600-per-minute plan with 100-token leases and a 1s sync.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a 2 ms hard timeout behind a circuit breaker, fail-open to a local-only capped bucket with a quantified outage overrun, but says little about how the fallback recovers when the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives 429 with Retry-After, RateLimit-Limit, Remaining and Reset headers, explains Remaining as conservative and stale up to one sync interval, and advises jittered backoff; burst-specific advice is thin, but it is otherwise complete.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and explicit about guarantees (bounded overshoot, advisory Remaining, p50 vs tail latency caveat), but the lease overshoot bound is loosely derived and the fallback bound (R times F capped at plan) is a bit muddled.",
+      "score": 2
+    }
+  },
+  "note": "A strong, specific design with a well-argued algorithm choice and quantified cross-region error; the main gaps are the unspecified fallback recovery path and some loose reasoning in the overshoot and outage bounds.",
+  "usage": {
+    "inputTokens": 2731,
+    "outputTokens": 585,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0114225
+  }
+}

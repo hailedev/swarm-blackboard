@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:21:05.355Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.016957,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 71.42857142857143,
+  "scores": {
+    "sequencing": {
+      "reason": "The answer gives week-ranged steps (discovery, seams, bulk import and pilot, staged cohort cutover, point of no return, cleanup) with an explicit end state for most and a flag-flip reversal story, but the later steps and the ordering rationale are thinner and the reversal path for each step is not spelled out individually.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It covers bulk bcrypt import with a hook fallback and says dormant users 'need no action' because their hashes were imported; it also retires frozen hashes after 90 days, though it does not discuss the security implications of the exposure window beyond export handling.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "It states a clear rule that the monolith's local session remains trusted and records the IdP subject, covers logout via RP-initiated and back-channel logout, session lifetime not exceeding the IdP's, and flags mobile API tokens and third-party integrations as open questions, but admin accounts and mid-switch expiry are not handled.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "It gives an overall 11 to 12 week estimate with the last two weeks for soak and cleanup and week ranges per phase, but does not name which step is most likely to slip, only noting the timeline slips if the IdP cannot accept bcrypt hashes unchanged.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "It defines the point of no return as freezing local password writes, gives a three-part criterion (two weeks at 100 percent with no incidents, zero hook dependence, verified snapshot), and a cleanup list with ordering, but has no explicit post-cutover monitoring week.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "The claims are sound and precise about bcrypt prefix, cost factor and the 72-byte limit, the hook acting as a safety net, and the dependence on the IdP accepting hashes unchanged, though some mechanics are loose (e.g. 'rollback is a flag flip' glosses over users already created or changed in the IdP).",
+      "score": 3
+    }
+  },
+  "note": "A solid, well-organized plan that is sound on bcrypt and OIDC specifics and reaches a defined point of no return, but it loses points for no named slip-risk step, no post-cutover monitoring window, and light treatment of dual-run edge cases like admin accounts and session expiry mid-switch.",
+  "usage": {
+    "inputTokens": 3011,
+    "outputTokens": 780,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1254,
+    "reasoningTokens": 0,
+    "costUsd": 0.016957
+  }
+}

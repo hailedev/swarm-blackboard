@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:53:34.115Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.047267,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven dated steps are given, and Steps 1–3 state both the end state and an explicit rollback (delete the client, disable the hook, revert the flag), but Steps 4–5 have no rollback path. The order is also muddled: Step 3 already routes 100% of accounts to the provider before Step 4 'makes the provider the login authority'.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes lazy migration through the hook (verify against bcrypt, then the provider stores its own hash), a bulk pre-creation of dormant accounts with a placeholder, and archiving the hash backup. However, it contradicts itself on whether the provider stores the hash, and the dormant fallback after cutover (an 'email verification flow') is effectively an unexplained reset; window security is limited to rate-limiting and not logging passwords.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Step 4 sets a clear rule: the monolith session is authoritative, logout propagates to the provider's logout endpoint, and provider revocation is checked by introspection. Edge cases such as sessions expiring mid-switch, API/mobile clients and admin accounts are explicitly deferred as not covered.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Each step has a week range and the flag design keeps reversal within minutes. There is no per-step effort estimate, and the answer admits Steps 5–7 may spill past the quarter; it names the dormant-user work as the risk but adds no buffer.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Step 6 defines the point of no return with criteria, a restore-verified backup, a cleanup list and two weeks of monitoring. Criterion (a), requiring 100% of active users to log in within four weeks, is unrealistic, and the monitoring is tied to cleanup rather than to the cutover itself.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims do not hold together: the provider is said to store its own hash in Step 2 but this is called unresolved in the caveats; 'bcrypt cost factors match' is irrelevant to a verify-via-hook design; and rolling back to the monolith after users change passwords at the provider would leave the two diverged, which goes unmentioned.",
+      "score": 1
+    }
+  },
+  "note": "The answer has a sound overall architecture (lazy hook migration, flag-gated rollout, defined cutover with cleanup), but internal contradictions, missing rollbacks for later steps and an admitted risk of overrunning the quarter keep it below top marks.",
+  "usage": {
+    "inputTokens": 3004,
+    "outputTokens": 1750,
+    "cacheReadTokens": 1255,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 914,
+    "costUsd": 0.047267
+  }
+}

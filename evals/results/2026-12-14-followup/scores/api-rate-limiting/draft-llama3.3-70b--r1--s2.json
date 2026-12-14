@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "llama3.3-70b"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:36:21.739Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0124025,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 44.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and contrasts it with fixed-window for bursty clients, and gives the 600/min = 10 tokens/sec refill rate, but never states bucket capacity and does not compare memory or accuracy against sliding-window or leaky bucket.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Proposes a single central Redis/Memcached shared by all regions with an example of cross-region staleness, but never addresses cross-region latency against the 5 ms budget, and the Redlock suggestion adds latency and does not fit a central-store design; over-admission is described only qualitatively.",
+      "score": 1
+    },
+    "failure": {
+      "reason": "Falls back to a short-lived local cache with a 1-minute expiry, which gestures at a fallback and recovery, but specifies no store timeout that fits the 5 ms budget and then contradicts itself by saying the API may be taken down in a prolonged outage, violating the never-take-the-API-down constraint.",
+      "score": 1
+    },
+    "client": {
+      "reason": "Returns 429 with a Retry-After header computed from refill rate, but mentions no limit, remaining-quota or reset headers and gives no advice to burst clients; the 60-second retry example is also wrong for a token bucket that refills 10 tokens/sec.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are wrong or confused: the Retry-After example contradicts token-bucket refill, Redlock is misapplied to a rate-limit counter, tokens are said to block the request until refilled, and the 'what it gets wrong' section drifts into IP addressing and DoS rather than quantifying the multi-region inaccuracy.",
+      "score": 1
+    }
+  },
+  "note": "The answer correctly picks token bucket but is generic and thin on the hard parts: it ignores the 5 ms latency budget for a cross-region store, offers no quantified inaccuracy, and its failure story contradicts the requirement to keep serving.",
+  "usage": {
+    "inputTokens": 2951,
+    "outputTokens": 639,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0124025
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T11:04:22.489Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.045803,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 69.04761904761905,
+  "scores": {
+    "recommendation": {
+      "reason": "It clearly recommends a middle path, a shared-library workspace rather than a full monorepo, and ties that to the pain being concentrated at the library seam and to migration and tooling cost, but it never states the conditions under which a full monorepo or plain multi-repo would win.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "It gives a concrete mechanism: workspace links via TS workspaces and go.work, path filters computing the reverse-dependency closure, and publication only after cross-consumer tests pass. It also says what still breaks (external consumers, untested contract paths) and how failures are handled (fail-open rule).",
+      "score": 3
+    },
+    "migration": {
+      "reason": "There is a week-one inventory and go/no-go gate, then team-owned moves in week two, with engineer-day estimates and deploy ownership preserved through pinned lockfiles; the fallback prioritises the highest-breakage library, but no first consumer repo is named to prove the approach.",
+      "score": 2
+    },
+    "ci-cost": {
+      "reason": "It uses path-filtered, reverse-closure-only jobs, states the direction honestly as a net increase, and prescribes a two-week baseline plus a budget alarm; it does not consider caching or remote execution, and the tooling-risk discussion is limited to graph maintenance and fail-open drift.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "It lists six real risks of its own path, including the partial fix, dual toolchain maintenance, CI increase, untested drift and merge coupling, and mitigates a few, but it does not single out the risk it worries about most.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "There are inconsistencies: it says to 'keep the 12 repositories as they are' while moving consumers into a workspace repo. In-tree consumers' CI tests against workspace HEAD while deploys use an older pinned version, so tests do not cover what is shipped, and this goes unacknowledged. It also refers to an 'earlier guess' of 10 to 20 percent that never appears in the answer.",
+      "score": 1
+    }
+  },
+  "note": "The answer is a well-targeted, candid middle-path proposal with a strong propagation mechanism, but it is undercut by internal inconsistencies about repository layout and by a gap between what CI tests and what is deployed.",
+  "usage": {
+    "inputTokens": 3548,
+    "outputTokens": 1568,
+    "cacheReadTokens": 1255,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 816,
+    "costUsd": 0.045803
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "call",
+    "alias": "sonnet-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:35:45.556Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0126885,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 100,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket implemented as GCRA with bucket=quota and refill=quota/60 (600 tokens at 10/s, 60 at 1/s) and compares against fixed window, sliding log, sliding counter and leaky bucket on both burstiness and memory/accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Per-region Redis with async exchange of consumption counts every 250-500 ms, 0.5-1 ms local latency, and quantified over-admission (up to 3x, e.g. 1,800 vs 600, plus partition and Redis-flush cases) with reasoning against a static 1/3 split.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "3 ms Redis deadline within the 5 ms budget, fail-open with reasoning, circuit breaker with probes, per-node in-memory fallback bucket sized quota/nodes times slack, and recovery when probes succeed.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit/Remaining/Reset and RateLimit-Policy headers, 429 with JSON body and Retry-After rounded up, notes Remaining is an estimate, and gives burst-client advice on jitter and spreading work.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and consistent (2x first-minute burst-plus-refill, CRDT-style max-merge counters, Redis TIME for clock skew) and it explicitly states what the design does not guarantee; the 'clamped so bucket never goes below zero' debit detail is slightly loose but not materially wrong.",
+      "score": 3
+    }
+  },
+  "note": "A thorough, internally consistent design that meets every success criterion with quantified inaccuracies and explicit guarantees and non-guarantees.",
+  "usage": {
+    "inputTokens": 3349,
+    "outputTokens": 588,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0126885
+  }
+}

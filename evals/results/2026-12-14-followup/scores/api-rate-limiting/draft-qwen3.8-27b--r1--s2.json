@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:36:08.982Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0136305,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.77777777777778,
+  "scores": {
+    "algorithm": {
+      "reason": "Names sliding window log (with fixed window fallback) and compares it to token bucket, leaky bucket and fixed window on burstiness and boundary spikes, but the token bucket critique is wrong (a bucket sized to the quota allows a 600-in-2s burst), and no memory comparison or parameters are given.",
+      "score": 1
+    },
+    "state": {
+      "reason": "Describes per-region Redis plus a local cache, explains that cross-region sync would break the 5ms budget, and quantifies up to 3x over-admission (1,800/min on a 600 plan), but the per-region-independent design has no sharing mechanism and the cache-mitigation claim is incoherent.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "Specifies a circuit breaker with a 2ms Redis threshold that fits the budget and an in-memory sliding-window fallback, with the multi-server bypass weakness named, but recovery back to Redis is not described and the circuit threshold is not tied to timeouts.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Lists X-RateLimit-Limit/Remaining/Reset headers, 429 with Retry-After and backoff with jitter, but the Retry-After formula is garbled and there is no advice specific to burst clients such as pacing or batching.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Contains several material errors: token bucket mischaracterised, 50-150ms called 'one-way', a sliding log of up to 6,000 timestamps per client is a heavy memory and Redis cost left unmentioned, the 10-server fallback arithmetic is confused, and the local cache mitigation does nothing across regions; guarantees are partly stated but unreliable.",
+      "score": 1
+    }
+  },
+  "note": "A structured answer that quantifies its main inaccuracies, but the core argument against token bucket is technically wrong and several supporting claims are muddled.",
+  "usage": {
+    "inputTokens": 3650,
+    "outputTokens": 622,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0136305
+  }
+}

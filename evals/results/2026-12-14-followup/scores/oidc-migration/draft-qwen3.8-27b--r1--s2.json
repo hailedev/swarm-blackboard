@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:37:50.027Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0152914,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.38095238095239,
+  "scores": {
+    "sequencing": {
+      "reason": "Four phases are laid out with weeks and a state after each (e.g. 'passive lagging copy' after Phase 1), plus a blanket 'flip a feature flag' reversal claim, but the reversal isn't given per step, Phase 4 is called both reversible and the point of no return, and the ordering is only loosely justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes a lazy login-time sync to the IdP and a fallback to the monolith for dormant users, plus a bulk bcrypt import with caveats, but it calls the login hook a 'plaintext forwarding' mechanism (migration hooks run in the IdP and call the old system, not the reverse), and it never discusses retiring hashes or the security implications beyond 'archiving the password column'.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "Says the monolith accepts OIDC tokens to create local sessions and maps IdP user IDs to internal IDs, but gives no clear rule on which system owns a session, nothing on logout, session expiry mid-switch, API clients, or admin accounts.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Fits an 8-week timeline within the quarter and uses feature flags, but gives no effort estimates for three part-time engineers, names no step likely to slip, and offers no buffer; weeks 9-13 are unused and unexplained.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines a point of no return with a criterion (100% of active users authenticated via IdP, which is unrealistic for dormant users) and lists cleanup items (remove hook and fallback, archive password column, drop dual-session logic), but there is no post-cutover monitoring period beyond 'one more week' of fallback, and the criterion is muddled by the silent-user caveat.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: IdP 'configured with the exact same realm', the monolith issuing OIDC tokens, the IdP falling back to the monolith while also being pushed credentials, 'dual-write' of credentials in both directions, and a 'bulk migration API' hand-waved with 'most hosted IdPs support it'. The conditional on bcrypt import support is honest but the core mechanism is conceptually muddled.",
+      "score": 1
+    }
+  },
+  "note": "A reasonable-looking phased plan with a lazy-migration idea and honest caveats about silent users, but it is muddled on how the migration hook actually works, thin on sessions and logout, and has no effort estimates or slip risk for the staffing constraint.",
+  "usage": {
+    "inputTokens": 3363,
+    "outputTokens": 844,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0152914
+  }
+}

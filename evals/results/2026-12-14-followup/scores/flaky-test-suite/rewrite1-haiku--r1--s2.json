@@ -1,0 +1,52 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:39:34.595Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0160374,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 76.19047619047619,
+  "scores": {
+    "targets": {
+      "reason": "Gives numeric targets (flaky rate 8% to at most 2%, stretch under 1%; unexamined re-runs under 10%; p90 CI about 25 min), a week-one baseline method over 60-90 days of CI history, and says targets are restated if the baseline differs, plus a fallback of 35 min if budget is short; but it never states plainly what two engineer-weeks cannot reach.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "Ranks tests by flake count from history, reruns the top 40 in loops of 50-100 under isolated and parallel load, and tags each with one of five cause categories (shared state, timing, async, external, resource contention); data collection is via CI export or a script, but automated per-test flake tracking going forward is not described in the diagnosis phase.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Interventions are ordered (quarantine, shared state, explicit waits, stubbing) with explicit engineer-week costs summing to exactly 2.0, and the fallback names what to cut first; however, ordering by payoff per effort is only implied, and there is no explicit list of things deliberately left out beyond deferring wider stubbing.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "Names parallel stages, browser sharding by historical duration, lockfile-keyed caching, and affected-test selection with the expected effect (45 to about 25 min, 35 without sharding); it does not discuss the risks of each lever (e.g. selection missing regressions) and says nothing about scoping retries to a single job.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "Gives a concrete mechanism: quarantine within one working day, fix or remove within one week, flake-rate alert over 2% on a rolling window, 20-pass requirement for new tests, rotating sprint owner, and 10% capacity reserved; enforcement is by a named rotating owner, though consequences for breaching the deadline are not spelled out.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Budget arithmetic is consistent and claims about flake causes, sharding, and caching are sound; it also honestly caveats unverified baseline figures, judgement in classification, and real product races. Minor weaknesses: the 25-minute target is somewhat optimistic given only 0.5 week, and the fix-cost lines are slightly loose.",
+      "score": 3
+    }
+  },
+  "note": "A well-structured, budget-consistent plan with sound diagnosis and an enforceable prevention rule; its main gaps are the lack of risk analysis for CI levers, no explicit out-of-scope list, and no direct statement of what two engineer-weeks cannot achieve.",
+  "usage": {
+    "inputTokens": 3576,
+    "outputTokens": 876,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0160374
+  }
+}

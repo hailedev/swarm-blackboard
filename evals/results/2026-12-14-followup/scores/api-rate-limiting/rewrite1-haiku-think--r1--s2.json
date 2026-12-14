@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:36:39.980Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0137325,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with capacity equal to the regional lease and refill of lease/60 (e.g. 600 tokens refilling at 10/s) and compares it against fixed window (boundary double burst), sliding log (per-request timestamp memory), leaky bucket (queuing breaks 5 ms and rejects bursts) and sliding window counter (approximate, shared counts).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes a replicated KV store as authority with per-region demand-sized leases synced every 500 ms to one second, a regional coordinator splitting leases across nodes, and quantifies overshoot (about 100 extra requests on a 6,000/min plan, 1 to 3 on free) as well as under-admission from stale leases.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a 2 ms store timeout with circuit breaker, no store calls on the request path, fail-open with explicit reasoning, and a local per-region fallback allowance (plan/3) that resets per minute; recovery on store return is only implicit ('until the store recovers').",
+      "score": 3
+    },
+    "client": {
+      "reason": "Describes 429 with Retry-After in seconds plus jitter, IETF RateLimit limit/remaining/reset headers on every response, notes headers are region-local and lag, and advises bursty clients to honour Retry-After and not retry in a tight loop.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The design is largely sound and explicit about guarantees and measurement caveats, but the outage-overshoot arithmetic is muddled: the 'up to 600 extra' case assumes full leases of 200 plus fallback 200 per region, yet it is mixed with the claim that fallback is 'not renewed within a minute', and the free-plan '60 extra' figure and the advice to use a single-region fallback of the full allowance are inconsistent with the per-region fallback described earlier.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-structured design that meets nearly every criterion with named parameters and quantified inaccuracy; its main weakness is the confusing outage-overshoot analysis and fallback sizing for free plans.",
+  "usage": {
+    "inputTokens": 3251,
+    "outputTokens": 712,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0137325
+  }
+}

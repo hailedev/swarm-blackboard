@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "local"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:37:30.519Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0143254,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 28.57142857142857,
+  "scores": {
+    "sequencing": {
+      "reason": "Six phases are laid out in order with a stated reversal for Phases One and Three, but Phase Four ('rollback-capable cutover') gives no actual rollback, Phase Five is irreversible, and the order is not justified or tied to the state after each step.",
+      "score": 1
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login (verify bcrypt locally, then create the IdP user via the hook) and covers dormant users, but it is muddled, with claims that the IdP 'holds the migrated bcrypt hash' and that dormant users migrate after local hashes are deleted in Phase Five, which contradicts itself, and the security implications of the retention window are barely addressed.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "Proposes validating sessions against both stores, syncing/purging legacy sessions, and bypassing legacy after cutover, but gives no clear ownership rule, and the logout, session expiry, API clients, and admin accounts are not covered.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Does not estimate effort per phase for three part-time engineers across a quarter, names no step likely to slip, and gives no buffer; only the generic 'no downtime' point is gestured at.",
+      "score": 0
+    },
+    "cutover": {
+      "reason": "Names deleting local password hashes as the point of no return with a criterion (100% mapped, hook working) and a post-cutover cleanup, but the criterion is weak (dormant users unmigrated), the 'maintenance window' is inconsistent with the no-downtime constraint, and monitoring after cutover is only loosely given.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: the IdP 'session endpoints' for shadow session validation, mirroring sessions between an OIDC IdP and a server-side store, the IdP holding bcrypt hashes while also forcing weak-password updates, and dormant users migrating after hash deletion all contradict the plan's own sequence.",
+      "score": 1
+    }
+  },
+  "note": "The answer has a plausible skeleton (lazy migration, flag-based rollout, hash deletion as the point of no return), but it is internally inconsistent on dormant users and rollback, vague on sessions, and ignores effort and capacity entirely.",
+  "usage": {
+    "inputTokens": 3395,
+    "outputTokens": 741,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0143254
+  }
+}

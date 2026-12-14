@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 2,
+  "score": 2,
+  "at": "2026-12-14T10:36:46.612Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0145305,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and refill equal to allowance/60 per second, and compares it against fixed windows (boundary double-burst), sliding-window logs (memory cost at 6,000 req/min), sliding-window counters (approximate), leaky bucket (queues or rejects legitimate bursts) and GCRA.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region stores with single-writer counters replicated about once per second, local in-memory enforcement, demand-proportional shares with a 20% floor, and quantifies both over-admission (roughly 100-300 extra requests in the worst second on a 6,000/min plan) and under-admission (a customer shifted to a floor-share region gets about 100/min sustained for 1-2 seconds).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "The request path never calls the store, background calls have a 2 ms deadline, a circuit breaker opens, regions keep enforcing their last agreed share, updates are queued and replayed on recovery, and the worst-case overshoot is computed (about 1,200 extra requests in a 60 s outage).",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, Retry-After in seconds on 429, notes Remaining is a regional view that lags by about a sync interval, and gives jitter, backoff and burst-spreading advice for scheduled jobs.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Numbers are consistent with the constraints (a 20% share of 6,000/min is 1,200/min = 20/s, so the 'about 100 requests per minute' floor figure is wrong, but the stated 20 req/s and the 1,200 burst capacity are right). Even so the design is explicit about its guarantees and non-guarantees: sync-lag overshoot, outage overshoot bounded by in-flight share changes, backend capacity not protected by quota, and a need to load-test. One slip: the Retry-After floor and the claim that shares summing to 100% keep the aggregate bounded are otherwise sound.",
+      "score": 2
+    }
+  },
+  "note": "A thorough, well-reasoned design that meets every success criterion with quantified inaccuracy and failure behaviour, marred slightly by one arithmetic inconsistency (the free-floor figure of about 100/min versus 20/s) in the share description.",
+  "usage": {
+    "inputTokens": 3160,
+    "outputTokens": 810,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0145305
+  }
+}

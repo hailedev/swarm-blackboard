@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:52:43.540Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.044665199999999995,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "algorithm": {
+      "reason": "The answer names a token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and compares it on burstiness against fixed-window and leaky bucket and on memory/write cost against a sliding-window log.",
+      "score": 3
+    },
+    "state": {
+      "reason": "It places an authoritative global bucket in a shared store with per-region token leases, rejects fixed one-third splits, and quantifies worst-case overshoot as R·L + rate·T ≈ 310 tokens, about 52% of a 600/min plan.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "It specifies a ~2 ms timeout behind a circuit breaker with a per-region local fallback bucket and quantifies the outage overspend at about one extra allowance, but never says how the region recovers or reconciles once the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "It returns RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset on every response, and 429 with Retry-After computed from the global refill and sync interval, plus advice to back off with jitter and treat Remaining as advisory.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Several claims conflict: it recommends failing closed for free accounts after promising requests are never failed because of the limiter, and 100-token leases renewed once a second would stop a single-region client from bursting 600 requests in two seconds despite the claim that the design fits that workload; it also says free accounts get weaker outage protection when both tiers overspend by the same one allowance.",
+      "score": 1
+    }
+  },
+  "note": "A well-structured, quantified design with strong algorithm and regional-overshoot analysis, undermined by internal contradictions in the fallback policy and by a lease scheme that may not deliver the two-second burst it promises.",
+  "usage": {
+    "inputTokens": 3216,
+    "outputTokens": 1579,
+    "cacheReadTokens": 1106,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 986,
+    "costUsd": 0.044665199999999995
+  }
+}

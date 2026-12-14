@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "llama3.3-70b"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:20:35.396Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0125925,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 38.88888888888889,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket and contrasts it with fixed-window algorithms on burstiness, and gives the 600/min = 10 tokens/sec refill, but never states bucket capacity and does not compare memory or accuracy against sliding window or leaky bucket.",
+      "score": 2
+    },
+    "state": {
+      "reason": "Places state in a single central Redis/Memcached shared by all three regions and acknowledges stale views across regions, but gives no cross-region latency, no per-region share or async sync design, and no quantified over-admission; the proposed Redlock would worsen latency and is the wrong tool.",
+      "score": 1
+    },
+    "failure": {
+      "reason": "Falls back to a local cache of the quota with a 1-minute expiry, but gives no timeout meeting the 5 ms budget, no local in-memory bucket semantics, and then contradicts itself by suggesting taking the API down on prolonged outage, which violates the must-keep-serving requirement.",
+      "score": 1
+    },
+    "client": {
+      "reason": "Returns 429 with a Retry-After header computed from refill rate, but omits limit/remaining/reset headers and gives no advice for burst clients, and the example of waiting 60 seconds is wrong for a token bucket that refills at 10 tokens per second.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several material errors: Redlock for per-request quota updates blows the latency budget, 'block until a token is added' misdescribes rejection, the 60-second Retry-After example contradicts token bucket refill, a local quota cache is conflated with state, and the IP-address and DoS discussion is irrelevant filler; the design also offers no real statement of what it gets wrong or by how much.",
+      "score": 0
+    }
+  },
+  "note": "A generic token-bucket essay that picks the right algorithm but offers a naive single-central-store design with a latency-hostile Redlock, a failure mode that ends in 'take the API down', and no quantified inaccuracy, so it misses the core multi-region and latency-budget challenges.",
+  "usage": {
+    "inputTokens": 2951,
+    "outputTokens": 658,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0125925
+  }
+}

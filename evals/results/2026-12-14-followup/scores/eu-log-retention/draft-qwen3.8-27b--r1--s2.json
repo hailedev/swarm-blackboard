@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:42:16.545Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0146675,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 54.54545454545454,
+  "scores": {
+    "schedule": {
+      "reason": "Gives 90 days for app/infra logs, 12 months for audit logs and 90 days for backups, each with a purpose-based reason (troubleshooting, security posture, RPO), but it lumps application and infrastructure logs together and offers almost no minimisation or pseudonymisation (it only says free text is not anonymised and relies on short retention), and it opens by calling the schedule 'four-tier' while setting only three distinct periods.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "It notices the 30-day vs 90-day conflict and proposes logical deletion plus a 'deletion override' flag, but the override (deleting one customer's data from the last 30 days of backups) is technically unspecified for typical whole-database backups, and it leaves older backups and logs for up to 90 days while asserting this is 'not covered by the contractual definition' without suggesting any contract rewording or per-tenant keys.",
+      "score": 1
+    },
+    "enforcement": {
+      "reason": "Names concrete mechanisms (a scheduler, daily idempotent purge jobs on created_at, a cron job deleting backup files older than 90 days) and evidence in the form of execution logs written to an immutable bucket with counts and exit status that are reviewed monthly, though it does not name store-native lifecycle rules/TTLs per store or an owner for the review beyond 'the security team'.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "Correctly cites storage limitation (Art. 5(1)(e)), purpose limitation and accountability (Art. 5(2)), treats IP addresses as personal data, and states it is not a legal opinion, but it never addresses controller/processor roles (the company is a processor for its customers), lawful basis, or data subject requests, and it misleadingly describes the 90-day cap as the 'primary' minimisation step.",
+      "score": 2
+    },
+    "fit": {
+      "reason": "Relies on simple cron/scheduler jobs and monthly review, which suits six engineers, but it never names an owner for each mechanism or proposes a smallest defensible first version, and the per-customer backup deletion flag is arguably heavy for a small team.",
+      "score": 1
+    }
+  },
+  "note": "A readable and honest policy that sets sensible per-class periods and credible enforcement evidence, but its handling of the 30-day promise is weak (an unspecified override and an appeal to 'industry practice' instead of a clear mechanism and aligned contract wording), and it omits controller/processor roles and mechanism owners.",
+  "usage": {
+    "inputTokens": 3188,
+    "outputTokens": 818,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0146675
+  }
+}

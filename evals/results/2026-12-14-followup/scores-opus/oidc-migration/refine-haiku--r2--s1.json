@@ -1,0 +1,52 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:54:12.712Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.049567,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 61.904761904761905,
+  "scores": {
+    "sequencing": {
+      "reason": "Seven ordered steps are given, with explicit rollbacks for Steps 1-3 (delete the client, disable the hook, revert the flag) and stated end-states for most steps. However, Step 4 has no rollback, and Step 7 deletes the monolith session table that Step 4 relies on without saying what replaces it.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "The lazy hook migration is described well: the monolith verifies the bcrypt hash, the hook is idempotent and rate-limited and never logs passwords, the hash backup is archived under restricted access with a retention date, and there is a gate to confirm the provider stores its own hash. The dormant-user 'handling' just keeps the monolith verifier alive indefinitely and never considers importing the hashes, which leaves the case effectively unresolved.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "There is a clear rule: the monolith session stays authoritative, and monolith logout ends the provider session. The introspection cache and fail-open window are quantified. Session expiry mid-switch, sessions alive when the flag flips, and admin accounts are not addressed, and API and mobile clients are explicitly deferred.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Week ranges are assigned to each step and the answer says Steps 5-7 may spill into the next quarter. There is no per-step effort estimate for three part-time engineers and no explicit buffer, only acceptance of slippage.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "Step 6 defines the point of no return with criteria, a verified backup and restore, two weeks of monitoring and a cleanup list. Criterion (b), an empty dormant set, may never be reached, and criterion (a), requiring every active account to have logged in through the provider in the last four weeks, is impractical.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "There are several internal inconsistencies. Token introspection is layered onto monolith server-side sessions without saying which token is checked. The monolith session table is removed in Step 7 with no replacement session mechanism. The hash table is dropped 'beyond recovery' while a restorable backup is kept. Matching bcrypt cost factors is checked even though only the monolith verifies passwords.",
+      "score": 1
+    }
+  },
+  "note": "The answer is a careful, constraint-respecting plan with a strong lazy-migration design and a no-forced-reset stance. It is undermined by an unresolved dormant-user path that may block cutover indefinitely and by inconsistencies in how sessions work after cleanup.",
+  "usage": {
+    "inputTokens": 3349,
+    "outputTokens": 1796,
+    "cacheReadTokens": 1255,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 952,
+    "costUsd": 0.049567
+  }
+}

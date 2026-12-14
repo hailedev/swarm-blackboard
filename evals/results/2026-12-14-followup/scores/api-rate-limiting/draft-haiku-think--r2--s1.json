@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku-think"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:19:40.751Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0118405,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and compares it against fixed window (boundary double-burst), sliding-window log (memory cost), sliding-window counter (approximate), leaky bucket (wrong for bursts) and GCRA.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes in-process per-region buckets reconciled asynchronously every second with demand-proportional shares and a ~20% floor, off the request path, and quantifies overshoot (~100-300 extra requests on a 6,000/min plan) and under-admission (about one third of plan for 1-2 seconds after traffic shifts).",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Gives a ~2 ms store deadline, a circuit breaker, continued local enforcement from the last known bucket and share, queued updates replayed on recovery, and the cost of the outage, with an alert on breaker opens.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies RateLimit-Limit/Remaining/Reset headers, a 429 with Retry-After, jittered exponential backoff, a note that Remaining is a regional view that may lag, and advice for burst jobs to spread requests.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and explicit about guarantees (regional lag, overshoot bounds, bucket not limiting backend capacity), but the outage overshoot bound 'number of regions times its share' is muddled, and calling the tier plan fail-open while saying it falls back to local enforcement is slightly inconsistent.",
+      "score": 2
+    }
+  },
+  "note": "A strong, specific design that compares algorithms with stated parameters, quantifies cross-region inaccuracy, and handles failure within the latency budget; minor muddiness in the outage overshoot bound and fail-open wording keeps correctness at 2.",
+  "usage": {
+    "inputTokens": 2730,
+    "outputTokens": 627,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0118405
+  }
+}

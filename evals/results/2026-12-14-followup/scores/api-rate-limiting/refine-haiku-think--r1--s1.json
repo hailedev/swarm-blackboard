@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:19:47.753Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0145845,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with capacity 600 and refill 10 tokens/sec for a 600/min plan, and compares fixed window (boundary double-burst), sliding log (per-request timestamp memory), leaky bucket (queuing breaks 5 ms and rejects the burst) and sliding window counter (approximate, shared counts on hot path), covering burstiness, memory and accuracy.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes per-region coordinators holding leases reissued every 500 ms to 1 s from a replicated KV store, with the sum of leases capped at the plan, and quantifies overshoot (~100 extra requests on a 6,000/min plan with 1 s lag, 1-3 for free) plus under-admission from stale leases.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a ~2 ms timeout with circuit breaker, deliberate fail-open reasoning, and a local per-region fallback of plan/3 with analysis of first-minute overshoot and recovery on store return; however the arithmetic is muddled and the fallback minute-window description is somewhat inconsistent.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies limit/remaining/reset headers on every response, 429 with Retry-After plus jitter, notes values are region-local and lag-prone, and advises burst clients to honour Retry-After rather than tight-loop retry, though it does not give concrete header names or a pacing recipe for scheduled jobs.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Most claims hold and the answer is explicit that figures are design bounds needing load tests, but the outage-overshoot math is confused (it claims excess equals sum of held leases yet says up to the plan, and the free-plan '60 extra' figure is loosely derived), the bucket capacity/refill coupling to a 500 ms lease is ambiguous, and the 2 ms timeout sentence contradicts 'never waits'.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-structured design that covers all four success criteria with quantified inaccuracy and a local fallback, marred mainly by muddled outage-overshoot arithmetic and a few internal tensions around the lease/bucket definition and the synchronous timeout.",
+  "usage": {
+    "inputTokens": 3492,
+    "outputTokens": 749,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0145845
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "problemId": "eu-log-retention",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:26:38.025Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0154835,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 63.63636363636363,
+  "scores": {
+    "schedule": {
+      "reason": "Gives 90 days for application logs, 180 days for infrastructure logs, 12 months for audit logs and 30 days for backups, each with a purpose-based reason (incident response, forensics, accountability, contract alignment). Within-class minimisation is only partial: pseudonymising terminated-tenant identifiers and an access-control note on audit logs, with no per-class scrubbing of free text or truncation of IPs.",
+      "score": 2
+    },
+    "deletion": {
+      "reason": "Cuts backups to a 30-day window and adds per-tenant erasure via key rotation and logical masking, which is a workable approach. But the key rotation is described confusingly (rotating keys over 'incremental backup snapshots' does not itself destroy a tenant's data), and it concedes the 30-day cutoff still leaves residual log data decaying on its own schedule. The answer never says how the contract wording should be aligned with that residual data. It does flag that key destruction must be tested.",
+      "score": 2
+    },
+    "enforcement": {
+      "reason": "Names cron-driven idempotent scripts, infrastructure-as-code retention parameters, integration tests, and a compliance ledger of success codes and record counts rotated at 180 days. It is generic: there are no concrete per-store mechanisms such as S3 lifecycle rules or log-platform TTLs. The evidence trail is real, but its design is vague and the ledger rotation is only loosely justified.",
+      "score": 2
+    },
+    "gdpr": {
+      "reason": "Correctly invokes purpose limitation, storage limitation, accountability and legitimate interests. It hedges that IPs may not be personal data in B2B contexts and states that GDPR sets no fixed durations or full compliance, and that lawful basis, DSARs and transfers sit outside the policy. It never addresses the controller/processor roles, which matter for a SaaS vendor. It also wrongly implies audit-log retention needs a national security or tax law basis, rather than legitimate interests or legal obligation, and its 'no regulatory basis' worry is somewhat muddled.",
+      "score": 2
+    },
+    "fit": {
+      "reason": "Leans on automation and embedding enforcement in the deployment pipeline for a six-person team, but names no owner for any mechanism and gives no minimal first version. It also proposes heavier items (an annual privacy impact assessment, regex filtering of free text, a log sanitization service, a data mapping exercise) without prioritising.",
+      "score": 1
+    }
+  },
+  "note": "A competent, reasonably honest answer with purpose-based periods and a plausible erasure approach, but vague on concrete tooling, unclear on key-rotation mechanics, silent on controller/processor roles and contract alignment, and without owners or a smallest-defensible-first plan.",
+  "usage": {
+    "inputTokens": 3171,
+    "outputTokens": 903,
+    "cacheReadTokens": 1115,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0154835
+  }
+}

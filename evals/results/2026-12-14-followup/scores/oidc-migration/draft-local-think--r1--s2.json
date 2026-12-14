@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:37:36.703Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0136574,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 35.714285714285715,
+  "scores": {
+    "sequencing": {
+      "reason": "Five phases with week ranges, flag-based reversal in the early phases and a described end state after phase 1, but phase 5 (removing flags, middleware and legacy code) has no reversal path, and the ordering is only loosely justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login (verify bcrypt, forward plaintext to IdP) and says inactive users keep their hashes, but then claims dormant users will 'migrate seamlessly' after the legacy password endpoints are disabled and the user table is archived, which is incoherent; it never says how the retained hashes are retired or discusses the security implications of handling plaintext during the window.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "Has a session bridge accepting both cookie formats and a rule that migrating a user issues an OIDC cookie and invalidates the legacy session, but logout semantics, session expiry mid-switch, API clients and admin accounts are not addressed.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Fits 20 weeks with week ranges and a flag for downtime-free reversibility, but gives no effort estimates per step for three part-time engineers and does not name or buffer the step most likely to slip.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Names the point of no return (disabling legacy password verification endpoints) with a 72-hour stability check and a cleanup list, but the cutover is self-contradictory: it is called 'initially reversible' and 'irrevocably' ending legacy sessions at once, the criterion is weak, monitoring is only 72 hours, and the cleanup list is thin.",
+      "score": 1
+    },
+    "correctness": {
+      "reason": "Material error: after the legacy endpoints are disabled and the old user table is archived, dormant users cannot be migrated by a hook that needs the old bcrypt hash and password verification, so the claim that inactive users migrate seamlessly later is wrong. Phase 3 also claims the hashes are no longer relied on while the hook still depends on them, and the 'point of no return' is described as both reversible and irreversible.",
+      "score": 0
+    }
+  },
+  "note": "The answer is a structured phased plan with sound lazy-migration basics, but it breaks down on dormant users after cutover, dual-run edge cases and effort estimates, and it contradicts itself on the point of no return.",
+  "usage": {
+    "inputTokens": 2916,
+    "outputTokens": 770,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0136574
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:52:24.410Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.044817199999999995,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "algorithm": {
+      "reason": "The answer names the token bucket and compares it on burstiness with fixed-window and leaky bucket, and on memory cost with the sliding-window log. It states the parameters: capacity equal to the regional share and refill at share per minute, e.g. 200 tokens and 200 per minute for a 600-per-minute plan.",
+      "score": 3
+    },
+    "state": {
+      "reason": "It places buckets in per-region local memory, reconciled about every second through a shared store with demand-proportional shares. It rejects a global counter because a 60–150 ms cross-region round trip breaks the budget, and it quantifies the overshoot (about 300 extra requests in a second for 6,000/min, about 30 for 600/min). It also names the under-admission: a single-region burst is capped at 200.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "The hot path never touches the network, which meets the budget. A slow store means keeping the last-known share, a prolonged outage means an equal plan/3 fallback, and limiter errors fail open with reasoning. However, it never says how regions leave the fallback and resume demand-based shares when the store returns.",
+      "score": 2
+    },
+    "client": {
+      "reason": "It specifies RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, and 429 with Retry-After. It advises jittered retries and not routing around the limiter, and warns that the headers reflect one region's share.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Several numbers are inconsistent with the design. The Retry-After examples use the global refill (100/s and 10/s) although each regional bucket refills at a third of that. The overshoot bound is 'interval × plan rate × regions' in one place and 'interval × plan rate' in the failure section. Limit reports the plan figure while Remaining reports the regional bucket. The answer does, however, openly state that the full single-region burst is not guaranteed.",
+      "score": 1
+    }
+  },
+  "note": "This is a well-structured design that is candid about failing to admit a full single-region burst, but its numbers mix global and regional rates, and recovery from the fallback is left unspecified.",
+  "usage": {
+    "inputTokens": 3039,
+    "outputTokens": 1622,
+    "cacheReadTokens": 1106,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 927,
+    "costUsd": 0.044817199999999995
+  }
+}

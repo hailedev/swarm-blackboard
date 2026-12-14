@@ -1,0 +1,47 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-fast-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:20:16.903Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0124645,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 52.77777777777778,
+  "scores": {
+    "algorithm": {
+      "reason": "It names Token Bucket and contrasts it with fixed-window counters and sliding-window logs on boundary waste and memory/CPU, but never states bucket size or refill rate for the plans (e.g. capacity 600, refill 10/s) and its description of the burst-then-idle case is muddled.",
+      "score": 2
+    },
+    "state": {
+      "reason": "It describes per-instance in-memory buckets with async replication to a geo-replicated Redis and a 15-20% over-admission figure, but gives no derivation for the number, no regional latency figures, and no clear per-region share or merge mechanism, and per-instance (not per-region) buckets would multiply the error.",
+      "score": 2
+    },
+    "failure": {
+      "reason": "It chooses fail-open with a local fallback using 'last known bucket count', but specifies no timeout against the 5 ms budget and no recovery or reconciliation procedure, and its reasoning that abuse is only caught by downstream circuit breakers is thin.",
+      "score": 1
+    },
+    "client": {
+      "reason": "It mentions a 429 with a Retry-After header, exponential backoff with jitter, and 'standard HTTP response headers' for limit and allowance, but names no specific headers (limit, remaining, reset) and gives no concrete advice for burst-schedule clients, and backoff conflicts with simply honouring Retry-After.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "It contradicts itself by saying a bucket 'remains completely idle until the window resets' (a fixed-window notion) and by saying fail-open yet clients will see 429s from lag, and the 15-20% figure and the 'last known bucket count' fallback are unsupported, though it does list some limitations.",
+      "score": 1
+    }
+  },
+  "note": "A coherent token-bucket-plus-async-replication design that addresses all four areas at a surface level, but it lacks parameters, a timeout, concrete headers and a justified error bound, and contains several internal inconsistencies.",
+  "usage": {
+    "inputTokens": 2962,
+    "outputTokens": 643,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0124645
+  }
+}

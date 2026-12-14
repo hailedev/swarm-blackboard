@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku-think",
+    "critic": "haiku-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:35:34.371Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0141945,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 94.44444444444444,
+  "scores": {
+    "algorithm": {
+      "reason": "Names a token bucket with capacity equal to the lease (600 tokens refilling at 10/s) and compares it against fixed window (boundary double-burst), sliding log (per-request memory), leaky bucket (queuing breaks the latency budget) and sliding window counter (approximation, shared counts), covering burstiness, memory and accuracy with parameters stated.",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes a replicated KV store as authority, per-region coordinators issuing demand-following leases every 500ms-1s, and node-level sub-buckets, and quantifies overshoot (~100 extra requests on a 6,000/min plan with 1s lag, 1-3 for free) plus under-admission from stale leases.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a ~2ms store timeout with circuit breaker, off-path background refresh, fail-open with reasoning, and a local per-region fallback of plan/3 with minute-aligned reset and a worked outage-overshoot analysis, though recovery back to lease mode is only implied by 'until the store recovers'.",
+      "score": 3
+    },
+    "client": {
+      "reason": "Specifies limit, remaining and reset headers via the IETF RateLimit draft, 429 with Retry-After computed from the next token refill plus jitter, and advice to honour Retry-After rather than poll; burst-specific advice is thin, though it notes headers are region-local and may lag.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "The overshoot arithmetic is explicit and sound, and the answer states these are design bounds needing load testing; but the claim that lease capacity and refill rate both derive from a per-minute lease sits awkwardly with 1-second lease reissue, and the 'excess equals sum of held leases' analysis is loose, so the design is explicit about its guarantees yet slightly muddled in places.",
+      "score": 2
+    }
+  },
+  "note": "A strong, quantified design that covers algorithm trade-offs, lease-based regional sharing, fail-open with a local fallback, and client signalling, with minor muddiness in the lease/bucket parameterisation and burst-client advice.",
+  "usage": {
+    "inputTokens": 3492,
+    "outputTokens": 710,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0141945
+  }
+}

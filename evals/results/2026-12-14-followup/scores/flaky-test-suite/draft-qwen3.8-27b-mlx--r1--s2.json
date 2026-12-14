@@ -1,0 +1,51 @@
+{
+  "problemId": "flaky-test-suite",
+  "arm": {
+    "kind": "draft",
+    "alias": "qwen3.8-27b-mlx"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:39:20.855Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0150494,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "targets": {
+      "reason": "It sets numeric targets (flake rate below 1%, merge gate under 15 minutes, zero full-pipeline re-runs) and a baseline method (20 runs on stable main), but it never states plainly what two engineer-weeks can and cannot reach, and its own caveat concedes the targets may slip.",
+      "score": 2
+    },
+    "diagnosis": {
+      "reason": "It describes a method (20 baseline runs on main, stack-trace inspection, cause categories such as race conditions, hard-coded timeouts, order dependence, external APIs, browser instability, plus logging every run with SHA and per-test status), but the CI logging is only loosely automated and mostly relies on manual trace reading.",
+      "score": 2
+    },
+    "interventions": {
+      "reason": "Three interventions are listed in priority order with hour costs summing to 1.5 engineer-weeks and a 0.5-week buffer, but the weeks-to-hours conversions are inconsistent, no schedule is given, and nothing is explicitly left out.",
+      "score": 2
+    },
+    "ci-time": {
+      "reason": "It names sharding across three containers (45 to ~15 min), moving the slowest tests to a nightly non-gating job, and a retry-once gate, and it flags resource contention and delayed browser regression detection as risks, but it omits caching and change-based test selection, and the claim that moved tests stay covered is shaky.",
+      "score": 2
+    },
+    "prevention": {
+      "reason": "It gives a concrete mechanism: a flaky tag with 48-hour auto-disable, a ticket and deletion if unfixed, and a pause on feature work if flake rate exceeds 2% in the weekly retro, but it does not name who enforces it, and the delete-if-unfixed rule clashes with the no-deletion-without-coverage constraint.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Most technical claims are sound (event-based waits, mocking, sharding, retries can mask bugs), but there are inconsistencies: 'one hour per engineer per week' does not equal two engineer-weeks, 'zero re-runs' is unrealistic, and a 0.5-week fix budget for 30-40 flaky tests is optimistic.",
+      "score": 2
+    }
+  },
+  "note": "A competent, mostly well-structured plan with concrete numbers, a sensible diagnose-first week and a workable prevention rule, but it lacks an honest scope statement, omits caching and test selection, and contains minor internal inconsistencies around budget arithmetic and deletion policy.",
+  "usage": {
+    "inputTokens": 3362,
+    "outputTokens": 820,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0150494
+  }
+}

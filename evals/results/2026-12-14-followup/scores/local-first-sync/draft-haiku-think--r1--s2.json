@@ -1,0 +1,47 @@
+{
+  "problemId": "local-first-sync",
+  "arm": {
+    "kind": "draft",
+    "alias": "haiku-think"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:34:06.658Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0155625,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 80.55555555555556,
+  "scores": {
+    "storage": {
+      "reason": "Recommends SQLite in WAL mode holding a CRDT op log plus content-addressed blobs, and rejects five alternatives (whole-note LWW, syncing the SQLite file, OT, CloudKit-only, server-authoritative queue) with reasons tied to offline use, attachments up to 10 MB, no-server start, and cross-platform paid service.",
+      "score": 3
+    },
+    "conflicts": {
+      "reason": "Explains deterministic CRDT merge with no modal, a 'merged from 2 devices' indicator and history view, and covers attachment concurrent adds, delete-vs-edit flagging, and rich-text oddness; it does not address devices offline for weeks or resurrected deletes in depth, so failure coverage is good but incomplete.",
+      "score": 2
+    },
+    "migration": {
+      "reason": "Gives a concrete path (same op log, add relay URL and credentials, upload existing ops on first connect, relay as just another transport) and states what to decide now: version the operation schema from day one, add a version field to sync files, and plan E2E encryption/key management before launch.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are sound and fit together (immutable-file folder sync avoiding conflicted copies, blobs by SHA-256, Automerge/Loro, 1 MB chunking), though it is slightly loose on limits such as exact CRDT history size or platform-specific sync-folder behavior beyond naming a test matrix.",
+      "score": 2
+    },
+    "risks": {
+      "reason": "Lists five risks, each with a concrete early test (50,000-edit benchmark with compaction threshold, property-based convergence test in CI, 30-tester beta with key-recovery drill, folder-transport tests under delay/reorder), but gives fallbacks for only a couple (snapshot compaction, possibly dropping folder transport) rather than for every signal.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-integrated answer that is concrete on storage, migration, and early tests, with its main gap being less explicit fallbacks and long-offline or delete edge cases.",
+  "usage": {
+    "inputTokens": 2985,
+    "outputTokens": 682,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1109,
+    "reasoningTokens": 0,
+    "costUsd": 0.0155625
+  }
+}

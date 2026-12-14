@@ -1,0 +1,52 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "refine",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:53:54.326Z",
+  "judgeModelId": "claude-opus-5-5",
+  "judge": "opus",
+  "spentUsd": 0.053931,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 66.66666666666666,
+  "scores": {
+    "sequencing": {
+      "reason": "The plan runs in ordered week blocks: gate and inventory, OIDC behind a flag, migration hook, percentage ramp, then the source-of-truth flip. Each has a rollback such as turning the flag off or setting the ramp to zero, but only the early blocks state an explicit end state and the ordering is only partly justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "It describes a real lazy migration: the IdP calls the monolith's verification endpoint, which checks the bcrypt hash. It addresses dormant users, retiring hashes through a read-only column that is later dropped, and the endpoint as a credential oracle with rate limiting and lockout. However, dormant users are said to keep authenticating against the retained hash even after local verification and the hook are removed, which leaves their fate unresolved.",
+      "score": 2
+    },
+    "dual-run": {
+      "reason": "There is a clear rule: the monolith session stays authoritative and is created in the OIDC callback, logout ends both sessions, and a password change invalidates monolith sessions through back-channel logout or a session-version check. API-token consumers are only inventoried, never handled, and session expiry mid-switch and admin accounts are not addressed beyond a single revoke action.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "Week blocks are allocated and the sync webhook is costed at about one engineer-week, with flags giving minute-level rollback. No step is named as the one most likely to slip, and the two-week soak after weeks 10-11 strains the quarter without any buffer being shown.",
+      "score": 2
+    },
+    "cutover": {
+      "reason": "The answer gives a measured flip criterion: a threshold set from login-frequency data, two weeks of baseline hook errors, and a tested restore. It defines the point of no return as making the hash column read-only after a further two-week soak, follows with monitoring for a billing cycle, and lists concrete cleanup items: the legacy form, the verification endpoint, the hook, secret rotation and the flags.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Keeping local hashes in sync through an IdP password-change webhook is questionable, because a hosted IdP would not normally hand back a bcrypt hash or plaintext. The plan also contradicts itself by disabling local verification while relying on retained hashes, checked through the hook, for dormant users.",
+      "score": 1
+    }
+  },
+  "note": "A careful, well-structured strangler plan with strong credential-oracle hardening and cutover gating, undermined by an implausible hash-sync mechanism and an unresolved contradiction about how dormant users authenticate after local verification is removed.",
+  "usage": {
+    "inputTokens": 3320,
+    "outputTokens": 2020,
+    "cacheReadTokens": 1255,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 1160,
+    "costUsd": 0.053931
+  }
+}

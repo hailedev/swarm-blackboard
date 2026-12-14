@@ -1,0 +1,52 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 1,
+  "score": 2,
+  "at": "2026-12-14T10:38:09.921Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.013909399999999999,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 73.80952380952381,
+  "scores": {
+    "sequencing": {
+      "reason": "Gives a week-banded sequence (gate weeks 1-2, OIDC behind a flag weeks 3-4, hook weeks 5-6, ramp, flip, cleanup) with end states for most steps and flag/percentage rollback, but the reversal path for the final stages is partly hand-waved and the order is not explicitly justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration at login via a verification endpoint hooked to the bcrypt check, a dormant-user default (reset-on-next-login announced 30 days ahead, kept 90 days), hash column read-only then dropped, and security hardening of the new credential oracle (mTLS/shared secret, rate limits, lockout).",
+      "score": 3
+    },
+    "dual-run": {
+      "reason": "States a clear rule (monolith session is authority, created in the OIDC callback), logout ends both, password change invalidates via back-channel logout or session-version, and single-action revocation; API clients and admin accounts are only mentioned in inventory and not handled.",
+      "score": 2
+    },
+    "constraints": {
+      "reason": "A week-by-week timeline plausibly fits a quarter, but there is no effort estimate per step for three part-time engineers, and no step is named as most likely to slip or buffered.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines two-stage cutover with a measurable criterion (90% migrated, two weeks of baseline error rate, tested restore), identifies the true point of no return, lists cleanup (remove form, delete bcrypt code and endpoint, rotate secret, drop column), and monitors for a billing cycle.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Largely sound and candid about limits (flags that the IdP may not verify imported bcrypt, that rollback after the hash column goes stale is unsafe), but minor looseness: the monolith hook description mixes the verify-callback model with imported-hash storage, and the 'one reset in the whole migration' conflicts with the stated no-forced-reset constraint.",
+      "score": 2
+    }
+  },
+  "note": "A strong, security-aware plan with good credential and cutover treatment, weakened by missing per-step effort and slip-risk estimates and by a dormant-user default that technically reintroduces a forced reset.",
+  "usage": {
+    "inputTokens": 3162,
+    "outputTokens": 746,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.013909399999999999
+  }
+}

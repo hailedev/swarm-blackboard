@@ -1,0 +1,51 @@
+{
+  "problemId": "oidc-migration",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:21:51.357Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0150274,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 45.23809523809524,
+  "scores": {
+    "sequencing": {
+      "reason": "Five phases with week ranges, a stated end state after each and a flag-flip reversal for the early ones, but Phase 4 ends with a point of no return it calls 'initially reversible' and Phase 5 deletes the code; the order is also muddled (Phase 3 'deprecates reliance on legacy hashes' before Phase 4 enforces migrate-on-login) and is never justified.",
+      "score": 2
+    },
+    "credentials": {
+      "reason": "Describes lazy migration (verify against bcrypt, then forward plaintext to the IdP) and says dormant users keep their hashes untouched, but it never says how the old hashes are retired and ignores the security implications. The ending is incoherent: after legacy verification is disabled and the user table archived, dormant users cannot actually be migrated by the hook, yet the plan claims they will migrate seamlessly.",
+      "score": 1
+    },
+    "dual-run": {
+      "reason": "Has a session bridge accepting both cookie formats, a rule that migrated users get OIDC cookies and legacy sessions are invalidated, and fallback to the monolith store on IdP errors. Logout semantics, session expiry mid-switch, API clients and admin accounts are not covered.",
+      "score": 1
+    },
+    "constraints": {
+      "reason": "Spreads work across 20 weeks of a quarter with phases, but gives no per-step effort estimate for three part-time engineers, and 20 weeks overshoots a roughly 13-week quarter. It names no step likely to slip and builds in no buffer.",
+      "score": 1
+    },
+    "cutover": {
+      "reason": "Defines a permanent switch disabling legacy password endpoints with a two-week observation window and 72 hours of stability, plus a cleanup list (flags, bridge middleware, legacy code, archived schema, CI mocks, dashboards). But the point of no return contradicts the earlier claim that the bcrypt DB stays as an emergency vault, and the week of post-cutover monitoring is only loosely specified.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims fail: it says the IdP 'stores plaintext as its native hash' without the standard login-time hook mechanism or any mention of passing the password to the IdP over a secure channel; it claims dormant users migrate after legacy verification is shut off; it asserts the hook 'immediately replaces' cookies 'in the background' without any login flow; and it treats a hard-to-reverse switch as reversible within an hour.",
+      "score": 1
+    }
+  },
+  "note": "A plausible-looking phased plan that gets the lazy-migration idea right but is hollow on dual-run behaviour, effort estimates and slip risk, and contradicts itself on dormant users and the point of no return, since the hook cannot migrate users once legacy verification is switched off.",
+  "usage": {
+    "inputTokens": 2916,
+    "outputTokens": 907,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0150274
+  }
+}

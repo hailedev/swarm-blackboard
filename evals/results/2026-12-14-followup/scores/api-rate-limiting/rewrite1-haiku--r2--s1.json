@@ -1,0 +1,48 @@
+{
+  "problemId": "api-rate-limiting",
+  "arm": {
+    "kind": "rewrite1",
+    "writer": "haiku",
+    "critic": "haiku"
+  },
+  "run": 2,
+  "score": 1,
+  "at": "2026-12-14T10:20:46.521Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0115725,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 86.11111111111111,
+  "scores": {
+    "algorithm": {
+      "reason": "Names token bucket with capacity equal to the per-minute allowance and refill of allowance/60 per second, and compares it with fixed window (boundary burst), sliding-window log (memory and a write per request) and leaky bucket (delays a legal burst).",
+      "score": 3
+    },
+    "state": {
+      "reason": "Describes regional in-memory stores with leases borrowed from a global bucket, rejects fixed one-third splits, and quantifies worst-case overspend (R*L + rate*T, about 310 tokens on a 600 plan) with the latency tradeoff of exact accounting.",
+      "score": 3
+    },
+    "failure": {
+      "reason": "Specifies a 2 ms hard timeout with a circuit breaker and a local-only fallback bucket capped at a share of the plan with a quantified outage overrun, but gives no explicit recovery story for how the fallback returns to leasing once the store comes back.",
+      "score": 2
+    },
+    "client": {
+      "reason": "Gives RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, 429 with Retry-After computed from refill and sync interval, and advises jittered backoff with Remaining treated as advisory, but offers little burst-specific client guidance.",
+      "score": 3
+    },
+    "correctness": {
+      "reason": "Claims are mostly sound and the guarantees are stated explicitly (bounded overshoot, stale Remaining, median vs tail latency), but the fallback cap is internally muddled (a share per region and R*F capped at the plan 'overspend' is loosely worded) and the lease-based overshoot math in the pathological case is slightly loose.",
+      "score": 2
+    }
+  },
+  "note": "A strong, well-reasoned design that is explicit about its inaccuracy and bounds; weakest on fallback recovery and some loose wording in the outage-overrun argument.",
+  "usage": {
+    "inputTokens": 2731,
+    "outputTokens": 600,
+    "cacheReadTokens": 1105,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0115725
+  }
+}

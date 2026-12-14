@@ -1,0 +1,51 @@
+{
+  "problemId": "monorepo-decision",
+  "arm": {
+    "kind": "draft",
+    "alias": "local-think"
+  },
+  "run": 1,
+  "score": 1,
+  "at": "2026-12-14T10:31:36.854Z",
+  "judgeModelId": "claude-sonnet-5-5",
+  "judge": null,
+  "spentUsd": 0.0142314,
+  "tries": 1,
+  "outcome": "scored",
+  "percent": 50,
+  "scores": {
+    "recommendation": {
+      "reason": "Clearly recommends staying multi-repo with a middle-path governance model, and the deciding reasons (a monorepo would exceed one sprint and fracture team-owned deploys) are tied to the stated constraints, but it never states the condition under which a monorepo would win.",
+      "score": 2
+    },
+    "propagation": {
+      "reason": "Gives a concrete mechanism (commit-sha pinning, automated PRs, pre-merge gate that clones consumers and runs their tests), but it is internally muddled: the claim that consumers 'instantly reference' the new state contradicts the later description of automated PRs that teams accept locally, and it never says what still breaks or how it is caught.",
+      "score": 1
+    },
+    "migration": {
+      "reason": "Gives a two-week plan with deploy ownership preserved, but it is not incremental by repository, names no order of repos and no first proving repo, and its effort estimate is thin (some platform engineers, two weeks).",
+      "score": 1
+    },
+    "ci-cost": {
+      "reason": "Names specific techniques (Docker layer, node_modules and Go module caching, shared config, batching weekly PRs) and claims a roughly thirty percent duration drop, but the figure is unsupported, the claim that the cross-consumer gate lowers cost is dubious since it adds consumer test runs per library change, and the tooling investment is barely costed.",
+      "score": 2
+    },
+    "honesty": {
+      "reason": "Lists real risks of its own approach (sha pinning obscuring security patches, gate maintenance, Go cross-module friction, rollback coordination) plus open questions, but it neither prioritizes the one it worries most about nor gives mitigations for most.",
+      "score": 2
+    },
+    "correctness": {
+      "reason": "Several claims are shaky: 'instantly reference' versus manual PR acceptance, the gate needing to query the 'package registry for direct consumers' while pinning shas, the Docker storage 'flushing' point, 'content-addressable build caches' for static analysis, and cost reduction despite added consumer runs; and the pre-merge cross-repo gate still depends on consumer repos being cloned and tested in CI without addressing cost or secrets.",
+      "score": 1
+    }
+  },
+  "note": "A clear, constraint-aware middle-path recommendation with a real mechanism, but it is undermined by internal contradictions in the propagation story, a thin repo-by-repo plan, an unsupported cost estimate, and no stated condition under which a monorepo would win.",
+  "usage": {
+    "inputTokens": 3043,
+    "outputTokens": 802,
+    "cacheReadTokens": 1254,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "costUsd": 0.0142314
+  }
+}
