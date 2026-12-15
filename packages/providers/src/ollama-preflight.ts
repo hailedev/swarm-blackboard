@@ -186,6 +186,139 @@ export const listOllamaModels = async (options: {
   }
 };
 
+/** What a pulled model ships with, as `/api/show` gives it. */
+export interface OllamaModelFacts {
+  /** The Modelfile's sampling parameters, one `name value` a line; null when it sets none. */
+  parameters: string | null;
+  capabilities: string[];
+}
+
+const ShowReplySchema = z.object({
+  parameters: z.string().optional(),
+  capabilities: z.array(z.string()).optional(),
+});
+
+/**
+ * The sampling parameters and the capabilities a model ships with (ADR-0022). Read-only:
+ * one `/api/show`. A measurement that overrides one of them records the rest as they are.
+ */
+export const describeOllamaModel = async (options: {
+  baseUrl: string;
+  model: string;
+  fetch?: Fetch;
+  timeoutMs?: number;
+}): Promise<Result<OllamaModelFacts, OllamaPreflightError>> => {
+  const fetchFn = options.fetch ?? globalThis.fetch;
+  try {
+    const shown = await post(
+      fetchFn,
+      `${ollamaApiUrl(options.baseUrl)}/show`,
+      { model: options.model },
+      options.timeoutMs ?? 5_000,
+    );
+    if (shown.status === 404) return err({ kind: 'missing_model', model: options.model });
+    if (!shown.ok) {
+      return err({
+        kind: 'load_failed',
+        model: options.model,
+        message: `show: HTTP ${String(shown.status)}`,
+      });
+    }
+    const parsed = ShowReplySchema.safeParse(await shown.json());
+    const parameters = parsed.success ? (parsed.data.parameters?.trim() ?? '') : '';
+    return ok({
+      parameters: parameters === '' ? null : parameters,
+      capabilities: parsed.success ? (parsed.data.capabilities ?? []) : [],
+    });
+  } catch (cause) {
+    return err({ kind: 'unreachable', baseUrl: options.baseUrl, message: messageOf(cause) });
+  }
+};
+
+/** What one short call with `think: false` shows of a local model. */
+export interface OllamaThinkingProbe {
+  /** Characters of thinking the reply carried: 0 for a model that did as it was told. */
+  thinkingChars: number;
+  /** Characters of the answer itself. */
+  textChars: number;
+  /** Output tokens a second while generating; null when the server gave no timing. */
+  tokensPerSecond: number | null;
+  latencyMs: number;
+}
+
+const ProbeReplySchema = z.object({
+  message: z.object({ content: z.string(), thinking: z.string().optional() }),
+  eval_count: z.number().optional(),
+  eval_duration: z.number().optional(),
+});
+
+export const THINKING_PROBE_PROMPT =
+  'A shop sells pens at 3 for $2. In two or three sentences, say what 12 pens cost and how you worked it out.';
+
+/**
+ * Does the model think when told not to (ADR-0022)? One call to `/api/chat` with
+ * `think: false` and no `format`, so nothing but the model decides what comes back; a
+ * reply that carries a `thinking` field thought anyway. It also loads the model and gives
+ * its speed.
+ */
+export const probeOllamaThinking = async (options: {
+  baseUrl: string;
+  model: string;
+  temperature?: number;
+  fetch?: Fetch;
+  timeoutMs?: number;
+  now?: () => number;
+}): Promise<Result<OllamaThinkingProbe, OllamaPreflightError>> => {
+  const fetchFn = options.fetch ?? globalThis.fetch;
+  const now = options.now ?? Date.now;
+  const startedMs = now();
+  try {
+    const reply = await post(
+      fetchFn,
+      `${ollamaApiUrl(options.baseUrl)}/chat`,
+      {
+        model: options.model,
+        messages: [{ role: 'user', content: THINKING_PROBE_PROMPT }],
+        stream: false,
+        think: false,
+        options: {
+          num_predict: 1_024,
+          ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
+        },
+      },
+      options.timeoutMs ?? 600_000,
+    );
+    if (reply.status === 404) return err({ kind: 'missing_model', model: options.model });
+    if (!reply.ok) {
+      return err({
+        kind: 'load_failed',
+        model: options.model,
+        message: `chat: HTTP ${String(reply.status)}`,
+      });
+    }
+    const parsed = ProbeReplySchema.safeParse(await reply.json());
+    if (!parsed.success) {
+      return err({
+        kind: 'load_failed',
+        model: options.model,
+        message: 'chat: a reply this code cannot read',
+      });
+    }
+    const { message, eval_count: count, eval_duration: duration } = parsed.data;
+    return ok({
+      thinkingChars: (message.thinking ?? '').trim().length,
+      textChars: message.content.trim().length,
+      tokensPerSecond:
+        count === undefined || duration === undefined || duration <= 0
+          ? null
+          : count / (duration / 1e9),
+      latencyMs: Math.max(0, now() - startedMs),
+    });
+  } catch (cause) {
+    return err({ kind: 'unreachable', baseUrl: options.baseUrl, message: messageOf(cause) });
+  }
+};
+
 export const describeOllamaPreflightError = (error: OllamaPreflightError): string => {
   switch (error.kind) {
     case 'unreachable':

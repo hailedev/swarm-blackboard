@@ -48,23 +48,35 @@ export {
   OLLAMA_TIMEOUT_MS,
   ollamaApiUrl,
 } from './ollama';
+export type { OllamaEmbedding, OllamaEmbedError, OllamaEmbedOptions } from './ollama-embed';
+export {
+  describeOllamaEmbedError,
+  embedWithOllama,
+  OLLAMA_EMBED_BATCH,
+  OLLAMA_EMBED_TIMEOUT_MS,
+} from './ollama-embed';
 export type {
   Fetch,
   OllamaFormatProbeOptions,
   OllamaFormatProbeResult,
   OllamaInstalledModel,
   OllamaListing,
+  OllamaModelFacts,
   OllamaPreflightError,
   OllamaPreflightOptions,
   OllamaPreflightReport,
+  OllamaThinkingProbe,
 } from './ollama-preflight';
 export {
+  describeOllamaModel,
   describeOllamaPreflightError,
   FORMAT_PROBE,
   listOllamaModels,
   PARAGRAPH_PROBE,
   preflightOllama,
   probeOllamaFormat,
+  probeOllamaThinking,
+  THINKING_PROBE_PROMPT,
 } from './ollama-preflight';
 export { patientFetch } from './patient-fetch';
 export { PRICE_TABLE, pricingFor } from './pricing';

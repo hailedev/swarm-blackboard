@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
+  describeOllamaModel,
   describeOllamaPreflightError,
   listOllamaModels,
   preflightOllama,
   probeOllamaFormat,
+  probeOllamaThinking,
   type Fetch,
 } from './ollama-preflight';
 
@@ -299,5 +301,108 @@ describe('probeOllamaFormat', () => {
       [false, 'unexpected reply shape'],
       [false, 'socket hang up'],
     ]);
+  });
+});
+
+describe('describeOllamaModel', () => {
+  it('reads the sampling parameters and the capabilities a model ships with', async () => {
+    const { fetch, seen } = fakeFetch({
+      '/show': () =>
+        json({
+          parameters: 'temperature                    0.15\n',
+          capabilities: ['completion', 'tools'],
+        }),
+    });
+    const facts = await describeOllamaModel({
+      baseUrl: 'http://mini:11434',
+      model: 'mistral-small3.2:24b',
+      fetch,
+    });
+    expect(facts).toEqual({
+      ok: true,
+      value: {
+        parameters: 'temperature                    0.15',
+        capabilities: ['completion', 'tools'],
+      },
+    });
+    expect(seen.map((s) => [s.method, s.body])).toEqual([
+      ['POST', { model: 'mistral-small3.2:24b' }],
+    ]);
+  });
+
+  it('gives no parameters for a model that ships none, and names a model that is not there', async () => {
+    const none = await describeOllamaModel({
+      baseUrl: 'http://mini:11434',
+      model: 'granite4.1:30b',
+      fetch: fakeFetch({ '/show': () => json({}) }).fetch,
+    });
+    expect(none).toEqual({ ok: true, value: { parameters: null, capabilities: [] } });
+    const missing = await describeOllamaModel({
+      baseUrl: 'http://mini:11434',
+      model: 'nope',
+      fetch: fakeFetch({}).fetch,
+    });
+    expect(!missing.ok && missing.error).toEqual({ kind: 'missing_model', model: 'nope' });
+  });
+});
+
+describe('probeOllamaThinking', () => {
+  it('asks once with thinking off and no format, and reports what came back', async () => {
+    const { fetch, seen } = fakeFetch({
+      '/chat': () =>
+        json({
+          message: { role: 'assistant', content: 'Twelve pens cost $8.' },
+          eval_count: 40,
+          eval_duration: 2_000_000_000,
+        }),
+    });
+    const probe = await probeOllamaThinking({
+      baseUrl: 'http://mini:11434',
+      model: 'gemma4:31b',
+      temperature: 1,
+      fetch,
+    });
+    expect(probe.ok && probe.value).toMatchObject({
+      thinkingChars: 0,
+      textChars: 20,
+      tokensPerSecond: 20,
+    });
+    expect(seen[0]?.body).toMatchObject({
+      model: 'gemma4:31b',
+      stream: false,
+      think: false,
+      options: { temperature: 1 },
+    });
+    expect(seen[0]?.body).not.toHaveProperty('format');
+  });
+
+  it('counts the thinking of a model that thought anyway', async () => {
+    const { fetch } = fakeFetch({
+      '/chat': () =>
+        json({
+          message: {
+            content: '$8.',
+            thinking: 'Three pens are $2, so twelve are four times that.',
+          },
+        }),
+    });
+    const probe = await probeOllamaThinking({ baseUrl: 'http://mini:11434', model: 'm', fetch });
+    expect(probe.ok && probe.value.thinkingChars).toBe(49);
+    expect(probe.ok && probe.value.tokensPerSecond).toBeNull();
+  });
+
+  it('says so when the server is down or answers something else', async () => {
+    const down = await probeOllamaThinking({
+      baseUrl: 'http://mini:11434',
+      model: 'm',
+      fetch: () => Promise.reject(new Error('ECONNREFUSED')),
+    });
+    expect(!down.ok && down.error.kind).toBe('unreachable');
+    const odd = await probeOllamaThinking({
+      baseUrl: 'http://mini:11434',
+      model: 'm',
+      fetch: fakeFetch({ '/chat': () => json({ nope: true }) }).fetch,
+    });
+    expect(!odd.ok && odd.error).toMatchObject({ kind: 'load_failed' });
   });
 });

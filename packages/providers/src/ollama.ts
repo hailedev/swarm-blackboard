@@ -34,6 +34,12 @@ export interface OllamaModelOptions {
   /** Reasoning tokens allowed on top of the output allowance when `think` is on. */
   thinkTokens?: number;
   numCtx?: number;
+  /**
+   * The sampling temperature. Left out, the model runs at what its Modelfile ships with,
+   * as every model of the app does; an eval that sets several models side by side gives
+   * them one (ADR-0022).
+   */
+  temperature?: number;
   /** Overrides OLLAMA_CHARS_PER_TOKEN, e.g. from agents.yaml. */
   charsPerToken?: number;
   timeoutMs?: number;
@@ -72,6 +78,7 @@ export const createOllamaModel = (options: OllamaModelOptions): Model => {
         think,
         options: {
           num_ctx: numCtx,
+          ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
           ...(maxOutputTokens === undefined ? {} : { num_predict: maxOutputTokens + thinkTokens }),
         },
       },

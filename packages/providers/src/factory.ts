@@ -51,6 +51,8 @@ export interface ModelFactoryOptions {
   timeouts?: { anthropicMs?: number; ollamaMs?: number };
   /** The fetch local models are called with; the default is Node's own (ADR-0020). */
   ollamaFetch?: Fetch;
+  /** One sampling temperature for every local model built here; each model's own when absent (ADR-0022). */
+  ollamaTemperature?: number;
   charsPerToken?: CharsPerTokenLookup;
 }
 
@@ -103,6 +105,7 @@ export const createModelFactory = (options: ModelFactoryOptions): ModelFactory =
             baseUrl: options.ollamaBaseUrl,
             think: resolved.think,
             numCtx: resolved.numCtx ?? options.ollamaNumCtx,
+            temperature: options.ollamaTemperature,
             charsPerToken: charsPerToken(resolved, OLLAMA_CHARS_PER_TOKEN),
             timeoutMs: options.timeouts?.ollamaMs,
             fetch: options.ollamaFetch,

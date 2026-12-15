@@ -98,6 +98,23 @@ describe('createOllamaModel', () => {
     });
   });
 
+  it('sends a temperature only when it is given one (ADR-0022)', async () => {
+    const mock = new MockLanguageModelV4({ doGenerate: ok });
+    const model = createOllamaModel({
+      modelId: 'm',
+      baseUrl: 'http://mini:11434',
+      temperature: 1,
+      languageModel: mock,
+    });
+    await model.generateObject(request());
+    expect(mock.doGenerateCalls[0]?.providerOptions).toEqual({
+      ollama: {
+        think: false,
+        options: { num_ctx: OLLAMA_NUM_CTX, temperature: 1, num_predict: 512 },
+      },
+    });
+  });
+
   it('refuses a prompt that cannot fit the context window instead of letting Ollama truncate it', async () => {
     const mock = new MockLanguageModelV4({ doGenerate: ok });
     const model = createOllamaModel({
@@ -284,6 +301,45 @@ describe('createModelFactory', () => {
       ['claude-haiku-5-5', ANTHROPIC_CHARS_PER_TOKEN],
       ['qwen3.6:35b-mlx', OLLAMA_CHARS_PER_TOKEN],
     ]);
+  });
+
+  it('gives every local model it builds the one temperature it was told, in the request Ollama receives', async () => {
+    const bodies: unknown[] = [];
+    const capture: typeof globalThis.fetch = (_input, init) => {
+      bodies.push(typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null);
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            model: 'qwen3.6:35b-mlx',
+            created_at: '2026-12-15T00:00:00Z',
+            message: { role: 'assistant', content: '{"answer":"yes"}' },
+            done: true,
+            done_reason: 'stop',
+            prompt_eval_count: 5,
+            eval_count: 3,
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    };
+    const plain = createModelFactory({ ...base, ollamaFetch: capture, retry: { attempts: 1 } });
+    const warm = createModelFactory({
+      ...base,
+      ollamaFetch: capture,
+      ollamaTemperature: 1,
+      retry: { attempts: 1 },
+    });
+    const asShipped = plain.modelFor({ ...localAlias, think: false });
+    const atOne = warm.modelFor({ ...localAlias, think: false });
+    if (!asShipped.ok || !atOne.ok) throw new Error('the factory built no local model');
+    await asShipped.value.generateObject(request());
+    await atOne.value.generateObject(request());
+    const optionsOf = (body: unknown): Record<string, unknown> =>
+      (body as { options?: Record<string, unknown> } | null)?.options ?? {};
+    expect(bodies).toHaveLength(2);
+    expect('temperature' in optionsOf(bodies[0])).toBe(false);
+    expect(optionsOf(bodies[1])['temperature']).toBe(1);
+    expect(optionsOf(bodies[1])['num_predict']).toBe(512);
   });
 
   it('traces every attempt and retries transient failures around the trace', async () => {
