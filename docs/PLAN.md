@@ -251,6 +251,16 @@ Controller changes, one per paid eval pass, each adopted or rejected on it, in t
 - [ ] Eval harness: ≥10 problems with rubrics; swarm vs single-Claude baseline at equal cost; LLM judge plus human spot-check; report committed to `evals/results/`.
 - **DoD:** an eval report exists; at least one controller change has been adopted or rejected on eval evidence.
 
+### Side experiment: pools of ideas from a team of local models (ADR-0022)
+
+Asked for by Hai on 2026-12-15, as the first test of a larger question: whether several local models of similar strength, from different developers, can do together what none does alone. It is no phase's definition of done. It lives in `evals/` (`pnpm eval:ideas`, `evals/README.md`); nothing in `packages/core`, the controller or the UI changes, and the three measurements of Phase 5 are not touched.
+
+The question: does a team of four local models (`qwen3.8:27b`, `gemma4:31b`, `mistral-small3.2:24b`, `granite4.2:30b`; temperature 1.0, not thinking) produce more distinct good ideas than its best member alone with the same budget? Ten new idea problems (`evals/idea-problems/`), three of them a development set. Each model makes four plain answers of 8 ideas, four answers of 8 under four briefs, and one list of 32; `haiku-think` and `sonnet-think` are yardsticks. Pools of 32 are compared: a member alone (plain, briefed, the list), the plain team, and the team with every model under a different brief. Opus rates every idea once; ideas are grouped as the same idea by embedding distance, at a threshold set on the development problems. The team beats its best member if it is ahead on distinct good ideas by more than two standard errors over the ten problems. Only the pool is measured: choosing among ideas comes later, and only if the pool wins. Caps: $0.50 to rehearse, $3.00 to generate, $6.00 to score.
+
+- [ ] Built with scripted tests and a `--fake` run; the three models and the embedding model pulled; rehearsed on the development problems; the threshold set; shown to Hai.
+- [ ] Generated on the ten problems.
+- [ ] Rated and reported.
+
 ### Phase 6 — Backlog (post-v1)
 
 - Tools for the Researcher: web search + URL fetch.
