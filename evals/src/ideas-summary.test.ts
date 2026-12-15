@@ -397,6 +397,20 @@ describe('summariseIdeas', () => {
     }
   });
 
+  it('calls a check not complete, and not failed, while a member has slots it was never asked for', async () => {
+    const store = memoryIdeasStore();
+    // b has made its answers on one problem only; a on both.
+    await writeAnswers(store, SMALL_PROBLEMS, (p, alias) => p === 'choir' && alias === 'b');
+    const summary = summariseIdeas(await inputOf(store));
+    expect(summary.check.map((row) => [row.alias, row.pass, row.faults, row.openSlots])).toEqual([
+      ['a', true, [], 0],
+      ['b', false, [], 5],
+    ]);
+    const report = renderIdeasReport(summary);
+    expect(report).toContain('| `b` | not complete | 0 of 10 | 5 |');
+    expect(report).toContain('| `a` | passes | 0 of 10 | 0 |');
+  });
+
   it('fails the check of a member that thought with thinking off, or voided too many draws', async () => {
     const store = await measured();
     // Three void draws beside b's ten answers: 3 of 13 draws, more than one in ten.

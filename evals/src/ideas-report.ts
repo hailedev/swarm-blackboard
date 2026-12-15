@@ -316,7 +316,7 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
   // ── The mechanical check ───────────────────────────────────────────────────────────────
   add('## The mechanical check of each local model', '');
   add(
-    'A member passes when every slot is filled within its draws, no more than about one draw in ten is void, every list is whole, and it does not think when told not to.',
+    'A member passes when every slot is filled within its draws, no more than about one draw in ten is void, every list is whole, and it does not think when told not to. A member with slots it has not been asked for yet is not complete.',
     '',
     ...table(
       [
@@ -331,7 +331,7 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
       ],
       summary.check.map((row) => [
         `\`${row.alias}\``,
-        row.pass ? 'passes' : '**fails**',
+        row.pass ? 'passes' : row.faults.length > 0 ? '**fails**' : 'not complete',
         `${String(row.voidSlots)} of ${String(row.slots)}`,
         String(row.openSlots),
         `${String(row.voidDraws)} of ${String(row.draws)}`,

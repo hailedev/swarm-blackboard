@@ -118,6 +118,7 @@ export interface GenerationRow {
 
 export interface CheckRow {
   alias: string;
+  /** Nothing is wrong and nothing is left to make. */
   pass: boolean;
   /** What the check found, in words: empty when nothing is wrong. */
   faults: string[];
@@ -544,11 +545,9 @@ const checkRows = (input: SummaryInput, rows: readonly GenerationRow[]): CheckRo
     const probe = input.manifest.probes[alias];
     const allowed = Math.ceil(row.draws * VOID_DRAWS_ALLOWED);
     const faults = [
-      row.draws === 0 ? 'no answer made yet' : null,
       row.voidSlots > 0
         ? `${String(row.voidSlots)} slots void after ${String(design.maxDraws)} draws`
         : null,
-      row.openSlots > 0 && row.draws > 0 ? `${String(row.openSlots)} slots not settled` : null,
       row.voidDraws > allowed
         ? `${String(row.voidDraws)} of ${String(row.draws)} draws void, more than one in ten`
         : null,
@@ -559,7 +558,8 @@ const checkRows = (input: SummaryInput, rows: readonly GenerationRow[]): CheckRo
     return [
       {
         alias,
-        pass: faults.length === 0,
+        // Slots it was never asked for are not a fault: the check is then not complete.
+        pass: faults.length === 0 && row.openSlots === 0,
         faults,
         slots: row.slots,
         voidSlots: row.voidSlots,
