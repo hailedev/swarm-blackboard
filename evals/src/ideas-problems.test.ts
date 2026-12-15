@@ -128,8 +128,8 @@ const PINNED: IdeaPromptRefs = {
     },
   },
   rater: {
-    version: 1,
-    sha256: '759b075e0d3463c6f6611a70efa16a0ef73b7f80b4ac7bb0d73a5324904209e4',
+    version: 2,
+    sha256: 'afdd94775c1967322a11698f16a57810dac2cc0170f268c038577a7c5432033c',
   },
   sameIdea: {
     version: 1,
@@ -160,6 +160,10 @@ describe('the idea prompt files', () => {
     // The rater is told what each rating means, and never who made an idea.
     expect(loaded.value.rater.text).toContain('- 0: does not fit');
     expect(loaded.value.rater.text).toContain('- 3: very good');
+    // And that an idea is rated for itself, not for how fully it is written up (version 2).
+    expect(loaded.value.rater.text).toContain(
+      'Rate the idea itself, not how fully it is written up.',
+    );
     // A brief is one passage: what a briefed call adds to a plain one.
     for (const brief of Object.values(loaded.value.briefs)) expect(brief.text).not.toContain('\n');
   });

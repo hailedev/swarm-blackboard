@@ -1,0 +1,46 @@
+# The side experiment on pools of ideas (ADR-0022, ADR-0023; asked for by Hai on 2026-12-15):
+# does a team of four different local models produce a greater variety of good ideas than
+# its best member alone with the same budget? `pnpm eval:ideas generate --label idea-pools
+# --design <this file>` reads it once and copies it into the manifest. The format is
+# described in evals/src/ideas-design.ts.
+#
+# This file says what the answers are made from and how ideas are rated. How it is decided
+# that two ideas are the same idea is in a file of its own, read when the pairs are first
+# judged (evals/src/ideas-same.ts): the rehearsal showed that one line of embedding
+# distance cannot decide it, and that file is settled after the answers exist.
+
+sets: [development, held-out] # all ten problems; the report gives the held-out seven apart
+
+# The team, in the order the Latin square takes them: member i meets brief (i + j) mod 4
+# in the team's pool j. Four developers, about the same size, none thinking. On the Mac
+# mini `gemma4:31b` is the MLX build; the other three are Q4_K_M GGUF.
+team: [qwen3.8-27b, gemma4-31b, mistral-small3.2-24b, granite4.2-30b]
+
+yardsticks:
+  - { alias: haiku-think } # everything a member makes
+  - { alias: sonnet-think, briefed: false } # the plain answers and the list
+
+briefs: [pragmatist, contrarian, outsider, long-view] # evals/prompts/ideas/brief-<name>.md
+
+ideasPerAnswer: 8
+plainAnswers: 4 # and four briefed answers, and one list of 8 x 4 = 32
+tokensPerIdea: 200 # 1,600 output tokens for 8 ideas, 6,400 for 32
+maxDraws: 3 # of one slot, before it is void
+thinkingRoomTokens: 8000 # on top, for a yardstick that thinks (ADR-0017)
+
+temperature: 1 # the local models; qwen, gemma and granite ship at 1, mistral at 0.15
+
+embedder: mxbai-embed-large
+
+# Claude Opus 5.5. In the rehearsal it rated a batch of 64 and judged batches of pairs
+# without thinking at all; the room is there if it does.
+rater: { alias: opus, batchSize: 64, maxOutputTokens: 1200, thinkingRoomTokens: 4000 }
+
+# The rehearsal's sampling of pairs; a measurement does not use it.
+pairs: { perProblem: 40, closest: 4000, maxOutputTokens: 600 }
+
+# No one line of distance: see the note above.
+sameIdeaDistance: null
+
+goodRating: 2
+seed: 20261215

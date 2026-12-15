@@ -1,5 +1,5 @@
 ---
-version: 1
+version: 2
 ---
 # Rating ideas
 
@@ -17,6 +17,7 @@ Rate every idea from 0 to 3 on whether it fits the problem, is worth doing and c
 ## Rules
 
 - Rate each idea on its own merits. Several ideas in the list may resemble each other: do not mark an idea down for that, and do not mark it up for being unusual. How alike ideas are is measured elsewhere.
+- Rate the idea itself, not how fully it is written up. Ask what would be done and whether that fits, is worth doing and could be done. The same idea stated in one plain sentence and set out at length with reasons and detail is one idea, and gets one rating.
 - Do not reward length, confident wording or polish. A short plain idea that would work is worth more than an elaborate one that would not.
 - Hold every idea to the problem as stated: its people, its place, its money and its limits.
 

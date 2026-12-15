@@ -245,7 +245,7 @@ describe('pnpm eval:ideas --fake', () => {
       await copyFile(join(PROMPTS, name), join(prompts, name));
     await writeFile(
       join(prompts, 'rater.md'),
-      (await readFile(join(PROMPTS, 'rater.md'), 'utf8')).replace('version: 1', 'version: 2'),
+      (await readFile(join(PROMPTS, 'rater.md'), 'utf8')).replace('version: 2', 'version: 3'),
       'utf8',
     );
     const reworded = await run([
@@ -255,7 +255,7 @@ describe('pnpm eval:ideas --fake', () => {
     ]);
     expect(reworded.code).toBe(2);
     expect(reworded.text).toContain('was made with other prompts');
-    expect(reworded.text).toContain('rater.md is version 2');
+    expect(reworded.text).toContain('rater.md is version 3');
   });
 
   it('refuses a team member that thinks, by the roster alone', async () => {
