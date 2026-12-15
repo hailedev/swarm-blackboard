@@ -232,6 +232,9 @@ export interface IdeasSummary {
     fitted: ThresholdRecord | null;
     pairs: {
       problemId: string;
+      /** The name of a further sample, and what it was limited to; empty and null for the first. */
+      sample: string;
+      band: PairBatchRecord['band'];
       judged: number;
       same: number;
       failed: boolean;
@@ -704,6 +707,8 @@ export const summariseIdeas = (input: SummaryInput): IdeasSummary => {
       fitted,
       pairs: input.pairBatches.map((batch) => ({
         problemId: batch.problemId,
+        sample: batch.sample,
+        band: batch.band,
         judged: batch.outcome === 'judged' ? batch.judgements.length : 0,
         same: batch.outcome === 'judged' ? batch.judgements.filter((j) => j.same).length : 0,
         failed: batch.outcome === 'failed',

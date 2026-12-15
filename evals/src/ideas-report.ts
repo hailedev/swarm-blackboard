@@ -365,12 +365,15 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
         : `The distance that separates them best is **${fitted.threshold.toFixed(4)}** (the middle of the gap from ${fixed(fitted.range?.from, 4)} to ${fixed(fitted.range?.to, 4)}): ${fixed((fitted.sameWithin ?? 0) * 100, 0)} % of the pairs judged the same are at or under it and ${fixed((fitted.differentBeyond ?? 0) * 100, 0)} % of those judged different are over it, a balanced agreement of ${fixed((fitted.balancedAccuracy ?? 0) * 100, 0)} %.`,
       '',
       ...table(
-        ['Problem', 'Pairs judged', 'The same', 'Spread over its closest', 'Note'],
+        ['Problem', 'Sample', 'Pairs judged', 'The same', 'Taken from', 'Note'],
         summary.threshold.pairs.map((row) => [
           row.problemId,
+          row.sample === '' ? 'first' : row.sample,
           String(row.judged),
           String(row.same),
-          `${String(row.closest)} pairs`,
+          row.band === null
+            ? `its ${String(row.closest)} closest pairs`
+            : `${row.band.twoModels ? 'pairs of two models' : 'pairs'}${row.band.from === null ? '' : ` from ${row.band.from.toFixed(3)}`}${row.band.to === null ? '' : ` up to ${row.band.to.toFixed(3)}`}`,
           row.failed ? 'the batch failed' : '–',
         ]),
       ),

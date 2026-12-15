@@ -36,15 +36,26 @@ export interface CandidatePair {
   rank: number;
 }
 
+/** Which pairs a sample is taken from, when not simply the closest. */
+export interface PairBand {
+  /** Only pairs of ideas by two different models. */
+  twoModels?: boolean;
+  /** Only pairs this far apart or farther. */
+  from?: number;
+  /** Only pairs closer than this. */
+  to?: number;
+}
+
 /**
  * `perProblem` pairs of one problem, spread evenly by rank over its `closest` closest
- * eligible pairs. Fewer when the problem has fewer.
+ * eligible pairs; with a band, over the pairs of that band. Fewer when the problem has fewer.
  */
 export const samplePairs = (
   items: readonly Pick<IdeaItem, 'alias' | 'slot' | 'idea'>[],
   distance: (i: number, j: number) => number,
   perProblem: number,
   closest: number,
+  band: PairBand = {},
 ): CandidatePair[] => {
   const keys = items.map((item) => textKey(item.idea));
   const eligible: Omit<CandidatePair, 'rank'>[] = [];
@@ -55,7 +66,11 @@ export const samplePairs = (
       if (first === undefined || second === undefined) continue;
       if (first.alias === second.alias && first.slot === second.slot) continue;
       if (keys[a] === keys[b]) continue;
-      eligible.push({ a, b, distance: distance(a, b) });
+      if (band.twoModels === true && first.alias === second.alias) continue;
+      const d = distance(a, b);
+      if (band.from !== undefined && d < band.from) continue;
+      if (band.to !== undefined && d >= band.to) continue;
+      eligible.push({ a, b, distance: d });
     }
   }
   eligible.sort((x, y) => x.distance - y.distance || x.a - y.a || x.b - y.b);
@@ -155,6 +170,11 @@ export interface PairsOptions {
    * where the line falls is only known once the distances are, so a rehearsal may widen it.
    */
   closest?: number;
+  /**
+   * A further sample beside the first, under a name of its own: pairs of a band of distances,
+   * or of two models only. Used to check that no pair just over an edge is the same idea.
+   */
+  sample?: { name: string; perProblem: number; band: PairBand };
 }
 
 export interface PairsDeps {
@@ -211,9 +231,10 @@ export const runIdeasPairs = async (
   };
   const draws = await deps.store.listDraws();
   const closest = options.closest ?? design.pairs.closest;
+  const sampleName = options.sample?.name ?? '';
   for (const problem of options.problems) {
     tally.items += 1;
-    const prior = await deps.store.readPairBatch(problem.id);
+    const prior = await deps.store.readPairBatch(problem.id, sampleName);
     if (prior?.outcome === 'judged') {
       tally.onDisk += 1;
       continue;
@@ -244,8 +265,9 @@ export const runIdeasPairs = async (
     const sample = samplePairs(
       answers.items,
       decodeDistances(distances),
-      design.pairs.perProblem,
+      options.sample?.perProblem ?? design.pairs.perProblem,
       closest,
+      options.sample?.band ?? {},
     );
     if (sample.length === 0) {
       tally.notRun += 1;
@@ -298,6 +320,15 @@ export const runIdeasPairs = async (
       judgeModelId: deps.judgeModel.id,
       pairs,
       closest,
+      sample: sampleName,
+      band:
+        options.sample === undefined
+          ? null
+          : {
+              twoModels: options.sample.band.twoModels === true,
+              from: options.sample.band.from ?? null,
+              to: options.sample.band.to ?? null,
+            },
       usage: outcome.usage,
       spentUsd: (prior?.spentUsd ?? 0) + outcome.costUsd,
       tries: (prior?.tries ?? 0) + 1,

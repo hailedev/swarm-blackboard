@@ -222,6 +222,8 @@ describe('the store on disk', () => {
       judgeModelId: 'm',
       pairs: [{ n: 1, a: 'a/list/1', b: 'b/list/3', distance: 0, rank: 1 }],
       closest: 1_000,
+      sample: '',
+      band: null,
       usage: {
         inputTokens: 1,
         outputTokens: 1,
@@ -286,6 +288,31 @@ describe('samplePairs', () => {
     // Only the six closest are looked at.
     expect(samplePairs(items, distance, 3, 6).map((pair) => pair.distance)).toEqual([1, 4, 7]);
     expect(samplePairs(items, distance, 1, 100).map((pair) => pair.rank)).toEqual([1]);
+  });
+
+  it('takes a further sample from a band of distances, of two models only when told to', () => {
+    const points = [0, 1, 3, 7, 15];
+    const items = points.map((_, i) =>
+      item(i < 2 ? 'm0' : `m${String(i)}`, `s${String(i)}`, `g${String(i)}`),
+    );
+    const distance = (i: number, j: number) => Math.abs((points[i] ?? 0) - (points[j] ?? 0));
+    // Distances from 3 up to, not including, 12: 3, 4, 6, 7, 8.
+    expect(
+      samplePairs(items, distance, 10, 100, { from: 3, to: 12 }).map((pair) => pair.distance),
+    ).toEqual([3, 4, 6, 7, 8]);
+    // Spread evenly over that band, from its closest to its farthest.
+    expect(
+      samplePairs(items, distance, 3, 100, { from: 3, to: 12 }).map((pair) => pair.distance),
+    ).toEqual([3, 6, 8]);
+    // The first two ideas are one model's: their pair, at distance 1, is left out.
+    expect(
+      samplePairs(items, distance, 10, 100, { twoModels: true, to: 3 }).map(
+        (pair) => pair.distance,
+      ),
+    ).toEqual([2]);
+    expect(samplePairs(items, distance, 10, 100, { to: 3 }).map((pair) => pair.distance)).toEqual([
+      1, 2,
+    ]);
   });
 
   it('never pairs two ideas of one answer, nor two with the same text', () => {
@@ -501,6 +528,47 @@ describe('runIdeasPairs', () => {
     const batch = await store.readPairBatch('bread');
     expect(batch?.closest).toBe(3);
     expect(batch?.pairs.map((pair) => pair.rank).sort()).toEqual([1, 2, 3]);
+  });
+
+  it('keeps a further sample beside the first, under its own name', async () => {
+    const store = memoryIdeasStore();
+    await writeAnswers(store);
+    await writeDistances(store, 'bread');
+    const model = judge();
+    await run(store, model);
+    await runIdeasPairs(
+      {
+        sessionId: 's1',
+        problems: SMALL_PROBLEMS.slice(0, 1),
+        design: SMALL_DESIGN,
+        capUsd: 1,
+        sample: { name: 'edge-1', perProblem: 4, band: { twoModels: true, from: 0.5, to: 1.5 } },
+      },
+      {
+        store,
+        judgeModel: model,
+        system: SMALL_PROMPTS.sameIdea.text,
+        month: null,
+        now: () => 1_000,
+        log: () => undefined,
+      },
+    );
+    expect(model.calls).toHaveLength(2);
+    const first = await store.readPairBatch('bread');
+    const further = await store.readPairBatch('bread', 'edge-1');
+    expect(first).toMatchObject({ sample: '', band: null });
+    expect(further).toMatchObject({
+      sample: 'edge-1',
+      band: { twoModels: true, from: 0.5, to: 1.5 },
+    });
+    expect(further?.pairs).toHaveLength(4);
+    // Every pair of the further sample is of two models.
+    expect(further?.pairs.every((pair) => pair.a.split('/')[0] !== pair.b.split('/')[0])).toBe(
+      true,
+    );
+    expect(await store.listPairBatches()).toHaveLength(2);
+    // The threshold is fitted to everything judged, both samples.
+    expect((await store.readThreshold())?.pairs).toBe(10);
   });
 
   it('keeps a failed batch for the next invocation', async () => {

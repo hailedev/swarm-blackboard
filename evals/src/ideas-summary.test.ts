@@ -321,6 +321,8 @@ describe('summariseIdeas', () => {
         { n: 5, a: 'a/list/4', b: 'b/plain-2/2', distance: 0.3, rank: 5 },
       ],
       closest: 6_000,
+      sample: '',
+      band: null,
       usage: {
         inputTokens: 1,
         outputTokens: 1,
@@ -375,7 +377,15 @@ describe('summariseIdeas', () => {
       ],
     ]);
     expect(summary.threshold.pairs).toEqual([
-      { problemId: 'bread', judged: 5, same: 3, failed: false, closest: 6_000 },
+      {
+        problemId: 'bread',
+        sample: '',
+        band: null,
+        judged: 5,
+        same: 3,
+        failed: false,
+        closest: 6_000,
+      },
     ]);
     const report = renderIdeasReport(summary);
     expect(report).toContain(

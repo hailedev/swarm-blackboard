@@ -146,6 +146,9 @@ export const IDEAS_USAGE = [
   '  --batches N        at most N batches in this invocation of rate',
   "  --closest N        spread the sample of pairs over a problem's N closest pairs, in place of",
   "                     the design's: where the line falls is known only once the distances are",
+  '  --sample <name>    a further sample of pairs beside the first, kept under this name:',
+  '                     --per-problem N pairs a problem, of --two-models only, with distances',
+  '                     --from <d> up to --to <d>. For checking that no pair past an edge is the same',
   `  --max-cost <usd>   cap on the whole stage, across every invocation of it (default ${String(DEFAULT_PASS_CAP_USD)})`,
   '  --dry-run          say what the stage would do and what it could cost at worst, and stop',
   '  --yes              skip the confirmation a paid stage asks for',
@@ -164,6 +167,11 @@ const options = {
   problems: { type: 'string' },
   batches: { type: 'string' },
   closest: { type: 'string' },
+  sample: { type: 'string' },
+  'two-models': { type: 'boolean', default: false },
+  from: { type: 'string' },
+  to: { type: 'string' },
+  'per-problem': { type: 'string' },
   'max-cost': { type: 'string' },
   'dry-run': { type: 'boolean', default: false },
   yes: { type: 'boolean', default: false },
@@ -327,6 +335,46 @@ export const ideasMain = async (
   if (values.closest !== undefined && (stage !== 'pairs' || closest.value < 1)) {
     return refuse('--closest goes with pairs, and must be at least 1');
   }
+  // A further sample of pairs (pairs stage): its name, how many a problem, and its band.
+  const perProblem = integer(values['per-problem'], '--per-problem', 0);
+  if (!perProblem.ok) return refuse(perProblem.error);
+  const edge = (raw: string | undefined, name: string): Result<number | undefined, string> => {
+    if (raw === undefined) return ok(undefined);
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0
+      ? ok(value)
+      : err(`${name} must be a distance, got "${raw}"`);
+  };
+  const from = edge(values.from, '--from');
+  const to = edge(values.to, '--to');
+  if (!from.ok) return refuse(from.error);
+  if (!to.ok) return refuse(to.error);
+  const banded =
+    values['two-models'] ||
+    values.from !== undefined ||
+    values.to !== undefined ||
+    values['per-problem'] !== undefined;
+  if ((values.sample !== undefined || banded) && stage !== 'pairs') {
+    return refuse('--sample, --two-models, --from, --to and --per-problem go with pairs');
+  }
+  if (banded && (values.sample === undefined || values.sample === '')) {
+    return refuse('a band of pairs is a further sample: give it a name with --sample');
+  }
+  if (values.sample !== undefined && perProblem.value < 1) {
+    return refuse('--sample needs --per-problem, the pairs to take from each problem');
+  }
+  const further =
+    values.sample === undefined
+      ? null
+      : {
+          name: values.sample,
+          perProblem: perProblem.value,
+          band: {
+            ...(values['two-models'] ? { twoModels: true } : {}),
+            ...(from.value === undefined ? {} : { from: from.value }),
+            ...(to.value === undefined ? {} : { to: to.value }),
+          },
+        };
 
   const roster = await loadRosterFile(values.roster);
   if (!roster.ok) return refuse(roster.error);
@@ -808,7 +856,9 @@ export const ideasMain = async (
       }
       const due: string[] = [];
       for (const problem of development) {
-        if ((await store.readPairBatch(problem.id))?.outcome !== 'judged') due.push(problem.id);
+        if ((await store.readPairBatch(problem.id, further?.name ?? ''))?.outcome !== 'judged') {
+          due.push(problem.id);
+        }
       }
       const perCall = worstCase(
         rater.value,
@@ -833,6 +883,7 @@ export const ideasMain = async (
           design,
           capUsd: cap.value,
           ...(values.closest === undefined ? {} : { closest: closest.value }),
+          ...(further === null ? {} : { sample: further }),
         },
         {
           store,

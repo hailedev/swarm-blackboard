@@ -185,6 +185,17 @@ const PairBatchBase = z.object({
   pairs: z.array(PairSchema).min(1),
   /** How many of the problem's closest pairs the sample was spread over. */
   closest: z.int().min(1),
+  /** The name of a further sample of the problem's pairs; empty for the first. */
+  sample: z.string().default(''),
+  /** What a further sample was limited to; null for the first, which is of the closest pairs. */
+  band: z
+    .object({
+      twoModels: z.boolean(),
+      from: z.number().nullable(),
+      to: z.number().nullable(),
+    })
+    .nullable()
+    .default(null),
   usage: UsageSchema,
   spentUsd: z.number().nonnegative(),
   tries: z.int().min(1),
@@ -315,7 +326,7 @@ export interface IdeasStore {
   listDraws(): Promise<DrawRecord[]>;
   readDistances(problemId: string): Promise<DistancesRecord | undefined>;
   writeDistances(record: DistancesRecord): Promise<void>;
-  readPairBatch(problemId: string): Promise<PairBatchRecord | undefined>;
+  readPairBatch(problemId: string, sample?: string): Promise<PairBatchRecord | undefined>;
   writePairBatch(record: PairBatchRecord): Promise<void>;
   listPairBatches(): Promise<PairBatchRecord[]>;
   readThreshold(): Promise<ThresholdRecord | undefined>;
@@ -374,6 +385,10 @@ const readNested = async <T>(root: string, pattern: RegExp, schema: z.ZodType<T>
 
 const batchName = (batch: number): string => `batch-${String(batch).padStart(2, '0')}.json`;
 
+/** The file of a problem's sample of pairs: the first sample has the problem's name alone. */
+const pairFile = (problemId: string, sample: string): string =>
+  `${problemId}${sample === '' ? '' : `--${safe(sample)}`}.json`;
+
 /** The measurement's folder on disk. */
 export const fileIdeasStore = (dir: string): IdeasStore => {
   const draws = join(dir, 'draws');
@@ -389,8 +404,9 @@ export const fileIdeasStore = (dir: string): IdeasStore => {
     listDraws: () => readNested(draws, /\.json$/, DrawRecordSchema),
     readDistances: (problemId) => read(join(distances, `${problemId}.json`), DistancesRecordSchema),
     writeDistances: (record) => writeJson(distances, `${record.problemId}.json`, record),
-    readPairBatch: (problemId) => read(join(pairs, `${problemId}.json`), PairBatchRecordSchema),
-    writePairBatch: (record) => writeJson(pairs, `${record.problemId}.json`, record),
+    readPairBatch: (problemId, sample = '') =>
+      read(join(pairs, pairFile(problemId, sample)), PairBatchRecordSchema),
+    writePairBatch: (record) => writeJson(pairs, pairFile(record.problemId, record.sample), record),
     async listPairBatches() {
       const records: PairBatchRecord[] = [];
       for (const name of await names(pairs, /\.json$/)) {
@@ -441,9 +457,10 @@ export const memoryIdeasStore = (): IdeasStore => {
       distances.set(record.problemId, record);
       return Promise.resolve();
     },
-    readPairBatch: (problemId) => Promise.resolve(pairs.get(problemId)),
+    readPairBatch: (problemId, sample = '') =>
+      Promise.resolve(pairs.get(pairFile(problemId, sample))),
     writePairBatch: (record) => {
-      pairs.set(record.problemId, record);
+      pairs.set(pairFile(record.problemId, record.sample), record);
       return Promise.resolve();
     },
     listPairBatches: () => Promise.resolve(sorted(pairs)),

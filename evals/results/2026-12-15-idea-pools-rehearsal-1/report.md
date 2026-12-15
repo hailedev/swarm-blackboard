@@ -19,8 +19,8 @@ Does a team of different local models produce a greater variety of good ideas th
   - `mistral-small3.2-24b` ships with: temperature 0.15.
   - `granite4.2-30b` ships with: temperature 1, top_p 0.95.
 - Prompts: `generator.md` v1, `brief-pragmatist.md` v1, `brief-contrarian.md` v1, `brief-outsider.md` v1, `brief-long-view.md` v1, `rater.md` v1, `same-idea.md` v1.
-- The same idea: a cosine distance of 0.1755 or less (as fitted in this folder: a rehearsal, not yet fixed); an idea rated 2 or more is good.
-- Spent: $0.0199 generating of a cap of $0.1000, $0.1032 on pairs of $0.3000, $0.0393 rating of $0.1400.
+- The same idea: a cosine distance of 0.2249 or less (as fitted in this folder: a rehearsal, not yet fixed); an idea rated 2 or more is good.
+- Spent: $0.0199 generating of a cap of $0.1000, $0.3655 on pairs of $0.5000, $0.0393 rating of $0.1400.
 - The local models took 1.5 hours by the clock.
 
 ## What was made
@@ -48,22 +48,31 @@ A member passes when every slot is filled within its draws, no more than about o
 
 ## The same idea: the threshold
 
-120 pairs were judged: 20 the same idea, 100 different, at distances from 0.0181 to 0.2459.
-The distance that separates them best is **0.1755** (the middle of the gap from 0.1750 to 0.1761): 70 % of the pairs judged the same are at or under it and 88 % of those judged different are over it, a balanced agreement of 79 %.
+426 pairs were judged: 27 the same idea, 399 different, at distances from 0.0181 to 0.3100.
+The distance that separates them best is **0.2249** (the middle of the gap from 0.2249 to 0.2250): 85 % of the pairs judged the same are at or under it and 80 % of those judged different are over it, a balanced agreement of 83 %.
 
-| Problem | Pairs judged | The same | Spread over its closest | Note |
-| --- | --- | --- | --- | --- |
-| camera-trap-archive | 40 | 7 | 6000 pairs | – |
-| choir-anniversary | 40 | 8 | 6000 pairs | – |
-| day-old-bread | 40 | 5 | 6000 pairs | – |
+| Problem | Sample | Pairs judged | The same | Taken from | Note |
+| --- | --- | --- | --- | --- | --- |
+| camera-trap-archive | edge-1 | 34 | 2 | pairs of two models from 0.220 up to 0.250 | – |
+| camera-trap-archive | edge-2 | 34 | 1 | pairs of two models from 0.250 up to 0.280 | – |
+| camera-trap-archive | edge-3 | 34 | 0 | pairs of two models from 0.280 up to 0.310 | – |
+| camera-trap-archive | first | 40 | 7 | its 6000 closest pairs | – |
+| choir-anniversary | edge-1 | 34 | 0 | pairs of two models from 0.220 up to 0.250 | – |
+| choir-anniversary | edge-2 | 34 | 1 | pairs of two models from 0.250 up to 0.280 | – |
+| choir-anniversary | edge-3 | 34 | 0 | pairs of two models from 0.280 up to 0.310 | – |
+| choir-anniversary | first | 40 | 8 | its 6000 closest pairs | – |
+| day-old-bread | edge-1 | 34 | 3 | pairs of two models from 0.220 up to 0.250 | – |
+| day-old-bread | edge-2 | 34 | 0 | pairs of two models from 0.250 up to 0.280 | – |
+| day-old-bread | edge-3 | 34 | 0 | pairs of two models from 0.280 up to 0.310 | – |
+| day-old-bread | first | 40 | 5 | its 6000 closest pairs | – |
 
 Whether one distance means the same for two ideas of one model as for two ideas of different models: pairs judged the same, of those judged, by how far apart they are. A model's own turn of phrase can bring its different ideas close, and the same idea in two models' words can sit further apart; where the two columns differ in a band, one line merges one kind of pair more readily than the other.
 
 | Distance | Two ideas of one model | Two ideas of different models |
 | --- | --- | --- |
-| 0.000 to 0.140 | 5 of 6 | 2 of 4 |
-| 0.140 to 0.219 | 0 of 17 | 13 of 51 |
-| 0.219 and over | 0 of 9 | 0 of 33 |
+| 0.000 to 0.180 | 5 of 11 | 9 of 19 |
+| 0.180 to 0.281 | 0 of 21 | 13 of 279 |
+| 0.281 and over | – | 0 of 96 |
 
 ## Ratings
 
@@ -93,23 +102,23 @@ Mean over problems ± the spread between problems. A team arm is the mean of its
 
 | Pool | Pools a problem | Problems | Distinct ideas | Mean distance |
 | --- | --- | --- | --- | --- |
-| `haiku-think` alone, plain | 1 | 3 | 16.7 ± 0.6 | 0.287 ± 0.039 |
-| `haiku-think` alone, briefed | 1 | 3 | 26.0 ± 1.0 | 0.330 ± 0.033 |
-| `haiku-think` alone, list of 32 | 1 | 3 | 30.0 ± 1.7 | 0.338 ± 0.035 |
-| `qwen3.8-27b` alone, plain | 1 | 3 | 24.7 ± 1.2 | 0.322 ± 0.014 |
-| `qwen3.8-27b` alone, briefed | 1 | 3 | 30.0 ± 0.0 | 0.381 ± 0.020 |
-| `qwen3.8-27b` alone, list of 32 | 1 | 3 | 30.3 ± 2.1 | 0.345 ± 0.011 |
-| `gemma4-31b` alone, plain | 1 | 3 | 20.3 ± 3.1 | 0.350 ± 0.025 |
-| `gemma4-31b` alone, briefed | 1 | 3 | 27.3 ± 3.8 | 0.376 ± 0.017 |
-| `gemma4-31b` alone, list of 32 | 1 | 3 | 32.0 ± 0.0 | 0.387 ± 0.005 |
-| `mistral-small3.2-24b` alone, plain | 1 | 3 | 17.7 ± 3.1 | 0.293 ± 0.002 |
-| `mistral-small3.2-24b` alone, briefed | 1 | 3 | 25.7 ± 4.0 | 0.338 ± 0.009 |
-| `mistral-small3.2-24b` alone, list of 32 | 1 | 3 | 24.0 ± 5.2 | 0.326 ± 0.021 |
-| `granite4.2-30b` alone, plain | 1 | 3 | 25.0 ± 1.7 | 0.334 ± 0.024 |
-| `granite4.2-30b` alone, briefed | 1 | 3 | 30.3 ± 0.6 | 0.380 ± 0.021 |
-| `granite4.2-30b` alone, list of 32 | 1 | 2 | 30.0 ± 0.0 | 0.355 ± 0.014 |
-| plain team | 4 | 3 | 26.7 ± 1.3 | 0.338 ± 0.012 |
-| team | 4 | 3 | 29.7 ± 1.3 | 0.377 ± 0.018 |
+| `haiku-think` alone, plain | 1 | 3 | 12.7 ± 0.6 | 0.287 ± 0.039 |
+| `haiku-think` alone, briefed | 1 | 3 | 20.7 ± 2.1 | 0.330 ± 0.033 |
+| `haiku-think` alone, list of 32 | 1 | 3 | 25.0 ± 4.0 | 0.338 ± 0.035 |
+| `qwen3.8-27b` alone, plain | 1 | 3 | 19.3 ± 2.1 | 0.322 ± 0.014 |
+| `qwen3.8-27b` alone, briefed | 1 | 3 | 26.0 ± 2.0 | 0.381 ± 0.020 |
+| `qwen3.8-27b` alone, list of 32 | 1 | 3 | 25.3 ± 2.1 | 0.345 ± 0.011 |
+| `gemma4-31b` alone, plain | 1 | 3 | 16.3 ± 2.9 | 0.350 ± 0.025 |
+| `gemma4-31b` alone, briefed | 1 | 3 | 23.0 ± 5.6 | 0.376 ± 0.017 |
+| `gemma4-31b` alone, list of 32 | 1 | 3 | 29.3 ± 2.1 | 0.387 ± 0.005 |
+| `mistral-small3.2-24b` alone, plain | 1 | 3 | 14.7 ± 2.5 | 0.293 ± 0.002 |
+| `mistral-small3.2-24b` alone, briefed | 1 | 3 | 20.7 ± 2.3 | 0.338 ± 0.009 |
+| `mistral-small3.2-24b` alone, list of 32 | 1 | 3 | 18.3 ± 4.9 | 0.326 ± 0.021 |
+| `granite4.2-30b` alone, plain | 1 | 3 | 18.7 ± 1.2 | 0.334 ± 0.024 |
+| `granite4.2-30b` alone, briefed | 1 | 3 | 26.3 ± 0.6 | 0.380 ± 0.021 |
+| `granite4.2-30b` alone, list of 32 | 1 | 2 | 24.5 ± 3.5 | 0.355 ± 0.014 |
+| plain team | 4 | 3 | 21.5 ± 1.6 | 0.338 ± 0.012 |
+| team | 4 | 3 | 26.0 ± 1.5 | 0.377 ± 0.018 |
 
 ## Limits
 
