@@ -10,8 +10,8 @@ import type { EvalIo } from './cli';
 import { ideasMain } from './ideas-cli';
 import { fileIdeasStore } from './ideas-store';
 
-// `pnpm eval:ideas --fake`, end to end (ADR-0022): the five stages on the rehearsal's own
-// design with scripted models, then what the command refuses. What each piece does on its
+// `pnpm eval:ideas --fake`, end to end (ADR-0022, ADR-0024): the stages on the rehearsal's
+// own design with scripted models, then what the command refuses. What each piece does on its
 // own is in the tests beside this one.
 
 const ROSTER = fileURLToPath(new URL('../../agents.yaml', import.meta.url));
@@ -85,7 +85,7 @@ describe('pnpm eval:ideas --fake', () => {
       label: 'trial',
       fake: true,
       problemIds: ['day-old-bread', 'camera-trap-archive', 'choir-anniversary'],
-      caps: { generateUsd: 5, pairsUsd: null, rateUsd: null },
+      caps: { generateUsd: 5, pairsUsd: null, rateUsd: null, judgeUsd: null },
     });
     expect(manifest?.design.file.endsWith('idea-pools-rehearsal.yaml')).toBe(true);
     expect(Object.keys(manifest?.models ?? {})).toEqual([
@@ -128,7 +128,12 @@ describe('pnpm eval:ideas --fake', () => {
     const rated = await run(fake('rate', out, '--max-cost', '5'));
     expect(rated.code).toBe(0);
     expect(rated.text).toMatch(/Rate: \d+ batches made, 1 already on disk, 0 failed, 0 not run/);
-    expect((await store.readManifest())?.caps).toEqual({ generateUsd: 5, pairsUsd: 2, rateUsd: 5 });
+    expect((await store.readManifest())?.caps).toEqual({
+      generateUsd: 5,
+      pairsUsd: 2,
+      rateUsd: 5,
+      judgeUsd: null,
+    });
 
     const reported = await run(fake('report', out));
     expect(reported).toMatchObject({ code: 0 });
@@ -150,6 +155,101 @@ describe('pnpm eval:ideas --fake', () => {
       'day-old-bread.md',
       'key.md',
     ]);
+  });
+
+  it('has the pairs of good ideas judged by rules of their own, fixed once a problem is ready', async () => {
+    const out = await tempDir();
+    const dir = join(out, '2026-12-15-trial');
+    const rules = join(out, 'same-idea.yaml');
+    const rulesText = [
+      'judge: opus',
+      'edge: 0.5',
+      'batchSize: 40',
+      'repeat: 30',
+      'maxOutputTokens: 600',
+      'thinkingRoomTokens: 4000',
+      '',
+    ].join('\n');
+    await writeFile(rules, rulesText, 'utf8');
+    const one = ['--problems', 'day-old-bread'];
+    expect((await run(fake('generate', out, '--design', DESIGN, '--max-cost', '5'))).code).toBe(0);
+    expect((await run(fake('embed', out))).code).toBe(0);
+    const store = fileIdeasStore(dir);
+
+    // Without its rules there is nothing to go by.
+    const unruled = await run(fake('judge', out, '--max-cost', '5'));
+    expect(unruled.code).toBe(2);
+    expect(unruled.text).toContain('judging the pairs needs its rules: give the file with --rules');
+    expect((await run(fake('rate', out, '--rules', rules))).text).toContain(
+      '--rules goes with judge',
+    );
+
+    // Before the ideas are rated: what lies under the edge, and nothing to judge yet.
+    const early = await run(fake('judge', out, '--rules', rules, '--max-cost', '5'));
+    expect(early.code).toBe(0);
+    expect(early.text).toContain('== Idea pools "trial": judge ==');
+    expect(early.text).toMatch(
+      /rules\s+.*same-idea\.yaml \([0-9a-f]{8}\): judge opus; edge 0\.5; 40 pairs to a call; 10 pairs a problem judged twice/,
+    );
+    expect(early.text).toMatch(
+      /not every idea is rated yet: \d+ pairs lie under the edge, good or not/,
+    );
+    expect(early.text).toMatch(
+      /Left alone: day-old-bread \(\d+ ideas not rated yet: run rate first\)/,
+    );
+    expect(early.text).toContain('Judge: 0 batches made');
+    // Nothing was made under the rules: they are not fixed yet.
+    expect((await store.readManifest())?.sameIdea).toBeNull();
+
+    expect((await run(fake('rate', out, '--max-cost', '5', ...one))).code).toBe(0);
+    const dry = await run(fake('judge', out, '--rules', rules, '--dry-run'));
+    expect(dry.text).toMatch(
+      /day-old-bread: \d+ pairs under the edge \(same-answer \d+, same-model \d+, two-models \d+\); \d+ between two good ideas/,
+    );
+    expect(dry.text).toContain('Dry run: nothing judged, nothing spent.');
+    expect((await store.readManifest())?.sameIdea).toBeNull();
+
+    const some = await run(
+      fake('judge', out, '--rules', rules, '--max-cost', '5', '--batches', '1'),
+    );
+    expect(some.code).toBe(0);
+    expect(some.text).toMatch(/Judge: 1 batches made, 0 already on disk, 0 failed, \d+ not run/);
+    expect(some.text).toMatch(/Pairs judged now: \d+/);
+    const manifest = await store.readManifest();
+    expect(manifest?.sameIdea).toMatchObject({ judge: 'opus', edge: 0.5, repeat: 30 });
+    expect(manifest?.sameIdea?.file.endsWith('same-idea.yaml')).toBe(true);
+    expect(manifest?.caps.judgeUsd).toBe(5);
+
+    // The rules are in the manifest now: the file need not be named again, and cannot be another.
+    const other = join(out, 'other-rules.yaml');
+    await writeFile(other, rulesText.replace('edge: 0.5', 'edge: 0.4'), 'utf8');
+    const changed = await run(fake('judge', out, '--rules', other, '--max-cost', '5'));
+    expect(changed.code).toBe(2);
+    expect(changed.text).toContain('that cannot be changed (leave --rules out)');
+    const rest = await run(fake('judge', out, '--max-cost', '5'));
+    expect(rest.code).toBe(0);
+    expect(rest.text).toMatch(/Judge: \d+ batches made, 1 already on disk, 0 failed, 0 not run/);
+    // The other two problems are not rated: they wait.
+    expect(rest.text).toMatch(/Left alone: camera-trap-archive \(\d+ ideas not rated yet/);
+
+    const plan = await store.readJudgePlan('day-old-bread');
+    const first = (plan?.batches ?? []).filter((b) => !b.repeat).flatMap((b) => b.pairs);
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.every((pair) => pair.distance < 0.5)).toBe(true);
+    expect(
+      (plan?.batches ?? []).filter((b) => b.repeat).reduce((n, b) => n + b.pairs.length, 0),
+    ).toBe(Math.min(10, first.length));
+    expect((await store.listJudgedBatches()).every((b) => b.outcome === 'judged')).toBe(true);
+
+    const report = await readFile(join(dir, 'report.md'), 'utf8');
+    expect(report).toContain('## The same idea: what the judge said');
+    expect(report).toContain('**the judging is not complete**');
+    expect(report).toContain('Distinct ideas (by distance)');
+    const json = JSON.parse(await readFile(join(dir, 'report.json'), 'utf8')) as {
+      same: { complete: boolean; problems: { problemId: string; pending: number }[] };
+    };
+    expect(json.same.complete).toBe(false);
+    expect(json.same.problems.find((p) => p.problemId === 'day-old-bread')?.pending).toBe(0);
   });
 
   it('works on some models and some problems when told to, and says what a stage would do', async () => {
@@ -191,7 +291,7 @@ describe('pnpm eval:ideas --fake', () => {
   it('refuses what it cannot do, and says why', async () => {
     const out = await tempDir();
     expect((await run(['explode'])).text).toContain(
-      'say what to do: generate, embed, pairs, rate, report',
+      'say what to do: generate, embed, pairs, rate, judge, report',
     );
     expect((await run(['generate'])).text).toContain('--label is required');
     expect((await run(fake('generate', out))).text).toContain('a new measurement needs --design');

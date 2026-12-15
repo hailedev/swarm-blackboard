@@ -1,0 +1,18 @@
+# How it is decided that two good ideas of the `idea-pools` measurement are the same idea
+# (ADR-0024; decided by Hai on 2026-12-15). `pnpm eval:ideas judge --label idea-pools
+# --rules <this file>` reads it when the first pair is judged and keeps it in the manifest
+# with its hash; until then it can still be changed. The format is in evals/src/ideas-same.ts.
+
+judge: opus # Claude Opus 5.5 judges every pair
+
+# Over this distance a pair counts as different without being judged; under it every pair of
+# good ideas that share a pool is judged, the closest included. Checked on the development
+# problems, on pairs of two different models: 5 of 102 pairs from 0.22 to 0.25 were the same
+# idea, 2 of 102 from 0.25 to 0.28, and none of 102 from 0.28 to 0.31.
+edge: 0.28
+
+batchSize: 40 # pairs to a call
+repeat: 200 # pairs of the whole measurement judged a second time, in other batches
+
+maxOutputTokens: 600
+thinkingRoomTokens: 4000 # Opus did not think on any call of the rehearsal; the room is there if it does

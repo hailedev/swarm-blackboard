@@ -305,6 +305,99 @@ describe('measurePool', () => {
     expect(measures.ownGood).toBe(2);
   });
 
+  it('counts distinct good ideas by the judge’s word where it has one, whatever the distance', () => {
+    // Five ideas; 0, 1, 2 and 4 are good. The judge: 0 and 1 are the same idea though far
+    // apart; 1 and 2 are different though close; 0 and 2 different; 4 like none of them.
+    const points = [0, 3, 3.1, 3.2, 9];
+    const distance = (i: number, j: number) => Math.abs((points[i] ?? 0) - (points[j] ?? 0));
+    const ratings = [3, 2, 2, 0, 2];
+    const same = new Set(['0|1']);
+    const measures = measurePool({
+      n: 5,
+      distance,
+      rating: (i) => ratings[i] ?? null,
+      goodRating: 2,
+      threshold: 0.5,
+      judged: (i, j) => same.has(`${String(Math.min(i, j))}|${String(Math.max(i, j))}`),
+      words: (i) => 10 * (i + 1),
+    });
+    // By the judge: {0, 1}, {2}, {4}. By distance 1, 2 and 3 are one group.
+    expect(measures.distinctGood).toBe(3);
+    expect(measures.goodGroups).toEqual([[0, 1], [2], [4]]);
+    expect(measures.distinct).toBe(3);
+    expect(measures.good).toBe(4);
+    expect(measures.words).toBe(30);
+  });
+
+  it('joins judged ideas only while every two of a group are the same idea', () => {
+    // 0 is the same as 1, and 1 the same as 2, but 0 and 2 are different: no group of three.
+    const points = [0, 1, 1.5];
+    const distance = (i: number, j: number) => Math.abs((points[i] ?? 0) - (points[j] ?? 0));
+    const same = new Set(['0|1', '1|2']);
+    const measures = measurePool({
+      n: 3,
+      distance,
+      rating: () => 3,
+      goodRating: 2,
+      judged: (i, j) => same.has(`${String(Math.min(i, j))}|${String(Math.max(i, j))}`),
+    });
+    // The closest same pair, 1 and 2, is joined first; 0 stays alone.
+    expect(measures.goodGroups).toEqual([[0], [1, 2]]);
+    expect(measures.distinctGood).toBe(2);
+    // With no line of distance there is nothing to say of the ideas that are not good.
+    expect(measures.distinct).toBeNull();
+  });
+
+  it('has no headline while a pair of good ideas is not judged', () => {
+    const measures = measurePool({
+      n: 3,
+      distance: () => 0.1,
+      rating: (i) => (i === 2 ? 0 : 3),
+      goodRating: 2,
+      threshold: 0.5,
+      judged: () => null,
+    });
+    expect(measures.distinctGood).toBeNull();
+    expect(measures.distinct).toBe(1);
+    // One good idea, or none, needs no judging.
+    const lone = measurePool({
+      n: 2,
+      distance: () => 0.1,
+      rating: (i) => (i === 0 ? 3 : 0),
+      goodRating: 2,
+      judged: () => null,
+    });
+    expect(lone.distinctGood).toBe(1);
+    const none = measurePool({
+      n: 2,
+      distance: () => 0.1,
+      rating: () => 0,
+      goodRating: 2,
+      judged: () => null,
+    });
+    expect(none.distinctGood).toBe(0);
+  });
+
+  it('goes by a line for each kind of pair when given how far apart two ideas are relative to theirs', () => {
+    // Ideas 0 and 1 are one model's, 2 another's. One model's pairs are the same idea within
+    // 0.2, two models' within 0.4: all three pairs are 0.3 apart.
+    const own = (i: number, j: number) => i < 2 && j < 2;
+    const measures = measurePool({
+      n: 3,
+      distance: () => 0.3,
+      rating: () => 3,
+      goodRating: 2,
+      ratio: (i, j) => 0.3 / (own(i, j) ? 0.2 : 0.4),
+      // The nearest idea of another model, relative to the line for two models.
+      nearestOther: (i) => (i === 2 ? 0.75 : 1.5),
+    });
+    // 0 and 1 are not the same; each is the same as 2, but not all three together.
+    expect(measures.distinct).toBe(2);
+    expect(measures.distinctGood).toBe(2);
+    // The group that holds 2 has an idea of another model within its line; the other has not.
+    expect(measures.ownGood).toBe(1);
+  });
+
   it('says nothing of ratings while an idea has none', () => {
     const measures = measurePool({
       n: 3,
@@ -333,7 +426,9 @@ describe('comparing arms', () => {
     good: distinctGood,
     meanRating: distinctGood === null ? null : 1.5,
     ownGood: null,
+    words: 30,
     groups: [],
+    goodGroups: [],
   });
 
   it('gives a team arm the mean of its pools, or nothing when one is void', () => {

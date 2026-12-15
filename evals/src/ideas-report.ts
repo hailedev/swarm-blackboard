@@ -4,7 +4,14 @@ import { STANDARD_ERRORS } from './ideas-measures';
 import { poolSpecs, problemAnswers, resolvePool, TEAM, type IdeaItem } from './ideas-pools';
 import { flatRefs } from './ideas-prompts';
 import type { DrawRecord } from './ideas-store';
-import { bestKindOf, type ArmRow, type IdeasSummary, type VersusRow } from './ideas-summary';
+import { PAIR_KINDS, type PairKind } from './ideas-same';
+import {
+  bestKindOf,
+  type ArmRow,
+  type IdeasSummary,
+  type SameAccount,
+  type VersusRow,
+} from './ideas-summary';
 import { mulberry32 } from './judge';
 
 // The report of a measurement of idea pools (ADR-0022), rendered from its summary
@@ -109,17 +116,21 @@ const armTable = (
   size: number,
   which: 'all' | 'heldOut',
   scored: boolean,
+  /** The headline is by the judge's word, and the two counts by distance are the rougher ones. */
+  judged: boolean,
 ): string[] => {
+  const rough = judged ? ' (by distance)' : '';
   const head = scored
     ? [
         'Pool',
         'Pools a problem',
         'Problems',
         'Distinct good ideas',
-        'Distinct ideas',
+        `Distinct ideas${rough}`,
         'Mean distance',
         'Mean rating',
-        'Good ideas no other member has',
+        'Words an idea',
+        `Good ideas no other member has${rough}`,
       ]
     : ['Pool', 'Pools a problem', 'Problems', 'Distinct ideas', 'Mean distance'];
   return table(
@@ -136,6 +147,7 @@ const armTable = (
             cell('distinct'),
             cell('meanDistance', 3),
             cell('meanRating', 2),
+            fixed(figures.words.mean, 0),
             arm.owner === TEAM ? '–' : cell('ownGood'),
           ]
         : [
@@ -193,6 +205,81 @@ const twoByTwoLines = (grid: TwoByTwo, problems: string): string[] => {
   ];
 };
 
+const KIND_WORDS: Record<PairKind, string> = {
+  'same-answer': 'two ideas of one answer',
+  'same-model': 'two ideas of one model in two answers',
+  'two-models': 'two ideas of different models',
+};
+
+/** What the judge said of the pairs of good ideas, and the lines of distance fitted to it. */
+const judgedLines = (same: SameAccount): string[] => {
+  const { rules, agreement } = same;
+  const judged = same.problems.reduce((sum, row) => sum + row.judged, 0);
+  const sameIdea = same.problems.reduce((sum, row) => sum + row.same, 0);
+  const share = (part: number, whole: number): string =>
+    whole === 0 ? '–' : `${((part / whole) * 100).toFixed(0)} %`;
+  const lines: string[] = [
+    '## The same idea: what the judge said',
+    '',
+    `Every pair of ideas that share a pool, are both rated good and lie under the edge is judged once by \`${rules.judge}\` (${rules.file}, ${rules.sha256.slice(0, 8)}); over the edge a pair is different, and two ideas with one text are one idea.`,
+    '',
+    judged === 0
+      ? 'No pair has been judged yet.'
+      : `${String(judged)} pairs are judged, ${String(sameIdea)} of them the same idea (${share(sameIdea, judged)})${same.complete ? '' : '; **the judging is not complete**, and a pool with a pair still to judge has no headline'}${same.costPerPairUsd === null ? '' : `; ${usd(same.spentUsd)} in all, ${usd(same.costPerPairUsd)} a pair`}.`,
+    '',
+    ...table(
+      [
+        'Problem',
+        'Pairs to judge',
+        'Judged',
+        'The same idea',
+        'Still to judge',
+        'Batches judged of planned',
+      ],
+      same.problems.map((row) => [
+        row.problemId,
+        row.planned === null ? 'not planned yet' : String(row.planned),
+        String(row.judged),
+        String(row.same),
+        String(row.pending),
+        `${String(row.batches.judged)} of ${String(row.batches.planned)}${row.batches.failed > 0 ? ` (${String(row.batches.failed)} failed)` : ''}`,
+      ]),
+    ),
+    '',
+    '### The judge against itself',
+    '',
+    agreement.pairs === 0
+      ? 'No pair has been judged a second time yet.'
+      : `${String(agreement.pairs)} pairs were judged a second time, in other batches: the two judgments agree on ${String(agreement.agreed)} (${share(agreement.agreed, agreement.pairs)}). Of the ${String(agreement.sameBoth + agreement.sameThenDifferent)} first judged the same idea, ${String(agreement.sameBoth)} were again; of the ${String(agreement.differentBoth + agreement.differentThenSame)} first judged different, ${String(agreement.differentBoth)} were again. The first judgment is the one that counts.`,
+    '',
+    '### The lines of distance, for the rougher counts',
+    '',
+    'Counts that are not limited to good ideas, and comparisons across pools, go by distance: for each kind of pair, the distance under which there are as many judged pairs as the judge called the same. They are fitted to pairs of good ideas and used for all ideas.',
+    '',
+    ...table(
+      [
+        'Kind of pair',
+        'Edge',
+        'Judged',
+        'The same idea',
+        'Line',
+        'Same pairs under the line',
+        'Different pairs over it',
+      ],
+      same.lines.map((line) => [
+        KIND_WORDS[line.kind],
+        (typeof rules.edge === 'number' ? rules.edge : rules.edge[line.kind]).toFixed(2),
+        String(line.judged),
+        `${String(line.same)} (${share(line.same, line.judged)})`,
+        line.line === null ? 'none' : line.line.toFixed(4),
+        line.sameWithin === null ? '–' : `${(line.sameWithin * 100).toFixed(0)} %`,
+        line.differentBeyond === null ? '–' : `${(line.differentBeyond * 100).toFixed(0)} %`,
+      ]),
+    ),
+  ];
+  return lines;
+};
+
 export const renderIdeasReport = (summary: IdeasSummary): string => {
   const { design } = summary;
   const size = poolSize(design);
@@ -246,9 +333,11 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
       .map(([name, ref]) => `\`${name}.md\` v${String(ref.version)}`)
       .join(', ')}.`,
     `- The same idea: ${
-      summary.threshold.value === null
-        ? 'no threshold yet'
-        : `a cosine distance of ${summary.threshold.value.toFixed(4)} or less (${summary.threshold.source === 'design' ? 'fixed in the design file' : 'as fitted in this folder: a rehearsal, not yet fixed'})`
+      summary.same !== null
+        ? `for two good ideas that share a pool, the word of \`${summary.same.rules.judge}\` on every pair closer than ${typeof summary.same.rules.edge === 'number' ? summary.same.rules.edge.toFixed(2) : PAIR_KINDS.map((kind) => `${summary.same?.rules.edge === undefined || typeof summary.same.rules.edge === 'number' ? '' : summary.same.rules.edge[kind].toFixed(2)} for ${KIND_WORDS[kind]}`).join(', ')}, and different beyond that; every other count goes by distance, a line for each kind of pair, and is rougher`
+        : summary.threshold.value === null
+          ? 'no threshold yet'
+          : `a cosine distance of ${summary.threshold.value.toFixed(4)} or less (${summary.threshold.source === 'design' ? 'fixed in the design file' : 'as fitted in this folder: a rehearsal, not yet fixed'})`
     }; an idea rated ${String(design.goodRating)} or more is good.`,
     `- Spent: ${usd(summary.generation.spentUsd)} generating${summary.manifest.caps.generateUsd === null ? '' : ` of a cap of ${usd(summary.manifest.caps.generateUsd)}`}, ${usd(summary.threshold.spentUsd)} on pairs${summary.manifest.caps.pairsUsd === null ? '' : ` of ${usd(summary.manifest.caps.pairsUsd)}`}, ${usd(summary.rating.spentUsd)} rating${summary.manifest.caps.rateUsd === null ? '' : ` of ${usd(summary.manifest.caps.rateUsd)}`}.`,
     `- The local models took ${summary.generation.localHours.toFixed(1)} hours by the clock.`,
@@ -347,10 +436,15 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
     '',
   );
 
+  // ── The same idea, judged ──────────────────────────────────────────────────────────────
+  if (summary.same !== null) add(...judgedLines(summary.same), '');
+
   // ── The threshold ──────────────────────────────────────────────────────────────────────
-  add('## The same idea: the threshold', '');
+  if (summary.same === null) add('## The same idea: the threshold', '');
   const fitted = summary.threshold.fitted;
-  if (fitted === null) {
+  if (summary.same !== null) {
+    // A measurement that goes by the judge has no one threshold to account for.
+  } else if (fitted === null) {
     add(
       summary.threshold.source === 'design'
         ? 'The threshold was set by a rehearsal and is fixed in the design file; no pair was judged here.'
@@ -415,13 +509,24 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
   if (rating.byArm.length > 0) {
     add(
       ...table(
-        ['Model', 'Answers', 'Ideas rated', 'Rated 0', 'Rated 1', 'Rated 2', 'Rated 3', 'Mean'],
+        [
+          'Model',
+          'Answers',
+          'Ideas rated',
+          'Rated 0',
+          'Rated 1',
+          'Rated 2',
+          'Rated 3',
+          'Mean rating',
+          'Words an idea',
+        ],
         rating.byArm.map((row) => [
           `\`${row.alias}\``,
           row.kind === 'plain' ? 'plain' : row.kind === 'brief' ? 'briefed' : 'list',
           String(row.ideas),
           ...row.shares.map((share) => `${(share * 100).toFixed(0)} %`),
           row.mean.toFixed(2),
+          row.words.toFixed(0),
         ]),
       ),
       '',
@@ -469,14 +574,14 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
   add(
     'Mean over problems ± the spread between problems. A team arm is the mean of its four pools on each problem.',
     '',
-    ...armTable(summary.arms, size, 'all', summary.scored),
+    ...armTable(summary.arms, size, 'all', summary.scored, summary.same !== null),
     '',
   );
   if (apart) {
     add(
       `### The ${String(heldOut)} held-out problems apart`,
       '',
-      ...armTable(summary.arms, size, 'heldOut', summary.scored),
+      ...armTable(summary.arms, size, 'heldOut', summary.scored, summary.same !== null),
       '',
     );
   }
@@ -532,9 +637,9 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
       '',
     );
 
-    add('## The good ideas only the team had', '');
+    add(`## The good ideas only the team had${summary.same === null ? '' : ' (by distance)'}`, '');
     add(
-      "For each problem: the good ideas in the team's four pools with nothing like them in the best member's best pool. Those marked new are like nothing that member wrote on the problem in any of its answers.",
+      `For each problem: the good ideas in the team's four pools with nothing like them in the best member's best pool. Those marked new are like nothing that member wrote on the problem in any of its answers.${summary.same === null ? '' : ' This compares ideas across pools, so it goes by distance, a line for each kind of pair, and is rougher than the headline: read it as a list to look through, not as a count.'}`,
       '',
     );
     for (const { problemId, ideas } of summary.onlyTeam) {
@@ -552,13 +657,16 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
     }
 
     if (summary.sensitivity.length > 0) {
-      add('## If the threshold were elsewhere', '');
+      const edge = summary.sensitivity.some((row) => row.what === 'edge');
+      add(edge ? '## If the edge were lower' : '## If the threshold were elsewhere', '');
       add(
-        'Not the verdict: the same comparison with the threshold 15 % lower and 15 % higher, to show how far it leans on that one number.',
+        edge
+          ? 'Not the verdict: the same comparison with the edge at four fifths and at nine tenths of where it is, so that the pairs between there and the edge count as different whatever the judge said of them. It shows how much the farthest pairs judged matter.'
+          : 'Not the verdict: the same comparison with the threshold 15 % lower and 15 % higher, to show how far it leans on that one number.',
         '',
         ...table(
           [
-            'Threshold',
+            edge ? 'Edge' : 'Threshold',
             'Best member and kind',
             'Problems',
             'Δ',
@@ -579,8 +687,10 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
 
   add('## Limits', '');
   add(
-    '- One rater, each idea rated once and without reasons: how far the rater agrees with itself is not measured.',
-    '- "The same idea" is a distance between embeddings at one threshold. It is a proxy, checked against a sample of pairs.',
+    '- One rater, each idea rated once and without reasons: how far the rater agrees with itself on a rating is not measured.',
+    summary.same === null
+      ? '- "The same idea" is a distance between embeddings at one threshold. It is a proxy, checked against a sample of pairs.'
+      : '- "The same idea" is one judge\'s word, pair by pair, for good ideas under the edge; over the edge a pair is different by rule. The counts marked "by distance" are a proxy fitted to those judgments.',
     "- A team pool and a member's briefed pool share a quarter of their ideas, so the two sides of the verdict are not independent.",
     `- ${String(summary.problems.length)} problems is a small sample. The line is two standard errors; the usual bar is about 2.3 for ten problems, and higher for fewer.`,
     '- Only the pool is measured. Nothing here says whether the good ideas in a pool would be found and chosen.',
@@ -691,4 +801,111 @@ export const blindFiles = (
     files.push({ name: `${problem.id}.md`, text: `${text.join('\n')}\n` });
   }
   return { problems: files, key: `${key.join('\n')}\n` };
+};
+
+// ── Doubtful pairs to mark by hand ───────────────────────────────────────────────────────
+
+export interface DoubtfulFiles {
+  /** The pairs, with nothing of what the judge said. */
+  pairs: string;
+  /** What the judge said of each. */
+  key: string;
+}
+
+/** The band a doubtful pair lies in: from half the edge of its kind up to the edge. */
+export const DOUBTFUL_FROM = 0.5;
+
+export interface JudgedPair {
+  problemId: string;
+  a: string;
+  b: string;
+  distance: number;
+  kind: PairKind;
+  /** The judge's first word, the one that counts. */
+  same: boolean;
+  /** Its second, for a pair it judged twice. */
+  second?: boolean;
+}
+
+/**
+ * `count` pairs the judge has judged and that are in doubt, laid out without the judge's
+ * word, and that word in a file beside it (ADR-0024). First the pairs the judge itself did
+ * not judge the same way twice; then pairs from the band where distance does not tell (the
+ * upper half of what lies under the edge), spread over the problems. Drawn by the seed.
+ */
+export const doubtfulFiles = (
+  summary: IdeasSummary,
+  problems: readonly { id: string; title: string; statement: string }[],
+  draws: readonly DrawRecord[],
+  judged: readonly JudgedPair[],
+  count = 30,
+): DoubtfulFiles | null => {
+  const same = summary.same;
+  if (same === null) return null;
+  const edge = (kind: PairKind): number =>
+    typeof same.rules.edge === 'number' ? same.rules.edge : same.rules.edge[kind];
+  const rng = mulberry32((summary.design.seed ^ hashOf('doubtful')) >>> 0);
+  const known = new Set(problems.map((problem) => problem.id));
+  const torn = shuffled(
+    judged.filter(
+      (pair) => known.has(pair.problemId) && pair.second !== undefined && pair.second !== pair.same,
+    ),
+    rng,
+  ).slice(0, count);
+  const perProblem = Math.ceil((count - torn.length) / Math.max(1, problems.length));
+  const banded: JudgedPair[] = [];
+  for (const problem of problems) {
+    const mine = judged.filter(
+      (pair) =>
+        pair.problemId === problem.id &&
+        !torn.includes(pair) &&
+        pair.distance >= edge(pair.kind) * DOUBTFUL_FROM &&
+        pair.distance < edge(pair.kind),
+    );
+    banded.push(...shuffled(mine, rng).slice(0, perProblem));
+  }
+  const chosen = shuffled([...torn, ...shuffled(banded, rng).slice(0, count - torn.length)], rng);
+  if (chosen.length === 0) return null;
+  const pairs: string[] = [
+    '# Doubtful pairs',
+    '',
+    `${String(chosen.length)} pairs of ideas whose distance does not say whether they are the same idea. For each, mark **same** when someone carrying out one would be doing essentially what the other describes, whatever the wording or detail; else **different**. What the judge said is in \`key.md\`.`,
+    '',
+  ];
+  const key: string[] = [
+    '# What the judge said',
+    '',
+    `Open this after marking the pairs in the file beside it.${torn.length === 0 ? '' : ` ${String(torn.length)} of the ${String(chosen.length)} are pairs the judge judged twice and not the same way; the rest are drawn from the pairs it judged whose distance is in the upper half of what lies under the edge.`}`,
+    '',
+  ];
+  const textOf = new Map<string, string>();
+  for (const problem of problems) {
+    const answers = problemAnswers(
+      summary.design,
+      draws.filter((d) => d.problemId === problem.id),
+    );
+    for (const item of answers.items) textOf.set(`${problem.id}|${item.id}`, item.text);
+  }
+  const word = (verdict: boolean): string => (verdict ? 'same' : 'different');
+  chosen.forEach((pair, i) => {
+    const problem = problems.find((candidate) => candidate.id === pair.problemId);
+    const flip = rng() < 0.5;
+    const first = textOf.get(`${pair.problemId}|${flip ? pair.b : pair.a}`) ?? '';
+    const second = textOf.get(`${pair.problemId}|${flip ? pair.a : pair.b}`) ?? '';
+    pairs.push(
+      `## Pair ${String(i + 1)}`,
+      '',
+      `*${problem?.title ?? pair.problemId}.* ${problem?.statement ?? ''}`,
+      '',
+      `- A: ${first}`,
+      `- B: ${second}`,
+      '',
+      'Same or different: ',
+      '',
+    );
+    key.push(
+      `- Pair ${String(i + 1)} (${pair.problemId}): **${word(pair.same)}**${pair.second === undefined ? '' : pair.second === pair.same ? ', and again the second time' : `, then ${word(pair.second)} the second time`}; distance ${pair.distance.toFixed(3)}, ${KIND_WORDS[pair.kind]}`,
+    );
+  });
+  return { pairs: `${pairs.join('\n')}\n`, key: `${key.join('\n')}\n` };
 };

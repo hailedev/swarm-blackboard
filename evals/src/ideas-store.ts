@@ -6,6 +6,13 @@ import { z } from 'zod';
 
 import { IdeasDesignRecordSchema } from './ideas-design';
 import { IdeaPromptRefsSchema } from './ideas-prompts';
+import {
+  JudgedBatchRecordSchema,
+  JudgePlanSchema,
+  SameIdeaRecordSchema,
+  type JudgedBatchRecord,
+  type JudgePlan,
+} from './ideas-same-schema';
 import { OllamaSightingSchema } from './measure-store';
 
 // The records of a measurement of idea pools (ADR-0022), one JSON file each under
@@ -18,6 +25,8 @@ import { OllamaSightingSchema } from './measure-store';
 //   threshold.json                             the distance those judgments put the line at
 //   ratings/<problem>/plan.json                which idea is in which batch, fixed once made
 //   ratings/<problem>/batch-<kk>.json          one rater call: a rating for every idea of the batch
+//   judged/<problem>/plan.json                 which pair of good ideas is in which batch (ADR-0024)
+//   judged/<problem>/batch-<kk>.json           one judge call: the same idea or not, for every pair
 //
 // A stage reads what is on disk, skips what is done and tries again what failed. What a
 // stage has spent is the sum over its records, so its cap holds across invocations.
@@ -306,11 +315,18 @@ export const IdeasManifestSchema = z.object({
       }),
     )
     .default({}),
+  /**
+   * The rules by which pairs of good ideas are judged the same idea or not (ADR-0024), fixed
+   * when the first pair is judged; null before that, and for a measurement that goes by one
+   * line of distance.
+   */
+  sameIdea: SameIdeaRecordSchema.nullable().default(null),
   /** The stage caps as last given: dollars over the whole stage, across invocations. */
   caps: z.object({
     generateUsd: z.number().nullable(),
     pairsUsd: z.number().nullable(),
     rateUsd: z.number().nullable(),
+    judgeUsd: z.number().nullable().default(null),
   }),
   fake: z.boolean(),
 });
@@ -336,6 +352,11 @@ export interface IdeasStore {
   readRatingBatch(problemId: string, batch: number): Promise<RatingBatchRecord | undefined>;
   writeRatingBatch(record: RatingBatchRecord): Promise<void>;
   listRatingBatches(): Promise<RatingBatchRecord[]>;
+  readJudgePlan(problemId: string): Promise<JudgePlan | undefined>;
+  writeJudgePlan(plan: JudgePlan): Promise<void>;
+  readJudgedBatch(problemId: string, batch: number): Promise<JudgedBatchRecord | undefined>;
+  writeJudgedBatch(record: JudgedBatchRecord): Promise<void>;
+  listJudgedBatches(): Promise<JudgedBatchRecord[]>;
 }
 
 const readJson = async (path: string): Promise<unknown> => {
@@ -395,6 +416,7 @@ export const fileIdeasStore = (dir: string): IdeasStore => {
   const distances = join(dir, 'distances');
   const pairs = join(dir, 'pairs');
   const ratings = join(dir, 'ratings');
+  const judged = join(dir, 'judged');
   return {
     readManifest: () => read(join(dir, 'manifest.json'), IdeasManifestSchema),
     writeManifest: (manifest) => writeJson(dir, 'manifest.json', manifest),
@@ -424,6 +446,13 @@ export const fileIdeasStore = (dir: string): IdeasStore => {
     writeRatingBatch: (record) =>
       writeJson(join(ratings, record.problemId), batchName(record.batch), record),
     listRatingBatches: () => readNested(ratings, /^batch-\d+\.json$/, RatingBatchRecordSchema),
+    readJudgePlan: (problemId) => read(join(judged, problemId, 'plan.json'), JudgePlanSchema),
+    writeJudgePlan: (plan) => writeJson(join(judged, plan.problemId), 'plan.json', plan),
+    readJudgedBatch: (problemId, batch) =>
+      read(join(judged, problemId, batchName(batch)), JudgedBatchRecordSchema),
+    writeJudgedBatch: (record) =>
+      writeJson(join(judged, record.problemId), batchName(record.batch), record),
+    listJudgedBatches: () => readNested(judged, /^batch-\d+\.json$/, JudgedBatchRecordSchema),
   };
 };
 
@@ -436,6 +465,8 @@ export const memoryIdeasStore = (): IdeasStore => {
   const pairs = new Map<string, PairBatchRecord>();
   const plans = new Map<string, RatingPlan>();
   const batches = new Map<string, RatingBatchRecord>();
+  const judgePlans = new Map<string, JudgePlan>();
+  const judgedBatches = new Map<string, JudgedBatchRecord>();
   const sorted = <T>(map: Map<string, T>): T[] =>
     [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, value]) => value);
   const drawKey = (key: DrawKey): string => `${key.problemId}/${drawSlug(key)}`;
@@ -480,6 +511,18 @@ export const memoryIdeasStore = (): IdeasStore => {
       return Promise.resolve();
     },
     listRatingBatches: () => Promise.resolve(sorted(batches)),
+    readJudgePlan: (problemId) => Promise.resolve(judgePlans.get(problemId)),
+    writeJudgePlan: (plan) => {
+      judgePlans.set(plan.problemId, plan);
+      return Promise.resolve();
+    },
+    readJudgedBatch: (problemId, batch) =>
+      Promise.resolve(judgedBatches.get(batchKey(problemId, batch))),
+    writeJudgedBatch: (record) => {
+      judgedBatches.set(batchKey(record.problemId, record.batch), record);
+      return Promise.resolve();
+    },
+    listJudgedBatches: () => Promise.resolve(sorted(judgedBatches)),
   };
 };
 

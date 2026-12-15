@@ -43,7 +43,22 @@ import {
 import type { IdeaProblem } from './ideas-problems';
 import { ratingsOf } from './ideas-rate';
 import {
+  edgeFor,
+  fitLines,
+  pairKey,
+  pairKind,
+  ratioOf,
+  verdictsOf,
+  type JudgedBatchRecord,
+  type JudgePlan,
+  type KindLine,
+  type PairKind,
+  type SameIdeaRecord,
+  type Verdicts,
+} from './ideas-same';
+import {
   decodeDistances,
+  textKey,
   type DistancesRecord,
   type DrawRecord,
   type IdeasManifest,
@@ -68,6 +83,9 @@ export interface SummaryInput {
   pairBatches: readonly PairBatchRecord[];
   /** The threshold fitted in this folder, when a rehearsal fitted one. */
   fitted: ThresholdRecord | undefined;
+  /** The plans and the batches of the judging of pairs (ADR-0024); none before it starts. */
+  judgePlans?: readonly JudgePlan[];
+  judgedBatches?: readonly JudgedBatchRecord[];
 }
 
 export interface ProblemRow {
@@ -173,8 +191,44 @@ export interface RatingAccount {
   thinking: { min: number; median: number; max: number } | null;
   costPerBatchUsd: number | null;
   /** The share of each rating, 0 to 3, by model and kind of answer. */
-  byArm: { alias: string; kind: SlotKind; ideas: number; shares: number[]; mean: number }[];
+  byArm: {
+    alias: string;
+    kind: SlotKind;
+    ideas: number;
+    shares: number[];
+    mean: number;
+    /** The mean words of those ideas, title and description. */
+    words: number;
+  }[];
   spentUsd: number;
+}
+
+export interface SameAccount {
+  rules: SameIdeaRecord;
+  problems: {
+    problemId: string;
+    /** Pairs of good ideas that share a pool and lie under the edge; null before the plan is made. */
+    planned: number | null;
+    judged: number;
+    same: number;
+    pending: number;
+    batches: { planned: number; judged: number; failed: number };
+  }[];
+  /** Every pair judged, by kind, with the line of distance fitted to it for the rougher counts. */
+  lines: KindLine[];
+  /** The pairs judged twice, in other batches: how often the judge agreed with itself. */
+  agreement: {
+    pairs: number;
+    agreed: number;
+    sameBoth: number;
+    sameThenDifferent: number;
+    differentThenSame: number;
+    differentBoth: number;
+  };
+  /** Every pair under the edge has its first judgment. */
+  complete: boolean;
+  spentUsd: number;
+  costPerPairUsd: number | null;
 }
 
 export interface PairBand {
@@ -249,6 +303,8 @@ export interface IdeasSummary {
     byModels: PairBand[];
     spentUsd: number;
   };
+  /** The judging of pairs of good ideas (ADR-0024); null for a measurement that goes by one line. */
+  same: SameAccount | null;
   generation: { rows: GenerationRow[]; localHours: number; spentUsd: number };
   check: CheckRow[];
   rating: RatingAccount;
@@ -268,7 +324,13 @@ export interface IdeasSummary {
   twoByTwo: { all: TwoByTwo; heldOut: TwoByTwo } | null;
   onlyTeam: { problemId: string; ideas: OnlyTeamIdea[] }[];
   /** The team against the best member at a threshold lower and higher: not the verdict. */
-  sensitivity: { threshold: number; best: BestMember<AloneKind> | null; team: Comparison | null }[];
+  sensitivity: {
+    /** What was moved: the one line, or the edge over which a pair is different. */
+    what: 'line' | 'edge';
+    threshold: number;
+    best: BestMember<AloneKind> | null;
+    team: Comparison | null;
+  }[];
 }
 
 const median = (values: readonly number[]): number => {
@@ -286,7 +348,24 @@ interface ProblemData {
   position: Map<string, number> | null;
   distance: ((i: number, j: number) => number) | null;
   ratings: Map<string, number>;
+  /** What the judge said of this problem's pairs of good ideas (ADR-0024). */
+  verdicts: Verdicts;
 }
+
+/**
+ * How it is decided that two ideas are the same idea. One line of distance for every pair
+ * (ADR-0022, a rehearsal); or the judge's word for two good ideas under the edge, and for
+ * everything else a line of distance for each kind of pair, which is rougher (ADR-0024).
+ */
+type Way =
+  | { kind: 'line'; value: number }
+  | {
+      kind: 'judged';
+      rules: SameIdeaRecord;
+      lines: KindLine[];
+      /** 1 for the rules as they are; under 1 to see what a lower edge would give. */
+      edgeScale: number;
+    };
 
 const dataOf = (input: SummaryInput, problem: IdeaProblem): ProblemData => {
   const draws = input.draws.filter((d) => d.problemId === problem.id);
@@ -302,6 +381,10 @@ const dataOf = (input: SummaryInput, problem: IdeaProblem): ProblemData => {
       input.plans.find((p) => p.problemId === problem.id),
       input.ratingBatches,
     ),
+    verdicts: verdictsOf(
+      (input.judgePlans ?? []).find((plan) => plan.problemId === problem.id),
+      input.judgedBatches ?? [],
+    ),
   };
 };
 
@@ -310,7 +393,7 @@ const poolOn = (
   data: ProblemData,
   spec: PoolSpec,
   design: IdeasDesignRecord,
-  threshold: number,
+  way: Way,
 ): PoolMeasures | null => {
   const { position, distance } = data;
   if (position === null || distance === null) return null;
@@ -318,6 +401,7 @@ const poolOn = (
   if (items === null) return null;
   const at = items.map((item) => position.get(item.id) ?? -1);
   if (at.some((p) => p < 0)) return null;
+  const between = (i: number, j: number): number => distance(at[i] ?? 0, at[j] ?? 0);
   // What other members wrote on the problem: for a model's own pool only.
   const others =
     spec.owner === TEAM
@@ -326,26 +410,53 @@ const poolOn = (
           .filter((item) => design.team.includes(item.alias) && item.alias !== spec.owner)
           .map((item) => position.get(item.id) ?? -1)
           .filter((p) => p >= 0);
-  return measurePool({
+  const nearest = (i: number): number =>
+    (others ?? []).reduce((least, o) => Math.min(least, distance(at[i] ?? 0, o)), Infinity);
+  const common = {
     n: items.length,
-    distance: (i, j) => distance(at[i] ?? 0, at[j] ?? 0),
-    rating: (i) => data.ratings.get(items[i]?.id ?? '') ?? null,
-    threshold,
+    distance: between,
+    rating: (i: number) => data.ratings.get(items[i]?.id ?? '') ?? null,
     goodRating: design.goodRating,
-    ...(others === null
+    words: (i: number) => {
+      const idea = items[i]?.idea;
+      return idea === undefined ? 0 : wordCount(`${idea.title} ${idea.description}`);
+    },
+  };
+  if (way.kind === 'line') {
+    return measurePool({
+      ...common,
+      threshold: way.value,
+      ...(others === null ? {} : { nearestOther: nearest }),
+    });
+  }
+  const kindOf = (i: number, j: number): PairKind => {
+    const a = items[i];
+    const b = items[j];
+    return a === undefined || b === undefined ? 'two-models' : pairKind(a, b);
+  };
+  const keys = items.map((item) => textKey(item.idea));
+  // With no pair judged yet there is no line to go by, and nothing is said by distance.
+  const lined = way.lines.some((line) => line.line !== null);
+  return measurePool({
+    ...common,
+    ...(lined
+      ? { ratio: (i: number, j: number) => ratioOf(way.lines, kindOf(i, j), between(i, j)) }
+      : {}),
+    judged: (i, j) => {
+      // One text is one idea; over the edge of its kind a pair is different; under it, the
+      // judge's first word, when it has given one.
+      if (keys[i] === keys[j]) return true;
+      if (between(i, j) >= edgeFor(way.rules, kindOf(i, j)) * way.edgeScale) return false;
+      return data.verdicts.first.get(pairKey(items[i]?.id ?? '', items[j]?.id ?? '')) ?? null;
+    },
+    // Another member's idea is of another model: its nearness is relative to that line.
+    ...(others === null || !lined
       ? {}
-      : {
-          nearestOther: (i: number) =>
-            others.reduce((least, o) => Math.min(least, distance(at[i] ?? 0, o)), Infinity),
-        }),
+      : { nearestOther: (i: number) => ratioOf(way.lines, 'two-models', nearest(i)) }),
   });
 };
 
-const armRows = (
-  data: readonly ProblemData[],
-  design: IdeasDesignRecord,
-  threshold: number,
-): ArmRow[] => {
+const armRows = (data: readonly ProblemData[], design: IdeasDesignRecord, way: Way): ArmRow[] => {
   const specs = poolSpecs(design);
   const arms = [...new Set(specs.map(armOf))];
   const heldOut = data.map((d) => d.problem.set === 'held-out');
@@ -354,7 +465,7 @@ const armRows = (
     const first = pools[0];
     if (first === undefined) return [];
     const perProblem = data.map((d) =>
-      armFigures(pools.map((spec) => poolOn(d, spec, design, threshold))),
+      armFigures(pools.map((spec) => poolOn(d, spec, design, way))),
     );
     const over = (keep: (i: number) => boolean): Record<Measure, Summary> =>
       Object.fromEntries(
@@ -415,11 +526,15 @@ const cellsOf = (rows: readonly ArmRow[], team: readonly string[]): TwoByTwo['ce
   fourModelsFourBriefs: series(rows, `team-briefs:${TEAM}`, 'distinctGood'),
 });
 
-/** The good ideas of the team's pools that the best member's best pool does not hold. */
+/**
+ * The good ideas of the team's pools that the best member's best pool does not hold. It
+ * compares ideas across pools, so it goes by distance: one line, or a line for each kind of
+ * pair, and is rougher than the headline.
+ */
 const onlyTeamOn = (
   data: ProblemData,
   design: IdeasDesignRecord,
-  threshold: number,
+  way: Way,
   best: BestMember<AloneKind>,
 ): OnlyTeamIdea[] => {
   const { position, distance } = data;
@@ -434,8 +549,15 @@ const onlyTeamOn = (
   if (bestItems === null || teamItems.size === 0) return [];
   const items = [...teamItems.values()];
   const at = (item: IdeaItem): number => position.get(item.id) ?? 0;
+  /** How far apart two ideas are relative to the line that applies to them: 1 or under, the same. */
+  const ratio = (a: IdeaItem, b: IdeaItem): number =>
+    a.id === b.id
+      ? 0
+      : way.kind === 'line'
+        ? distance(at(a), at(b)) / way.value
+        : ratioOf(way.lines, pairKind(a, b), distance(at(a), at(b)));
   const nearest = (item: IdeaItem, among: readonly IdeaItem[]): number =>
-    among.reduce((least, other) => Math.min(least, distance(at(item), at(other))), Infinity);
+    among.reduce((least, other) => Math.min(least, ratio(item, other)), Infinity);
   const memberItems = data.answers.items.filter((item) => item.alias === best.alias);
   const rating = (item: IdeaItem): number => data.ratings.get(item.id) ?? -1;
   return completeLinkage(
@@ -443,15 +565,15 @@ const onlyTeamOn = (
     (i, j) => {
       const a = items[i];
       const b = items[j];
-      return a === undefined || b === undefined ? Infinity : distance(at(a), at(b));
+      return a === undefined || b === undefined ? Infinity : ratio(a, b);
     },
-    threshold,
+    1,
   )
     .map((group) => group.flatMap((i) => (items[i] === undefined ? [] : [items[i]])))
     .filter(
       (group) =>
         group.some((item) => rating(item) >= design.goodRating) &&
-        group.every((item) => nearest(item, bestItems) > threshold),
+        group.every((item) => nearest(item, bestItems) > 1),
     )
     .map((group) => {
       const shown = [...group].sort((a, b) => rating(b) - rating(a))[0];
@@ -463,7 +585,7 @@ const onlyTeamOn = (
             alias: shown.alias,
             slot: shown.slot,
             rating: rating(shown),
-            newToMember: group.every((item) => nearest(item, memberItems) > threshold),
+            newToMember: group.every((item) => nearest(item, memberItems) > 1),
           };
     })
     .filter((idea): idea is OnlyTeamIdea => idea !== null)
@@ -588,14 +710,17 @@ const ratingAccount = (input: SummaryInput, data: readonly ProblemData[]): Ratin
           .filter((slot) => slot.kind === kind)
           .map((slot) => slot.name),
       );
-      const ratings = data.flatMap((d) =>
+      const rated = data.flatMap((d) =>
         d.answers.items
           .filter((item) => item.alias === alias && slots.has(item.slot))
           .flatMap((item) => {
             const rating = d.ratings.get(item.id);
-            return rating === undefined ? [] : [rating];
+            return rating === undefined
+              ? []
+              : [{ rating, words: wordCount(`${item.idea.title} ${item.idea.description}`) }];
           }),
       );
+      const ratings = rated.map((r) => r.rating);
       return ratings.length === 0
         ? []
         : [
@@ -607,6 +732,7 @@ const ratingAccount = (input: SummaryInput, data: readonly ProblemData[]): Ratin
                 (level) => ratings.filter((r) => r === level).length / ratings.length,
               ),
               mean: ratings.reduce((sum, r) => sum + r, 0) / ratings.length,
+              words: rated.reduce((sum, r) => sum + r.words, 0) / rated.length,
             },
           ];
     }),
@@ -634,6 +760,58 @@ const ratingAccount = (input: SummaryInput, data: readonly ProblemData[]): Ratin
   };
 };
 
+const sameAccount = (
+  input: SummaryInput,
+  data: readonly ProblemData[],
+  rules: SameIdeaRecord,
+  lines: KindLine[],
+): SameAccount => {
+  const batches = input.judgedBatches ?? [];
+  const repeated = data.flatMap((d) => d.verdicts.repeated);
+  const count = (first: boolean, second: boolean): number =>
+    repeated.filter((r) => r.first === first && r.second === second).length;
+  const judgedPairs = data.reduce((sum, d) => sum + d.verdicts.judged.length, 0);
+  const spentUsd = batches.reduce((sum, batch) => sum + batch.spentUsd, 0);
+  const problems = data.map((d) => {
+    const plan = (input.judgePlans ?? []).find((pl) => pl.problemId === d.problem.id);
+    const mine = batches.filter((batch) => batch.problemId === d.problem.id);
+    return {
+      problemId: d.problem.id,
+      planned:
+        plan === undefined
+          ? null
+          : plan.batches
+              .filter((batch) => !batch.repeat)
+              .reduce((sum, batch) => sum + batch.pairs.length, 0),
+      judged: d.verdicts.judged.length,
+      same: d.verdicts.judged.filter((v) => v.same).length,
+      pending: d.verdicts.pending,
+      batches: {
+        planned: plan?.batches.length ?? 0,
+        judged: mine.filter((batch) => batch.outcome === 'judged').length,
+        failed: mine.filter((batch) => batch.outcome === 'failed').length,
+      },
+    };
+  });
+  return {
+    rules,
+    problems,
+    lines,
+    agreement: {
+      pairs: repeated.length,
+      agreed: count(true, true) + count(false, false),
+      sameBoth: count(true, true),
+      sameThenDifferent: count(true, false),
+      differentThenSame: count(false, true),
+      differentBoth: count(false, false),
+    },
+    complete: problems.every((row) => row.planned !== null && row.pending === 0),
+    spentUsd,
+    costPerPairUsd:
+      judgedPairs + repeated.length === 0 ? null : spentUsd / (judgedPairs + repeated.length),
+  };
+};
+
 export const summariseIdeas = (input: SummaryInput): IdeasSummary => {
   const { manifest } = input;
   const { design } = manifest;
@@ -641,9 +819,24 @@ export const summariseIdeas = (input: SummaryInput): IdeasSummary => {
   const heldOut = data.map((d) => d.problem.set === 'held-out');
   const fitted = input.fitted ?? null;
   const value = design.sameIdeaDistance ?? fitted?.threshold ?? null;
-  const measured = value !== null && data.some((d) => d.distance !== null);
+  // By the judge's word where the measurement has rules for it (ADR-0024); else by one line.
+  const rules = manifest.sameIdea;
+  const lines =
+    rules === null
+      ? []
+      : fitLines(
+          data.flatMap((d) => d.verdicts.judged),
+          rules,
+        );
+  const way: Way | null =
+    rules !== null
+      ? { kind: 'judged', rules, lines, edgeScale: 1 }
+      : value === null
+        ? null
+        : { kind: 'line', value };
+  const measured = way !== null && data.some((d) => d.distance !== null);
 
-  const rows = value === null ? [] : armRows(data, design, value);
+  const rows = way === null ? [] : armRows(data, design, way);
   const best = measured ? bestOf(rows, design.team) : null;
   const bestArm = best === null ? null : `${best.kind}:${best.alias}`;
   const teamArm = `team-briefs:${TEAM}`;
@@ -717,6 +910,7 @@ export const summariseIdeas = (input: SummaryInput): IdeasSummary => {
       byModels: pairBands(input.pairBatches, fitted?.threshold ?? null),
       spentUsd: input.pairBatches.reduce((sum, batch) => sum + batch.spentUsd, 0),
     },
+    same: rules === null ? null : sameAccount(input, data, rules, lines),
     generation: {
       rows: generation,
       localHours: generation.filter((r) => r.local).reduce((sum, r) => sum + r.minutes, 0) / 60,
@@ -751,21 +945,37 @@ export const summariseIdeas = (input: SummaryInput): IdeasSummary => {
         }
       : null,
     onlyTeam:
-      best === null || value === null || !scored
+      best === null || way === null || !scored
         ? []
         : data.map((d) => ({
             problemId: d.problem.id,
-            ideas: onlyTeamOn(d, design, value, best),
+            ideas: onlyTeamOn(d, design, way, best),
           })),
     sensitivity:
-      value === null || !scored
+      way === null || !scored
         ? []
-        : [0.85, 1.15].map((factor) => {
-            const at = value * factor;
-            const shifted = armRows(data, design, at);
+        : // One line: the same comparison with the line 15 % lower and higher. Judged: with
+          // the edge at four fifths and nine tenths of where it is, so that the pairs
+          // between there and the edge count as different whatever the judge said of them.
+          (way.kind === 'line'
+            ? [0.85, 1.15].map(
+                (factor): { what: 'line' | 'edge'; threshold: number; way: Way } => ({
+                  what: 'line',
+                  threshold: way.value * factor,
+                  way: { kind: 'line', value: way.value * factor },
+                }),
+              )
+            : [0.8, 0.9].map((scale): { what: 'line' | 'edge'; threshold: number; way: Way } => ({
+                what: 'edge',
+                threshold: edgeFor(way.rules, 'two-models') * scale,
+                way: { ...way, edgeScale: scale },
+              }))
+          ).map(({ what, threshold, way: moved }) => {
+            const shifted = armRows(data, design, moved);
             const bestThere = bestOf(shifted, design.team);
             return {
-              threshold: at,
+              what,
+              threshold,
               best: bestThere,
               team:
                 bestThere === null

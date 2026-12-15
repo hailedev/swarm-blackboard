@@ -65,6 +65,7 @@ import {
 import { runIdeasEmbed, type Embedder } from './ideas-embed';
 import { createFakeEmbedder, createFakeIdeaModel, createFakeRater } from './ideas-fake';
 import { ideasCallSchema, ideasPrompt, runIdeasGenerate } from './ideas-generate';
+import { countCandidates, runIdeasJudge } from './ideas-judge';
 import { runIdeasPairs } from './ideas-pairs';
 import { drawsBySlot, slotState } from './ideas-pools';
 import {
@@ -80,7 +81,16 @@ import {
   loadIdeaPrompts,
 } from './ideas-prompts';
 import { runIdeasRate } from './ideas-rate';
-import { blindFiles, renderIdeasReport } from './ideas-report';
+import {
+  edgeFor,
+  loadSameIdeaRules,
+  PAIR_KINDS,
+  pairKey,
+  verdictsOf,
+  type JudgePlan,
+  type SameIdeaRecord,
+} from './ideas-same';
+import { blindFiles, doubtfulFiles, renderIdeasReport } from './ideas-report';
 import {
   fileIdeasStore,
   spentOn,
@@ -99,22 +109,26 @@ import {
 } from './measure-cli';
 import type { MonthGuard } from './pass';
 
-// pnpm eval:ideas <generate|embed|pairs|rate|report> — the side experiment on pools of
-// ideas (ADR-0022). Five subcommands on one results folder, found by its label:
+// pnpm eval:ideas <generate|embed|pairs|rate|judge|report> — the side experiment on pools
+// of ideas (ADR-0022). Six subcommands on one results folder, found by its label:
 //
 //   generate  every model makes its answers on every problem        (draws/)
 //   embed     the distance between every two ideas of a problem     (distances/)
 //   pairs     a rehearsal: a sample of pairs judged same or different, and the threshold
 //             that separates them                                   (pairs/, threshold.json)
 //   rate      every idea rated once, in batches that mix the arms   (ratings/)
-//   report    report.md, report.json and blind/ from what is on disk
+//   judge     every pair of good ideas that share a pool and lie under the edge judged the
+//             same idea or not, and some a second time (ADR-0024)   (judged/)
+//   report    report.md, report.json, blind/ and doubtful/ from what is on disk
 //
 // What the measurement is comes from a design file (ideas-design.ts), read when it is first
-// generated and copied into the manifest. `generate`, `pairs` and `rate` are resumable and
-// each has a dollar cap over the whole stage, across invocations. The wiring is that of
-// `pnpm eval:measure`: the same roster, ledger and traced models.
+// generated and copied into the manifest; the rules of the judging come from a file of their
+// own (ideas-same.ts), read when the first problem is ready to be judged. `generate`,
+// `pairs`, `rate` and `judge` are resumable and each has a dollar cap over the whole stage,
+// across invocations. The wiring is that of `pnpm eval:measure`: the same roster, ledger and
+// traced models.
 
-const STAGES = ['generate', 'embed', 'pairs', 'rate', 'report'] as const;
+const STAGES = ['generate', 'embed', 'pairs', 'rate', 'judge', 'report'] as const;
 type Stage = (typeof STAGES)[number];
 
 /** A local model writing a list of 32 ideas, or one that is slow, is given this long. */
@@ -128,6 +142,7 @@ export const IDEAS_USAGE = [
   '       pnpm eval:ideas embed    --label <name> [--problems a,b]',
   '       pnpm eval:ideas pairs    --label <name> [--closest N] [--max-cost <usd>] [--yes]',
   '       pnpm eval:ideas rate     --label <name> [--problems a,b] [--batches N] [--max-cost <usd>] [--yes]',
+  '       pnpm eval:ideas judge    --label <name> [--rules <file>] [--problems a,b] [--batches N] [--max-cost <usd>] [--yes]',
   '       pnpm eval:ideas report   --label <name>',
   '',
   '  generate   every model of the design makes its answers: plain, briefed, and the list',
@@ -135,7 +150,9 @@ export const IDEAS_USAGE = [
   '  pairs      have the rater judge a sample of pairs of the development problems, and fit the',
   '             distance under which two ideas are the same idea',
   '  rate       have the rater rate every idea once, in batches that mix every arm',
-  '  report     render report.md, report.json and blind/ from what is on disk',
+  '  judge      have the judge say, for every pair of good ideas that share a pool and lie under',
+  '             the edge, whether they are the same idea; and for some pairs a second time',
+  '  report     render report.md, report.json, blind/ and doubtful/ from what is on disk',
   '',
   '  --label <name>     names the results folder: <out>/<date>-<label>; a later stage finds it',
   '                     by the label, whatever the date',
@@ -143,7 +160,10 @@ export const IDEAS_USAGE = [
   '                     generated and copied into the manifest; it cannot be changed after',
   '  --only <alias>,…   only these models in this invocation of generate',
   '  --problems a,b     only these problems in this invocation; the measurement is of them all',
-  '  --batches N        at most N batches in this invocation of rate',
+  '  --batches N        at most N batches in this invocation of rate or judge',
+  '  --rules <file>     the rules of the judging (ideas-same.ts): the judge, the edge, the pairs',
+  '                     to a call, the pairs judged twice. Kept in the manifest from the first',
+  '                     invocation that has a problem embedded and rated; not changed after',
   "  --closest N        spread the sample of pairs over a problem's N closest pairs, in place of",
   "                     the design's: where the line falls is known only once the distances are",
   '  --sample <name>    a further sample of pairs beside the first, kept under this name:',
@@ -168,6 +188,7 @@ const options = {
   batches: { type: 'string' },
   closest: { type: 'string' },
   sample: { type: 'string' },
+  rules: { type: 'string' },
   'two-models': { type: 'boolean', default: false },
   from: { type: 'string' },
   to: { type: 'string' },
@@ -262,6 +283,12 @@ export const writeIdeasReport = async (
     store,
     problems.map((p) => p.id),
   );
+  const judgePlans: JudgePlan[] = [];
+  for (const problem of problems) {
+    const plan = await store.readJudgePlan(problem.id);
+    if (plan !== undefined) judgePlans.push(plan);
+  }
+  const judgedBatches = await store.listJudgedBatches();
   const summary = summariseIdeas({
     manifest,
     problems,
@@ -271,6 +298,8 @@ export const writeIdeasReport = async (
     ratingBatches: await store.listRatingBatches(),
     pairBatches: await store.listPairBatches(),
     fitted: await store.readThreshold(),
+    judgePlans,
+    judgedBatches,
   });
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'report.md'), renderIdeasReport(summary), 'utf8');
@@ -282,6 +311,32 @@ export const writeIdeasReport = async (
       await writeFile(join(dir, 'blind', file.name), file.text, 'utf8');
     }
     await writeFile(join(dir, 'blind', 'key.md'), blind.key, 'utf8');
+  }
+  // Doubtful pairs for a person to mark, once the judge has judged some (ADR-0024).
+  const doubtful = doubtfulFiles(
+    summary,
+    problems,
+    draws,
+    judgePlans.flatMap((plan) => {
+      const verdicts = verdictsOf(plan, judgedBatches);
+      const second = new Map(
+        verdicts.repeated.map((again) => [pairKey(again.pair.a, again.pair.b), again.second]),
+      );
+      return verdicts.judged.map(({ pair, same }) => {
+        const again = second.get(pairKey(pair.a, pair.b));
+        return {
+          problemId: plan.problemId,
+          ...pair,
+          same,
+          ...(again === undefined ? {} : { second: again }),
+        };
+      });
+    }),
+  );
+  if (doubtful !== null) {
+    await mkdir(join(dir, 'doubtful'), { recursive: true });
+    await writeFile(join(dir, 'doubtful', 'pairs.md'), doubtful.pairs, 'utf8');
+    await writeFile(join(dir, 'doubtful', 'key.md'), doubtful.key, 'utf8');
   }
 };
 
@@ -415,6 +470,7 @@ export const ideasMain = async (
         generateUsd: stage === 'generate' ? cap.value : stored.caps.generateUsd,
         pairsUsd: stage === 'pairs' ? cap.value : stored.caps.pairsUsd,
         rateUsd: stage === 'rate' ? cap.value : stored.caps.rateUsd,
+        judgeUsd: stage === 'judge' ? cap.value : stored.caps.judgeUsd,
       },
     };
   } else {
@@ -442,7 +498,8 @@ export const ideasMain = async (
       ollama: [],
       shipped: {},
       probes: {},
-      caps: { generateUsd: cap.value, pairsUsd: null, rateUsd: null },
+      sameIdea: null,
+      caps: { generateUsd: cap.value, pairsUsd: null, rateUsd: null, judgeUsd: null },
       fake: values.fake,
     };
   }
@@ -493,8 +550,30 @@ export const ideasMain = async (
   }
   let working = aliasesOf(design).filter((alias) => only === null || only.includes(alias));
 
+  // The rules by which pairs are judged the same idea (ADR-0024): fixed when the first pair
+  // is judged, and read from their own file until then.
+  let rules: SameIdeaRecord | null = manifest.sameIdea;
+  if (values.rules !== undefined) {
+    if (stage !== 'judge') return refuse('--rules goes with judge');
+    const given = await loadSameIdeaRules(values.rules);
+    if (!given.ok) return refuse(...given.error);
+    if (rules !== null && rules.sha256 !== given.value.sha256) {
+      return refuse(
+        `the pairs of "${label}" are judged by the rules of ${rules.file} as it then was (${rules.sha256.slice(0, 8)}); that cannot be changed (leave --rules out)`,
+      );
+    }
+    rules = given.value;
+  }
+  if (stage === 'judge' && rules === null) {
+    return refuse('judging the pairs needs its rules: give the file with --rules');
+  }
+
   const resolvedOf = new Map<string, ResolvedModel>();
-  for (const alias of [...aliasesOf(design), design.rater.alias]) {
+  for (const alias of [
+    ...aliasesOf(design),
+    design.rater.alias,
+    ...(stage === 'judge' && rules !== null ? [rules.judge] : []),
+  ]) {
     const resolved = resolve(roster.value, alias);
     if (!resolved.ok) return refuse(resolved.error);
     resolvedOf.set(alias, resolved.value);
@@ -510,7 +589,10 @@ export const ideasMain = async (
         })
       : stage === 'embed'
         ? false
-        : isPaidProvider(providerOf(design.rater.alias) ?? 'ollama'));
+        : isPaidProvider(
+            providerOf(stage === 'judge' && rules !== null ? rules.judge : design.rater.alias) ??
+              'ollama',
+          ));
 
   const opened = openDatabase(values.db ?? env['DATABASE_URL'] ?? DEFAULT_DATABASE_URL);
   try {
@@ -553,7 +635,12 @@ export const ideasMain = async (
       let model: Result<Model, string>;
       if (resolved === undefined) model = err(`unknown model alias "${alias}"`);
       else if (values.fake) {
-        model = ok(alias === design.rater.alias ? fakeRater : fakeIdeas);
+        model = ok(
+          alias === design.rater.alias ||
+            (!aliasesOf(design).includes(alias) && alias === rules?.judge)
+            ? fakeRater
+            : fakeIdeas,
+        );
       } else {
         const made = (resolved.provider === 'ollama' ? localFactory : apiFactory).modelFor(
           resolved,
@@ -583,7 +670,9 @@ export const ideasMain = async (
           ? spentOn(await store.listPairBatches())
           : stage === 'rate'
             ? spentOn(await store.listRatingBatches())
-            : 0;
+            : stage === 'judge'
+              ? spentOn(await store.listJudgedBatches())
+              : 0;
     const stageLeftUsd = Math.max(0, cap.value - stageSpentUsd);
 
     io.write(`== Idea pools "${label}": ${stage} ==`);
@@ -844,6 +933,96 @@ export const ideasMain = async (
         `Embed: ${String(tally.done.length)} problems embedded, ${String(tally.onDisk.length)} already on disk, ${String(tally.empty.length)} with no ideas yet${tally.unsettled.length > 0 ? `; ${String(tally.unsettled.length)} still have answers to draw and are due again` : ''}${tally.failed === null ? '' : `; stopped: ${tally.failed}`}`,
       );
       return tally.failed === null ? 0 : 2;
+    }
+
+    if (stage === 'judge' && rules !== null) {
+      const judge = modelFor(rules.judge);
+      if (!judge.ok) return refuse(judge.error);
+      const repeatsPerProblem = Math.ceil(rules.repeat / manifest.problemIds.length);
+      // What would go to the judge: before the ideas are rated, every pair under the edge;
+      // once they are, the pairs between two good ideas.
+      const totals = { underEdge: 0, bothGood: 0, rated: true, ideas: 0, good: 0, missing: 0 };
+      let anyReady = false;
+      const kinds: string[] = [];
+      for (const problem of problems) {
+        const candidates = await countCandidates(store, design, rules, problem.id, allDraws);
+        if (candidates === null) {
+          totals.missing += 1;
+          continue;
+        }
+        const sum = (counts: Record<string, number>): number =>
+          Object.values(counts).reduce((a, b) => a + b, 0);
+        totals.underEdge += sum(candidates.underEdge);
+        totals.ideas += candidates.ideas;
+        totals.good += candidates.good;
+        if (candidates.bothGood === null) totals.rated = false;
+        else {
+          totals.bothGood += sum(candidates.bothGood);
+          anyReady = true;
+        }
+        kinds.push(
+          `    ${problem.id}: ${String(sum(candidates.underEdge))} pairs under the edge (${PAIR_KINDS.map((kind) => `${kind} ${String(candidates.underEdge[kind])}`).join(', ')})${candidates.bothGood === null ? `; ${String(candidates.rated)} of ${String(candidates.ideas)} ideas rated` : `; ${String(sum(candidates.bothGood))} between two good ideas (${PAIR_KINDS.map((kind) => `${kind} ${String(candidates.bothGood?.[kind] ?? 0)}`).join(', ')}), ${String(candidates.good)} of ${String(candidates.ideas)} ideas good`}`,
+        );
+      }
+      const perBatch = worstCase(
+        judge.value,
+        { system: prompts.value.sameIdea.text, prompt: 'x'.repeat(rules.batchSize * 700) },
+        rules.maxOutputTokens + rules.thinkingRoomTokens,
+      );
+      io.write(
+        `  rules         ${rules.file} (${rules.sha256.slice(0, 8)}): judge ${rules.judge}; edge ${typeof rules.edge === 'number' ? String(rules.edge) : PAIR_KINDS.map((kind) => `${kind} ${String(edgeFor(rules, kind))}`).join(', ')}; ${String(rules.batchSize)} pairs to a call; ${String(repeatsPerProblem)} pairs a problem judged twice`,
+      );
+      kinds.forEach((line) => {
+        io.write(line);
+      });
+      io.write(
+        `  to judge      ${totals.rated ? `${String(totals.bothGood)} pairs between two good ideas` : `not every idea is rated yet: ${String(totals.underEdge)} pairs lie under the edge, good or not`}${totals.missing > 0 ? `; ${String(totals.missing)} problems have no distances yet` : ''}; a call reserves about ${perBatch.toFixed(4)} at its whole allowance`,
+      );
+      if (values['dry-run']) {
+        io.write('Dry run: nothing judged, nothing spent.');
+        return 0;
+      }
+      const stop = await goAhead();
+      if (stop !== null) return stop;
+      // The rules are fixed from the first invocation that has a problem to plan: until a
+      // problem is embedded and rated nothing is made under them, and they can still change.
+      if (anyReady) manifest = { ...manifest, sameIdea: rules };
+      await store.writeManifest(manifest);
+      io.write(`Session ${sessionId}`);
+      const tally = await runIdeasJudge(
+        {
+          sessionId,
+          problems,
+          design,
+          rules,
+          repeatsPerProblem,
+          capUsd: cap.value,
+          ...(values.batches === undefined ? {} : { maxBatches: batches.value }),
+        },
+        {
+          store,
+          judgeModel: judge.value,
+          system: prompts.value.sameIdea.text,
+          month,
+          now,
+          log: (line) => {
+            io.write(line);
+          },
+        },
+      );
+      await writeIdeasReport(dir, store, manifest, all);
+      io.write('');
+      io.write(describeTally('Judge', tally, 'batches'));
+      io.write(`Pairs judged now: ${String(tally.pairs)}`);
+      for (const { problemId, why } of tally.notReady)
+        io.write(`Left alone: ${problemId} (${why})`);
+      if (tally.stale.length > 0) {
+        io.write(
+          `Left alone, their plan of pairs being of other ideas, ratings or rules: ${tally.stale.join(', ')}`,
+        );
+      }
+      io.write(`Wrote ${join(dir, 'report.md')}`);
+      return 0;
     }
 
     const rater = modelFor(design.rater.alias);

@@ -43,22 +43,33 @@ export const completeLinkage = (n: number, distance: Distance, threshold: number
 
 export interface PoolMeasures {
   ideas: number;
-  /** Groups: the ideas of the pool, the same idea counted once. */
-  distinct: number;
+  /**
+   * Groups by distance: the ideas of the pool, the same idea counted once. Null when there is
+   * no line of distance to go by.
+   */
+  distinct: number | null;
   /** The mean distance between two ideas of the pool. */
   meanDistance: number;
-  /** The headline: groups holding an idea rated good or better. Null while an idea is unrated. */
+  /**
+   * The headline: the distinct ideas among those rated good. By the judge's word where there
+   * is one for each pair of good ideas; else by distance, as the groups holding a good idea.
+   * Null while an idea is unrated or a pair of good ideas is not judged yet.
+   */
   distinctGood: number | null;
   /** Ideas rated good or better, however alike. */
   good: number | null;
   meanRating: number | null;
   /**
-   * Good groups with no idea within the threshold of any idea of another model: what this
-   * pool has that the others' answers do not. Null when not asked for, or unrated.
+   * Good ideas, the same counted once, with no idea of another model near them by distance:
+   * what this pool has that the others' answers do not. Null when not asked for, or unrated.
    */
   ownGood: number | null;
-  /** The groups, as positions in the pool. */
+  /** The mean words of an idea, title and description; null when not given. */
+  words: number | null;
+  /** The groups by distance, as positions in the pool; empty with no line to go by. */
   groups: number[][];
+  /** The groups of good ideas the headline counts, as positions in the pool. */
+  goodGroups: number[][];
 }
 
 export interface PoolInput {
@@ -67,19 +78,39 @@ export interface PoolInput {
   distance: Distance;
   /** The rating of the idea at a position; null when it has none yet. */
   rating: (i: number) => number | null;
-  threshold: number;
   /** An idea rated this or more is good. */
   goodRating: number;
+  /** One line of distance for every pair: two ideas at or under it are the same idea. */
+  threshold?: number;
   /**
-   * For `ownGood`: the least distance from the idea at a position to any idea of another
-   * model on the problem. Left out, `ownGood` is null.
+   * In place of one line: how far apart two ideas are relative to the line that applies to
+   * the two of them. At or under 1 they are the same idea by distance.
+   */
+  ratio?: (i: number, j: number) => number;
+  /**
+   * Whether two good ideas are the same idea by the judge's word (ADR-0024); null for a
+   * pair not judged yet. Given, the headline goes by it and not by distance.
+   */
+  judged?: (i: number, j: number) => boolean | null;
+  /**
+   * For `ownGood`: how near the nearest idea of another model is to the idea at a position,
+   * relative to the line for such a pair (a distance, with one `threshold`). Left out,
+   * `ownGood` is null.
    */
   nearestOther?: (i: number) => number;
+  /** The words of the idea at a position. */
+  words?: (i: number) => number;
 }
+
+/** Never within any line: two ideas the judge called different, or has not judged. */
+const APART = Number.POSITIVE_INFINITY;
 
 export const measurePool = (input: PoolInput): PoolMeasures => {
   const { n, distance, threshold } = input;
-  const groups = completeLinkage(n, distance, threshold);
+  const ratio =
+    input.ratio ??
+    (threshold === undefined ? undefined : (i: number, j: number) => distance(i, j) / threshold);
+  const groups = ratio === undefined ? null : completeLinkage(n, ratio, 1);
   let total = 0;
   let count = 0;
   for (let i = 0; i < n; i += 1) {
@@ -91,20 +122,61 @@ export const measurePool = (input: PoolInput): PoolMeasures => {
   const ratings = Array.from({ length: n }, (_, i) => input.rating(i));
   const rated = ratings.every((r): r is number => r !== null);
   const isGood = (i: number): boolean => (ratings[i] ?? -1) >= input.goodRating;
-  const goodGroups = groups.filter((group) => group.some(isGood));
+  const good = Array.from({ length: n }, (_, i) => i).filter(isGood);
+
+  // The distinct good ideas: by the judge's word for every pair of good ideas, or, with no
+  // judge, the groups by distance that hold a good idea.
+  let goodGroups: number[][] | null = null;
+  const judged = input.judged;
+  if (rated && judged !== undefined) {
+    let complete = true;
+    const same = new Map<string, boolean>();
+    for (let a = 0; a < good.length && complete; a += 1) {
+      for (let b = a + 1; b < good.length; b += 1) {
+        const verdict = judged(good[a] ?? 0, good[b] ?? 0);
+        if (verdict === null) {
+          complete = false;
+          break;
+        }
+        same.set(`${String(a)}|${String(b)}`, verdict);
+      }
+    }
+    if (complete) {
+      // Joined only while every two of a group are the same idea, the closest pairs first.
+      goodGroups = completeLinkage(
+        good.length,
+        (a, b) =>
+          same.get(a < b ? `${String(a)}|${String(b)}` : `${String(b)}|${String(a)}`) === true
+            ? distance(good[a] ?? 0, good[b] ?? 0)
+            : APART,
+        Number.MAX_VALUE,
+      ).map((group) => group.map((at) => good[at] ?? 0));
+    }
+  } else if (rated && groups !== null) {
+    goodGroups = groups.filter((group) => group.some(isGood));
+  }
   const nearestOther = input.nearestOther;
+  // With one line of distance `nearestOther` is a distance, to be over that line; with a
+  // line for each kind of pair it is relative to its line, to be over 1.
+  const near = input.ratio === undefined && threshold !== undefined ? threshold : 1;
+  const words = input.words;
   return {
     ideas: n,
-    distinct: groups.length,
+    distinct: groups === null ? null : groups.length,
     meanDistance: count === 0 ? 0 : total / count,
-    distinctGood: rated ? goodGroups.length : null,
-    good: rated ? ratings.filter((_, i) => isGood(i)).length : null,
+    distinctGood: goodGroups === null ? null : goodGroups.length,
+    good: rated ? good.length : null,
     meanRating: rated && n > 0 ? ratings.reduce((sum, r) => sum + r, 0) / n : null,
     ownGood:
-      rated && nearestOther !== undefined
-        ? goodGroups.filter((group) => group.every((i) => nearestOther(i) > threshold)).length
+      goodGroups !== null && nearestOther !== undefined
+        ? goodGroups.filter((group) => group.every((i) => nearestOther(i) > near)).length
         : null,
-    groups,
+    words:
+      words === undefined || n === 0
+        ? null
+        : Array.from({ length: n }, (_, i) => words(i)).reduce((sum, w) => sum + w, 0) / n,
+    groups: groups ?? [],
+    goodGroups: goodGroups ?? [],
   };
 };
 
@@ -116,6 +188,7 @@ export const MEASURES = [
   'meanDistance',
   'meanRating',
   'ownGood',
+  'words',
 ] as const;
 export type Measure = (typeof MEASURES)[number];
 
@@ -142,6 +215,7 @@ export const armFigures = (pools: readonly (PoolMeasures | null)[]): Figures => 
     meanDistance: figure('meanDistance'),
     meanRating: figure('meanRating'),
     ownGood: figure('ownGood'),
+    words: figure('words'),
   };
 };
 

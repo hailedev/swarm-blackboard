@@ -1,8 +1,18 @@
+import {
+  createFakeModel,
+  type FakeModel,
+  type FakeResponse,
+  type ModelPricing,
+  type ModelRequest,
+} from '@team/core';
+
 import type { IdeasDesignRecord } from './ideas-design';
-import { ideasHash, problemAnswers } from './ideas-pools';
+import { runIdeasJudge, type JudgeTally } from './ideas-judge';
+import { ideasHash, problemAnswers, type IdeaItem } from './ideas-pools';
 import type { IdeaProblem } from './ideas-problems';
 import type { IdeaPrompts } from './ideas-prompts';
 import { makeRatingPlan } from './ideas-rate';
+import type { SameIdeaRecord } from './ideas-same';
 import {
   encodeDistances,
   type DrawRecord,
@@ -89,6 +99,56 @@ export const TOPICS: Readonly<Record<string, Readonly<Record<string, readonly st
     'brief-contrarian': ['g8', 'g5'],
     list: ['g5', 'g6', 'g1', 'b3'],
   },
+};
+
+/**
+ * Answers for the judging of pairs (ADR-0024), given in words of their own by `wordedIdea`,
+ * so that two ideas of one topic are two texts a judge can be asked about. Worked out by
+ * hand in ideas-summary.test.ts.
+ */
+export const WORDED_TOPICS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> =
+  {
+    y: {
+      'plain-1': ['g1', 'g2'],
+      'plain-2': ['g3', 'g4'],
+      'brief-pragmatist': ['g1', 'g5'],
+      'brief-contrarian': ['g1', 'g6'],
+      list: ['g1', 'g2', 'g3', 'g4'],
+    },
+    a: {
+      'plain-1': ['g1', 'g2'],
+      'plain-2': ['g1', 'g3'],
+      'brief-pragmatist': ['g1', 'g4'],
+      'brief-contrarian': ['g2', 'g5'],
+      list: ['g1', 'g2', 'g3', 'b1'],
+    },
+    b: {
+      'plain-1': ['g2', 'g6'],
+      'plain-2': ['g2', 'b2'],
+      'brief-pragmatist': ['g4', 'g7'],
+      'brief-contrarian': ['g1', 'g8'],
+      list: ['g6', 'g6', 'g8', 'g9'],
+    },
+  };
+
+/** An idea of a topic in words no other idea has: who wrote it, in which answer, at which place. */
+export const wordedIdea = (topic: string, alias: string, slot: string, n: number): Idea => ({
+  title: `Topic ${topic}`,
+  description: `Everything about ${topic}, as ${alias} put it in ${slot} at ${String(n)}.`,
+});
+
+/** Who wrote a worded idea, from its text. */
+export const writerOf = (text: string): string => /as (\w+) put it/.exec(text)?.[1] ?? '';
+
+/**
+ * How far apart two worded ideas are: of two topics 1; of one topic 0.05 in one answer, 0.1
+ * in two answers of one model, and between two models 0.2, but 0.25 for the topic `g2`.
+ */
+export const wordedDistance = (a: IdeaItem, b: IdeaItem): number => {
+  const topic = topicOf(a.text);
+  if (topic !== topicOf(b.text)) return 1;
+  if (a.alias !== b.alias) return topic === 'g2' ? 0.25 : 0.2;
+  return a.slot === b.slot ? 0.05 : 0.1;
 };
 
 export const topicIdea = (topic: string): Idea => ({
@@ -181,11 +241,46 @@ export const writeAnswers = async (
   }
 };
 
-/** Writes the distances of a problem's ideas as they stand: 0 between two of one topic, else 1. */
-export const writeDistances = async (store: IdeasStore, problemId: string): Promise<void> => {
+/** Writes every answer of `WORDED_TOPICS` for each problem, each idea in words of its own. */
+export const writeWordedAnswers = async (
+  store: IdeasStore,
+  problems: readonly IdeaProblem[] = SMALL_PROBLEMS,
+  skip: (problemId: string, alias: string, slot: string) => boolean = () => false,
+): Promise<void> => {
+  for (const problem of problems) {
+    for (const [alias, slots] of Object.entries(WORDED_TOPICS)) {
+      for (const [slot, topics] of Object.entries(slots)) {
+        if (skip(problem.id, alias, slot)) continue;
+        await store.writeDraw(
+          answeredDraw(
+            problem.id,
+            alias,
+            slot,
+            topics.map((topic, i) => wordedIdea(topic, alias, slot, i + 1)),
+          ),
+        );
+      }
+    }
+  }
+};
+
+/**
+ * Writes the distances of a problem's ideas as they stand: 0 between two of one topic and 1
+ * between two of two, or what `between` says.
+ */
+export const writeDistances = async (
+  store: IdeasStore,
+  problemId: string,
+  between: (a: IdeaItem, b: IdeaItem) => number = (a, b) =>
+    topicOf(a.text) === topicOf(b.text) ? 0 : 1,
+): Promise<void> => {
   const draws = (await store.listDraws()).filter((d) => d.problemId === problemId);
   const { items } = problemAnswers(SMALL_DESIGN, draws);
-  const topics = items.map((item) => topicOf(item.text));
+  const at = (i: number): IdeaItem => {
+    const item = items[i];
+    if (item === undefined) throw new Error(`no idea at ${String(i)}`);
+    return item;
+  };
   await store.writeDistances({
     problemId,
     at: '2026-12-15T00:00:00.000Z',
@@ -193,12 +288,19 @@ export const writeDistances = async (store: IdeasStore, problemId: string): Prom
     dimensions: 3,
     ideaIds: items.map((item) => item.id),
     ideasSha256: ideasHash(items),
-    encoded: encodeDistances(items.length, (i, j) => (topics[i] === topics[j] ? 0 : 1)),
+    encoded: encodeDistances(items.length, (i, j) => between(at(i), at(j))),
   });
 };
 
-/** Writes the rating plan of a problem and every batch of it rated: 3 for a `g` topic, 0 for a `b`. */
-export const writeRatings = async (store: IdeasStore, problemId: string): Promise<void> => {
+/**
+ * Writes the rating plan of a problem and every batch of it rated: 3 for a `g` topic and 0
+ * for a `b`, or what `rating` says of a topic.
+ */
+export const writeRatings = async (
+  store: IdeasStore,
+  problemId: string,
+  rating: (topic: string) => number = (topic) => (topic.startsWith('g') ? 3 : 0),
+): Promise<void> => {
   const draws = (await store.listDraws()).filter((d) => d.problemId === problemId);
   const { items } = problemAnswers(SMALL_DESIGN, draws);
   const plan = makeRatingPlan(
@@ -224,7 +326,7 @@ export const writeRatings = async (store: IdeasStore, problemId: string): Promis
       outcome: 'rated',
       ratings: rated.map((item) => ({
         n: item.n,
-        rating: topicOf(itemOf.get(item.ideaIds[0] ?? '')?.text ?? '').startsWith('g') ? 3 : 0,
+        rating: rating(topicOf(itemOf.get(item.ideaIds[0] ?? '')?.text ?? '')),
       })),
     });
   }
@@ -249,7 +351,100 @@ export const smallManifest = (overrides: Partial<IdeasManifest> = {}): IdeasMani
   ollama: [],
   shipped: {},
   probes: {},
-  caps: { generateUsd: 3, pairsUsd: null, rateUsd: 6 },
+  sameIdea: null,
+  caps: { generateUsd: 3, pairsUsd: null, rateUsd: 6, judgeUsd: null },
   fake: false,
   ...overrides,
 });
+
+// ── The judging of pairs (ADR-0024) ──────────────────────────────────────────────────────
+
+export const SMALL_RULES: SameIdeaRecord = {
+  judge: 'judge',
+  edge: 0.28,
+  batchSize: 4,
+  repeat: 4,
+  maxOutputTokens: 600,
+  thinkingRoomTokens: 1_000,
+  file: 'small-same-idea.yaml',
+  sha256: '1'.repeat(64),
+};
+
+/** The design of a measurement that goes by the judge's word: no one line of distance. */
+export const JUDGED_DESIGN: IdeasDesignRecord = { ...SMALL_DESIGN, sameIdeaDistance: null };
+
+/** The pairs of a judge's prompt, as the two texts of each. */
+export const pairsShown = (
+  request: Pick<ModelRequest<unknown>, 'prompt'>,
+): { n: number; first: string; second: string }[] =>
+  [...request.prompt.matchAll(/^Pair (\d+)\nA: (.+)\nB: (.+)$/gm)].map((match) => ({
+    n: Number(match[1]),
+    first: match[2] ?? '',
+    second: match[3] ?? '',
+  }));
+
+/**
+ * What the scripted judge says of two worded ideas: the same idea when their topics are,
+ * except that it finds two models' ideas of the topic `g2` different.
+ */
+export const sameByTopic = (first: string, second: string): boolean =>
+  topicOf(first) === topicOf(second) &&
+  !(topicOf(first) === 'g2' && writerOf(first) !== writerOf(second));
+
+export const topicJudge = (
+  options: {
+    same?: (first: string, second: string, seen: number) => boolean;
+    pricing?: ModelPricing | null;
+    /** What to answer a call with in place of the judgments, when it gives anything. */
+    script?: (request: ModelRequest<unknown>, call: number) => FakeResponse | undefined;
+  } = {},
+): FakeModel => {
+  const same = options.same ?? sameByTopic;
+  // How often a pair of a problem has been shown, whichever of the two came first.
+  const shown = new Map<string, number>();
+  return createFakeModel({
+    id: 'scripted-judge',
+    pricing: options.pricing ?? null,
+    script: (request, call) =>
+      options.script?.(request, call) ?? {
+        object: {
+          judgements: pairsShown(request).map(({ n, first, second }) => {
+            const key = [request.prompt.split('# Pairs')[0], ...[first, second].sort()].join('|');
+            const seen = (shown.get(key) ?? 0) + 1;
+            shown.set(key, seen);
+            return { n, same: same(first, second, seen) };
+          }),
+        },
+        usage: { inputTokens: 400, outputTokens: 100, reasoningTokens: 0 },
+      },
+  });
+};
+
+/** Has the scripted judge judge every pair that is due, through the stage itself. */
+export const writeJudgements = async (
+  store: IdeasStore,
+  options: {
+    rules?: SameIdeaRecord;
+    repeatsPerProblem?: number;
+    judge?: FakeModel;
+    problems?: readonly IdeaProblem[];
+  } = {},
+): Promise<JudgeTally> =>
+  runIdeasJudge(
+    {
+      sessionId: 'fixture',
+      problems: options.problems ?? SMALL_PROBLEMS,
+      design: JUDGED_DESIGN,
+      rules: options.rules ?? SMALL_RULES,
+      repeatsPerProblem: options.repeatsPerProblem ?? 2,
+      capUsd: 1,
+    },
+    {
+      store,
+      judgeModel: options.judge ?? topicJudge(),
+      system: SMALL_PROMPTS.sameIdea.text,
+      month: null,
+      now: () => Date.parse('2026-12-15T00:00:00.000Z'),
+      log: () => undefined,
+    },
+  );
