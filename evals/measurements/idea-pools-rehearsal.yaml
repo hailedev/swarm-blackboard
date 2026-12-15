@@ -1,0 +1,40 @@
+# The rehearsal of the side experiment on pools of ideas (ADR-0022; asked for by Hai on
+# 2026-12-15): the mechanics on the three development problems, and the distance under
+# which two ideas are the same idea. `pnpm eval:ideas generate --label idea-pools-rehearsal-1
+# --design <this file>` reads it once and copies it into the manifest. The format is
+# described in evals/src/ideas-design.ts.
+
+sets: [development] # day-old-bread, camera-trap-archive, choir-anniversary
+
+# The team, in the order the Latin square takes them: member i meets brief (i + j) mod 4
+# in the team's pool j. Four developers, about the same size, none thinking.
+team: [qwen3.8-27b, gemma4-31b, mistral-small3.2-24b, granite4.2-30b]
+
+# No Sonnet call is rehearsed: one at its whole allowance reserves up to $0.15 of the
+# rehearsal's $0.50. Its path is haiku-think's.
+yardsticks:
+  - { alias: haiku-think }
+
+briefs: [pragmatist, contrarian, outsider, long-view] # evals/prompts/ideas/brief-<name>.md
+
+ideasPerAnswer: 8
+plainAnswers: 4 # and four briefed answers, and one list of 8 x 4 = 32
+tokensPerIdea: 200 # 1,600 output tokens for 8 ideas, 6,400 for 32
+maxDraws: 3 # of one slot, before it is void
+thinkingRoomTokens: 8000 # on top, for a yardstick that thinks (ADR-0017)
+
+temperature: 1 # the local models; qwen, gemma and granite ship at 1, mistral at 0.15
+
+embedder: mxbai-embed-large
+
+# Claude Opus 5.5 always thinks. 4,000 tokens of room, half what the follow-up's judge had,
+# so that a call at its whole allowance can be reserved inside the rehearsal's cap.
+rater: { alias: opus, batchSize: 64, maxOutputTokens: 1200, thinkingRoomTokens: 4000 }
+
+# 40 pairs a problem, spread by rank over the problem's 4,000 closest pairs.
+pairs: { perProblem: 40, closest: 4000, maxOutputTokens: 600 }
+
+sameIdeaDistance: null # what this rehearsal is to set
+
+goodRating: 2
+seed: 20261215
