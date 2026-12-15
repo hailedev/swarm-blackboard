@@ -306,6 +306,87 @@ describe('summariseIdeas', () => {
     expect(renderIdeasReport(none)).toContain('Nothing can be said of pools yet');
   });
 
+  it('splits the judged pairs by distance and by whether one model wrote both ideas', async () => {
+    const store = await measured();
+    await store.writePairBatch({
+      problemId: 'bread',
+      at: 'now',
+      judgeModelId: 'judge',
+      // The first two letters of an idea's id are who made it.
+      pairs: [
+        { n: 1, a: 'a/list/1', b: 'a/plain-1/1', distance: 0.1, rank: 1 },
+        { n: 2, a: 'a/list/2', b: 'b/plain-1/1', distance: 0.2, rank: 2 },
+        { n: 3, a: 'b/list/2', b: 'b/plain-1/2', distance: 0.2, rank: 3 },
+        { n: 4, a: 'a/list/3', b: 'y/plain-1/2', distance: 0.24, rank: 4 },
+        { n: 5, a: 'a/list/4', b: 'b/plain-2/2', distance: 0.3, rank: 5 },
+      ],
+      closest: 6_000,
+      usage: {
+        inputTokens: 1,
+        outputTokens: 1,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        reasoningTokens: 0,
+        costUsd: 0.03,
+      },
+      spentUsd: 0.03,
+      tries: 1,
+      attempts: 1,
+      outcome: 'judged',
+      judgements: [
+        { n: 1, same: true },
+        { n: 2, same: true },
+        { n: 3, same: false },
+        { n: 4, same: true },
+        { n: 5, same: false },
+      ],
+    });
+    const fitted = {
+      at: 'now',
+      pairs: 5,
+      same: 3,
+      different: 2,
+      threshold: 0.2,
+      sameWithin: 1,
+      differentBeyond: 0.5,
+      balancedAccuracy: 0.75,
+      range: { from: 0.2, to: 0.24 },
+      sampled: { from: 0.1, to: 0.3 },
+    };
+    const summary = summariseIdeas(await inputOf(store, { fitted }));
+    // A band under four fifths of the line, a band around it, and everything beyond.
+    expect(summary.threshold.byModels.map((band) => [band.from, band.to])).toEqual([
+      [0, 0.16000000000000003],
+      [0.16000000000000003, 0.25],
+      [0.25, null],
+    ]);
+    expect(summary.threshold.byModels.map((band) => [band.oneModel, band.twoModels])).toEqual([
+      [
+        { judged: 1, same: 1 },
+        { judged: 0, same: 0 },
+      ],
+      [
+        { judged: 1, same: 0 },
+        { judged: 2, same: 2 },
+      ],
+      [
+        { judged: 0, same: 0 },
+        { judged: 1, same: 0 },
+      ],
+    ]);
+    expect(summary.threshold.pairs).toEqual([
+      { problemId: 'bread', judged: 5, same: 3, failed: false, closest: 6_000 },
+    ]);
+    const report = renderIdeasReport(summary);
+    expect(report).toContain(
+      '| Distance | Two ideas of one model | Two ideas of different models |',
+    );
+    expect(report).toContain('| 0.160 to 0.250 | 0 of 1 | 2 of 2 |');
+    expect(report).toContain('| 0.250 and over | – | 0 of 1 |');
+    // With no line fitted there are no bands to speak of.
+    expect(summariseIdeas(await inputOf(store)).threshold.byModels).toEqual([]);
+  });
+
   it('repeats the verdict at a threshold lower and higher, apart from the verdict', async () => {
     const summary = summariseIdeas(await inputOf(await measured()));
     expect(summary.sensitivity.map((row) => row.threshold)).toEqual([0.425, 0.575]);

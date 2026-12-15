@@ -1,9 +1,16 @@
 import { createFakeModel, type FakeModel, type FakeResponse, type ModelRequest } from '@team/core';
 import { SCENARIO_PRICING } from '@team/core/testing';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import type { IdeasDesign } from './ideas-design';
-import { ideasPrompt, runIdeasGenerate, type GenerateDeps } from './ideas-generate';
+import {
+  ideasCallSchema,
+  ideasPrompt,
+  runIdeasGenerate,
+  salvageIdeas,
+  type GenerateDeps,
+} from './ideas-generate';
 import type { IdeaProblem } from './ideas-problems';
 import type { IdeaPrompts } from './ideas-prompts';
 import { memoryIdeasStore, type DrawRecord, type Idea, type IdeasStore } from './ideas-store';
@@ -167,6 +174,33 @@ describe('ideasPrompt', () => {
   });
 });
 
+describe('salvageIdeas', () => {
+  const one = '{"title":"Sell crumbs","description":"Dry it, grind it."}';
+  const two = '{"description":"A brace } and a quote \\" inside.","title":"Odd {text}"}';
+
+  it('takes every finished idea of a reply that stopped mid-list', () => {
+    const raw = `{\n  "ideas": [\n    ${one},\n    ${two},\n    {"title":"Unfinished","descr`;
+    expect(salvageIdeas(raw)).toEqual([
+      { title: 'Sell crumbs', description: 'Dry it, grind it.' },
+      { title: 'Odd {text}', description: 'A brace } and a quote " inside.' },
+    ]);
+  });
+
+  it('reads a list that closed, and leaves out what is not an idea', () => {
+    expect(
+      salvageIdeas(
+        `{"ideas":[${one},{"title":"No description"},${two}],"note":[{"title":"x","description":"y"}]}`,
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('finds nothing in a reply with no list', () => {
+    expect(salvageIdeas('')).toEqual([]);
+    expect(salvageIdeas('{"ideas": "cut')).toEqual([]);
+    expect(salvageIdeas('I could not')).toEqual([]);
+  });
+});
+
 describe('runIdeasGenerate', () => {
   it('makes every answer a model owes on every problem, each with its own allowance', async () => {
     const fake = model();
@@ -283,10 +317,80 @@ describe('runIdeasGenerate', () => {
     const [schema, cut] = draws.filter((d) => d.problemId === 'bread' && d.slot === 'plain-1');
     expect(schema?.outcome === 'void' && schema.why).toContain('it failed the schema');
     expect(cut?.outcome === 'void' && cut.why).toBe(
-      'it was cut off at its allowance of 400 output tokens',
+      'it was cut off at its allowance of 400 output tokens with 0 ideas of the 2 asked for finished',
     );
     expect(schema?.spentUsd).toBeGreaterThan(0);
     expect(tally.spentUsd).toBeCloseTo(draws.reduce((sum, d) => sum + d.spentUsd, 0));
+  });
+
+  it('tells the model where the list ends, without holding a reply to it (ADR-0023)', async () => {
+    const fake = model();
+    await run(fake, memoryIdeasStore(), { problems: PROBLEMS.slice(0, 1) });
+    const maximum = (call: number): unknown =>
+      (
+        z.toJSONSchema(fake.calls[call]?.request.schema ?? z.unknown()) as {
+          properties?: { ideas?: { maxItems?: number; minItems?: number } };
+        }
+      ).properties?.ideas;
+    // An answer of two ideas, and the list of four: a maximum, and no minimum.
+    expect(maximum(0)).toMatchObject({ type: 'array', maxItems: 2 });
+    expect(maximum(4)).toMatchObject({ type: 'array', maxItems: 4 });
+    expect(maximum(0)).not.toHaveProperty('minItems');
+    // A reply past the maximum is still read: it is cut to the first ideas in code.
+    expect(ideasCallSchema(2).safeParse({ ideas: ideas(5) }).success).toBe(true);
+    expect(ideasCallSchema(2)).toBe(ideasCallSchema(2));
+  });
+
+  it('keeps the first ideas of a list that ran on until it was cut off (ADR-0023)', async () => {
+    // Five finished ideas and a sixth it was still writing, at the whole allowance.
+    const runaway = (finished: number) => ({
+      object: { ideas: [...ideas(finished, 'ran on'), { title: 'unfinished' }] },
+      usage: { inputTokens: 100, outputTokens: 400 },
+    });
+    const { draws, lines } = await run(
+      model((_request, call) => (call === 0 ? runaway(5) : call === 1 ? runaway(1) : undefined)),
+      memoryIdeasStore(),
+      { problems: PROBLEMS.slice(0, 1) },
+    );
+    // The first answer is kept, cut to the two asked for; nothing is drawn again for it.
+    expect(outcomes(draws, 'plain-1')).toEqual(['answered']);
+    const kept = draws.find((d) => d.slot === 'plain-1');
+    expect(kept).toMatchObject({ outcome: 'answered', extra: 3, cutOff: true });
+    expect(kept?.outcome === 'answered' && kept.ideas.map((idea) => idea.title)).toEqual([
+      'ran on 1',
+      'ran on 2',
+    ]);
+    expect(lines[0]).toContain('2 ideas (3 more not kept; cut off at its allowance)');
+    // One finished idea of two is not an answer: void, with what it finished on record.
+    expect(outcomes(draws, 'plain-2')).toEqual(['void', 'answered']);
+    const short = draws.find((d) => d.slot === 'plain-2' && d.index === 1);
+    expect(short?.outcome === 'void' && short.why).toBe(
+      'it was cut off at its allowance of 400 output tokens with 1 ideas of the 2 asked for finished',
+    );
+    expect(short?.outcome === 'void' && short.ideas).toHaveLength(1);
+  });
+
+  it('does not keep the ideas of a thinking model that ran out of its room', async () => {
+    const { draws } = await run(
+      model((_request, call) =>
+        call === 0
+          ? {
+              object: { ideas: [...ideas(5), { title: 'unfinished' }] },
+              usage: { inputTokens: 100, outputTokens: 8_400, reasoningTokens: 7_000 },
+            }
+          : {
+              object: { ideas: ideas(asked(_request)) },
+              usage: { inputTokens: 100, outputTokens: 300, reasoningTokens: 100 },
+            },
+      ),
+      memoryIdeasStore(),
+      { thinks: () => true, problems: PROBLEMS.slice(0, 1) },
+    );
+    expect(outcomes(draws, 'plain-1')).toEqual(['void', 'answered']);
+    const first = draws.find((d) => d.slot === 'plain-1' && d.index === 1);
+    expect(first?.outcome === 'void' && first.why).toBe(
+      'it was cut off at its allowance of 8400 output tokens',
+    );
   });
 
   it('records a provider failure as failed, and tries that draw again the next time', async () => {

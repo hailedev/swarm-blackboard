@@ -92,6 +92,11 @@ export const DrawRecordSchema = z.discriminatedUnion('outcome', [
     ideas: z.array(IdeaSchema).min(1),
     /** Ideas past the number asked for, which were not kept. */
     extra: z.int().nonnegative(),
+    /**
+     * The reply ran on until it was cut off at its allowance, and the ideas it had finished
+     * were enough: the first of them are the answer (ADR-0023).
+     */
+    cutOff: z.boolean().default(false),
   }),
   DrawBase.extend({
     /** Not an answer, and the model's doing: too few ideas, a reply that failed the schema or was cut off. */

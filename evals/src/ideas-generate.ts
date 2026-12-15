@@ -32,18 +32,80 @@ import { PassBudget, type MonthGuard } from './pass';
 // place of one answer (a plain answer, a briefed one, the list).
 //
 // An answer with too few ideas is void and its slot is drawn again, up to the design's
-// `maxDraws`, every draw on record. A reply that fails the schema or is cut off is void in
-// the same way: it is the model's doing. An answer with more ideas than asked keeps the
-// first ones. A provider failure is a failed draw, tried again by the next invocation.
-// Nothing in a reply is edited.
+// `maxDraws`, every draw on record. A reply that fails the schema is void in the same way:
+// it is the model's doing. An answer with more ideas than asked keeps the first ones, and
+// so does one that ran on until it was cut off at its allowance, when the ideas it finished
+// are enough (ADR-0023): in the first rehearsal a local model wrote a hundred ideas for 32
+// asked, three times, and each was void. A provider failure is a failed draw, tried again
+// by the next invocation. Nothing in a reply is edited.
 //
 // The stage is resumable and has one dollar cap over all its invocations, counted from the
 // draws on disk. A call is fitted to what is left before it is made and made only at its
 // whole allowance (CLAUDE.md rule 4).
 
-/** The schema every model answers against. It carries no count: a provider may strip one. */
+/** What a reply is checked against: ideas, however many. The count is checked in code. */
 export const IdeasReplySchema = z.object({ ideas: z.array(IdeaSchema) });
 export type IdeasReply = z.infer<typeof IdeasReplySchema>;
+
+const callSchemas = new Map<number, z.ZodType<IdeasReply>>();
+
+/**
+ * The schema a call for `count` ideas is made with (ADR-0023): the same, and it says where
+ * the list ends. The maximum is metadata, so it is in the JSON schema a provider is sent
+ * and not in what a reply is checked against. A local model's grammar honours it and the
+ * model stops there; a provider that ignores it sends a longer list, which keeps its first
+ * `count` ideas all the same. There is no minimum: too few stays the model's doing.
+ */
+export const ideasCallSchema = (count: number): z.ZodType<IdeasReply> => {
+  const known = callSchemas.get(count);
+  if (known !== undefined) return known;
+  const schema = z.object({ ideas: z.array(IdeaSchema).meta({ maxItems: count }) });
+  callSchemas.set(count, schema);
+  return schema;
+};
+
+/**
+ * The ideas a reply finished before it was cut off: every complete object of its `ideas`
+ * array that is an idea, in order. The one it was writing when it stopped is left out.
+ */
+export const salvageIdeas = (raw: string): Idea[] => {
+  const start = raw.indexOf('"ideas"');
+  const open = start === -1 ? -1 : raw.indexOf('[', start);
+  if (open === -1) return [];
+  const ideas: Idea[] = [];
+  let depth = 0;
+  let from = -1;
+  let inString = false;
+  let escaped = false;
+  for (let i = open + 1; i < raw.length; i += 1) {
+    const char = raw[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '{') {
+      if (depth === 0) from = i;
+      depth += 1;
+    } else if (char === '}') {
+      depth -= 1;
+      if (depth === 0 && from !== -1) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw.slice(from, i + 1));
+        } catch {
+          return ideas;
+        }
+        const idea = IdeaSchema.safeParse(parsed);
+        if (idea.success) ideas.push(idea.data);
+        from = -1;
+      }
+    } else if (char === ']' && depth === 0) break;
+  }
+  return ideas;
+};
 
 export const countSentence = (count: number): string => `Give exactly ${String(count)} ideas.`;
 
@@ -180,10 +242,8 @@ export const runIdeasGenerate = async (
       if (stop !== null) return { kind: 'not_run', why: stop };
     }
     const total = allowance + room;
-    const estimate = estimateInput(
-      { ...request.value, schema: IdeasReplySchema },
-      model.value.charsPerToken,
-    );
+    const schema = ideasCallSchema(slot.count);
+    const estimate = estimateInput({ ...request.value, schema }, model.value.charsPerToken);
     const fit = fitCall({
       pricing: model.value.pricing,
       inputTokens: estimate.tokens,
@@ -195,7 +255,7 @@ export const runIdeasGenerate = async (
       return { kind: 'not_run', why: tally.stopped };
     }
     const response = await model.value.generateObject({
-      schema: IdeasReplySchema,
+      schema,
       ...request.value,
       maxOutputTokens: total,
       tags,
@@ -210,24 +270,50 @@ export const runIdeasGenerate = async (
           model.value.id,
         );
       }
-      // The model's doing, and billed all the same: a void draw, and the slot draws again.
+      // The model's doing, and billed all the same.
       budget.charge(error.usage.costUsd);
+      const failed = {
+        ...base,
+        at: isoFromMs(deps.now()),
+        modelId: model.value.id,
+        usage: error.usage,
+        latencyMs: 0,
+        elapsedMs,
+        spentUsd: carried + error.usage.costUsd,
+      };
+      if (!hitAllowance(error.usage.outputTokens, total)) {
+        return {
+          kind: 'record',
+          record: {
+            ...failed,
+            outcome: 'void',
+            why: `it failed the schema: ${error.issues.join('; ')}`,
+            ideas: [],
+          },
+        };
+      }
+      // Cut off at its allowance. A list that ran on past the number asked for is an answer
+      // with too many ideas whose end is missing: the first ones are kept, as they are for
+      // one that stopped by itself (ADR-0023). Not for a model with room to think: there
+      // the allowance was mostly room, and running out of it is not a long list.
+      const finished = room > 0 ? [] : salvageIdeas(error.raw).filter(isIdea);
       return {
         kind: 'record',
-        record: {
-          ...base,
-          at: isoFromMs(deps.now()),
-          modelId: model.value.id,
-          usage: error.usage,
-          latencyMs: 0,
-          elapsedMs,
-          spentUsd: carried + error.usage.costUsd,
-          outcome: 'void',
-          why: hitAllowance(error.usage.outputTokens, total)
-            ? `it was cut off at its allowance of ${String(total)} output tokens`
-            : `it failed the schema: ${error.issues.join('; ')}`,
-          ideas: [],
-        },
+        record:
+          finished.length >= slot.count
+            ? {
+                ...failed,
+                outcome: 'answered',
+                ideas: finished.slice(0, slot.count),
+                extra: finished.length - slot.count,
+                cutOff: true,
+              }
+            : {
+                ...failed,
+                outcome: 'void',
+                why: `it was cut off at its allowance of ${String(total)} output tokens${room > 0 ? '' : ` with ${String(finished.length)} ideas of the ${String(slot.count)} asked for finished`}`,
+                ideas: finished,
+              },
       };
     }
     const { object, usage, latencyMs, modelId } = response.value;
@@ -260,6 +346,7 @@ export const runIdeasGenerate = async (
               outcome: 'answered',
               ideas: ideas.slice(0, slot.count),
               extra: ideas.length - slot.count,
+              cutOff: false,
             },
     };
   };
@@ -323,7 +410,7 @@ export const runIdeasGenerate = async (
           if (record.outcome === 'answered') {
             tally.done += 1;
             deps.log(
-              `   ${name}: ${String(record.ideas.length)} ideas${record.extra > 0 ? ` (${String(record.extra)} more not kept)` : ''}, ${String(record.usage.outputTokens)} output tokens${record.usage.reasoningTokens > 0 ? ` (${String(record.usage.reasoningTokens)} thinking)` : ''}, ${seconds} s; ${cost}`,
+              `   ${name}: ${String(record.ideas.length)} ideas${record.extra > 0 || record.cutOff ? ` (${String(record.extra)} more not kept${record.cutOff ? '; cut off at its allowance' : ''})` : ''}, ${String(record.usage.outputTokens)} output tokens${record.usage.reasoningTokens > 0 ? ` (${String(record.usage.reasoningTokens)} thinking)` : ''}, ${seconds} s; ${cost}`,
             );
             break;
           }

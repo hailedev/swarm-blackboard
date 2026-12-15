@@ -133,6 +133,7 @@ export const answeredDraw = (
   outcome: 'answered',
   ideas,
   extra: 0,
+  cutOff: false,
   ...overrides,
 });
 

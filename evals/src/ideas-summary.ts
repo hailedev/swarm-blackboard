@@ -104,6 +104,8 @@ export interface GenerationRow {
   /** Answers that came with more ideas than asked, and how many ideas were not kept. */
   overCount: number;
   extraIdeas: number;
+  /** Of those, answers that ran on until they were cut off at their allowance. */
+  cutOff: number;
   /** Words of an idea, title and description: median and longest. */
   wordsPerIdea: { median: number; max: number } | null;
   /** Output tokens a second over its answers (median); the rate of a local model. */
@@ -174,6 +176,46 @@ export interface RatingAccount {
   spentUsd: number;
 }
 
+export interface PairBand {
+  /** Distances from `from` up to, not including, `to`; null for no upper end. */
+  from: number;
+  to: number | null;
+  oneModel: { judged: number; same: number };
+  twoModels: { judged: number; same: number };
+}
+
+/** A band below the line, a band around it, and everything beyond: as shares of the line. */
+export const PAIR_BANDS = [0.8, 1.25] as const;
+
+const pairBands = (batches: readonly PairBatchRecord[], line: number | null): PairBand[] => {
+  if (line === null) return [];
+  const [low, high] = [line * PAIR_BANDS[0], line * PAIR_BANDS[1]];
+  const bands: PairBand[] = [
+    { from: 0, to: low },
+    { from: low, to: high },
+    { from: high, to: null },
+  ].map((band) => ({
+    ...band,
+    oneModel: { judged: 0, same: 0 },
+    twoModels: { judged: 0, same: 0 },
+  }));
+  for (const batch of batches) {
+    if (batch.outcome !== 'judged') continue;
+    for (const pair of batch.pairs) {
+      const judgement = batch.judgements.find((j) => j.n === pair.n);
+      const band = bands.find(
+        (b) => pair.distance >= b.from && (b.to === null || pair.distance < b.to),
+      );
+      if (judgement === undefined || band === undefined) continue;
+      // An idea's id starts with the alias of the model that made it.
+      const cell = pair.a.split('/')[0] === pair.b.split('/')[0] ? band.oneModel : band.twoModels;
+      cell.judged += 1;
+      if (judgement.same) cell.same += 1;
+    }
+  }
+  return bands;
+};
+
 export interface IdeasSummary {
   label: string;
   commit: string | null;
@@ -195,6 +237,12 @@ export interface IdeasSummary {
       /** How many of the problem's closest pairs the sample was spread over. */
       closest: number;
     }[];
+    /**
+     * The judged pairs by how far apart they are, relative to the fitted line, and by whether
+     * the two ideas are one model's or two models': a distance that means the same thing for
+     * both kinds of pair shows the same share judged the same in each band.
+     */
+    byModels: PairBand[];
     spentUsd: number;
   };
   generation: { rows: GenerationRow[]; localHours: number; spentUsd: number };
@@ -472,6 +520,7 @@ const generationRows = (input: SummaryInput): GenerationRow[] => {
       byKind,
       overCount: answers.filter((d) => d.extra > 0).length,
       extraIdeas: answers.reduce((sum, d) => sum + d.extra, 0),
+      cutOff: answers.filter((d) => d.cutOff).length,
       wordsPerIdea: words.length === 0 ? null : { median: median(words), max: Math.max(...words) },
       tokensPerSecond: rates.length === 0 ? null : median(rates),
       minutes: mine.reduce((sum, d) => sum + d.elapsedMs, 0) / 60_000,
@@ -660,6 +709,7 @@ export const summariseIdeas = (input: SummaryInput): IdeasSummary => {
         failed: batch.outcome === 'failed',
         closest: batch.closest,
       })),
+      byModels: pairBands(input.pairBatches, fitted?.threshold ?? null),
       spentUsd: input.pairBatches.reduce((sum, batch) => sum + batch.spentUsd, 0),
     },
     generation: {

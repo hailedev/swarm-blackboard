@@ -62,7 +62,7 @@ import {
 } from './ideas-design';
 import { runIdeasEmbed, type Embedder } from './ideas-embed';
 import { createFakeEmbedder, createFakeIdeaModel, createFakeRater } from './ideas-fake';
-import { IdeasReplySchema, ideasPrompt, runIdeasGenerate } from './ideas-generate';
+import { ideasCallSchema, ideasPrompt, runIdeasGenerate } from './ideas-generate';
 import { runIdeasPairs } from './ideas-pairs';
 import { drawsBySlot, slotState } from './ideas-pools';
 import {
@@ -639,7 +639,7 @@ export const ideasMain = async (
             if (model?.ok === true && request.ok) {
               cost += worstCase(
                 model.value,
-                { ...request.value, schema: IdeasReplySchema },
+                { ...request.value, schema: ideasCallSchema(slot.count) },
                 answerTokens(design, slot.count) +
                   (thinksOnAnthropic(roster.value, alias) ? design.thinkingRoomTokens : 0),
               );

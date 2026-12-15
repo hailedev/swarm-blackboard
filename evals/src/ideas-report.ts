@@ -268,7 +268,7 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
         'Draws',
         'Void draws (plain / briefed / list)',
         'Failed',
-        'Answers over count (ideas not kept)',
+        'Answers over count (ideas not kept; cut off at their allowance)',
         'Words an idea (median / longest)',
         'Tokens a second',
         'Minutes',
@@ -284,7 +284,7 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
         String(row.draws),
         `${String(row.voidDraws)} (${String(row.byKind.plain.voidDraws)} / ${String(row.byKind.brief.voidDraws)} / ${String(row.byKind.list.voidDraws)})`,
         String(row.failedDraws),
-        `${String(row.overCount)} (${String(row.extraIdeas)})`,
+        `${String(row.overCount)} (${String(row.extraIdeas)}; ${String(row.cutOff)})`,
         row.wordsPerIdea === null
           ? '–'
           : `${row.wordsPerIdea.median.toFixed(0)} / ${String(row.wordsPerIdea.max)}`,
@@ -376,6 +376,25 @@ export const renderIdeasReport = (summary: IdeasSummary): string => {
       ),
       '',
     );
+    if (summary.threshold.byModels.length > 0) {
+      const share = (cell: { judged: number; same: number }): string =>
+        cell.judged === 0 ? '–' : `${String(cell.same)} of ${String(cell.judged)}`;
+      add(
+        "Whether one distance means the same for two ideas of one model as for two ideas of different models: pairs judged the same, of those judged, by how far apart they are. A model's own turn of phrase can bring its different ideas close, and the same idea in two models' words can sit further apart; where the two columns differ in a band, one line merges one kind of pair more readily than the other.",
+        '',
+        ...table(
+          ['Distance', 'Two ideas of one model', 'Two ideas of different models'],
+          summary.threshold.byModels.map((band) => [
+            band.to === null
+              ? `${band.from.toFixed(3)} and over`
+              : `${band.from.toFixed(3)} to ${band.to.toFixed(3)}`,
+            share(band.oneModel),
+            share(band.twoModels),
+          ]),
+        ),
+        '',
+      );
+    }
   }
 
   // ── Ratings ────────────────────────────────────────────────────────────────────────────

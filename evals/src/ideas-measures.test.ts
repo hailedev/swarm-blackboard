@@ -76,7 +76,7 @@ const draw = (
     spentUsd: 0,
     tries: 1,
   };
-  if (outcome === 'answered') return { ...base, outcome, ideas, extra: 0 };
+  if (outcome === 'answered') return { ...base, outcome, ideas, extra: 0, cutOff: false };
   if (outcome === 'void') return { ...base, outcome, why: 'too few', ideas };
   return { ...base, outcome, why: 'network' };
 };
