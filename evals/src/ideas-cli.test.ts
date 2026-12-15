@@ -113,8 +113,10 @@ describe('pnpm eval:ideas --fake', () => {
     expect(embedded.text).toContain('Embed: 3 problems embedded, 0 already on disk');
     expect((await store.readDistances('day-old-bread'))?.ideaIds).toHaveLength(480);
 
-    const pairs = await run(fake('pairs', out, '--max-cost', '2'));
+    const pairs = await run(fake('pairs', out, '--max-cost', '2', '--closest', '9000'));
     expect(pairs.code).toBe(0);
+    expect(pairs.text).toContain('40 pairs each, spread over the 9000 closest of a problem');
+    expect((await store.readPairBatch('day-old-bread'))?.closest).toBe(9_000);
     expect(pairs.text).toMatch(/Pairs: 3 batches made/);
     expect(pairs.text).toMatch(/Threshold: 0\.\d{4} from 120 pairs/);
     const threshold = await store.readThreshold();
@@ -215,6 +217,9 @@ describe('pnpm eval:ideas --fake', () => {
     );
     expect((await run(fake('embed', out, '--only', 'gemma4-31b'))).text).toContain(
       '--only goes with generate',
+    );
+    expect((await run(fake('rate', out, '--closest', '9000'))).text).toContain(
+      '--closest goes with pairs, and must be at least 1',
     );
     expect((await run(fake('rate', out, '--batches', '0'))).text).toContain(
       '--batches must be at least 1',

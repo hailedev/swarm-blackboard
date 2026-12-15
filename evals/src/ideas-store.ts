@@ -178,6 +178,8 @@ const PairBatchBase = z.object({
   at: z.string().min(1),
   judgeModelId: z.string().min(1),
   pairs: z.array(PairSchema).min(1),
+  /** How many of the problem's closest pairs the sample was spread over. */
+  closest: z.int().min(1),
   usage: UsageSchema,
   spentUsd: z.number().nonnegative(),
   tries: z.int().min(1),

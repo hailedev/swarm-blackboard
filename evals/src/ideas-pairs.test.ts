@@ -221,6 +221,7 @@ describe('the store on disk', () => {
       at: 'now',
       judgeModelId: 'm',
       pairs: [{ n: 1, a: 'a/list/1', b: 'b/list/3', distance: 0, rank: 1 }],
+      closest: 1_000,
       usage: {
         inputTokens: 1,
         outputTokens: 1,
@@ -462,7 +463,7 @@ describe('runIdeasPairs', () => {
     // The judge's allowance, and the rater's room for thinking on top of it.
     expect(model.calls[0]?.request.maxOutputTokens).toBe(1_600);
     const batch = await store.readPairBatch('bread');
-    expect(batch).toMatchObject({ outcome: 'judged', attempts: 1, tries: 1 });
+    expect(batch).toMatchObject({ outcome: 'judged', attempts: 1, tries: 1, closest: 1_000 });
     // Two ideas with one text are never a pair, so every pair here is of two topics.
     expect(batch?.pairs).toHaveLength(6);
     expect(batch?.pairs.every((pair) => pair.distance > 0.99)).toBe(true);
@@ -474,6 +475,32 @@ describe('runIdeasPairs', () => {
     const again = await run(store, model);
     expect(again.tally).toMatchObject({ onDisk: 1, done: 0 });
     expect(model.calls).toHaveLength(1);
+  });
+
+  it('spreads the sample over another number of closest pairs when told to, and records it', async () => {
+    const store = memoryIdeasStore();
+    await writeAnswers(store);
+    await writeDistances(store, 'bread');
+    await runIdeasPairs(
+      {
+        sessionId: 's1',
+        problems: SMALL_PROBLEMS.slice(0, 1),
+        design: SMALL_DESIGN,
+        capUsd: 1,
+        closest: 3,
+      },
+      {
+        store,
+        judgeModel: judge(),
+        system: SMALL_PROMPTS.sameIdea.text,
+        month: null,
+        now: () => 1_000,
+        log: () => undefined,
+      },
+    );
+    const batch = await store.readPairBatch('bread');
+    expect(batch?.closest).toBe(3);
+    expect(batch?.pairs.map((pair) => pair.rank).sort()).toEqual([1, 2, 3]);
   });
 
   it('keeps a failed batch for the next invocation', async () => {

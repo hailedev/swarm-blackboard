@@ -124,7 +124,7 @@ export const IDEAS_USAGE = [
   'Usage: pnpm eval:ideas generate --label <name> --design <file> [--only <alias>,…] [--problems a,b]',
   '                                [--max-cost <usd>] [--yes]',
   '       pnpm eval:ideas embed    --label <name> [--problems a,b]',
-  '       pnpm eval:ideas pairs    --label <name> [--max-cost <usd>] [--yes]',
+  '       pnpm eval:ideas pairs    --label <name> [--closest N] [--max-cost <usd>] [--yes]',
   '       pnpm eval:ideas rate     --label <name> [--problems a,b] [--batches N] [--max-cost <usd>] [--yes]',
   '       pnpm eval:ideas report   --label <name>',
   '',
@@ -142,6 +142,8 @@ export const IDEAS_USAGE = [
   '  --only <alias>,…   only these models in this invocation of generate',
   '  --problems a,b     only these problems in this invocation; the measurement is of them all',
   '  --batches N        at most N batches in this invocation of rate',
+  "  --closest N        spread the sample of pairs over a problem's N closest pairs, in place of",
+  "                     the design's: where the line falls is known only once the distances are",
   `  --max-cost <usd>   cap on the whole stage, across every invocation of it (default ${String(DEFAULT_PASS_CAP_USD)})`,
   '  --dry-run          say what the stage would do and what it could cost at worst, and stop',
   '  --yes              skip the confirmation a paid stage asks for',
@@ -159,6 +161,7 @@ const options = {
   only: { type: 'string' },
   problems: { type: 'string' },
   batches: { type: 'string' },
+  closest: { type: 'string' },
   'max-cost': { type: 'string' },
   'dry-run': { type: 'boolean', default: false },
   yes: { type: 'boolean', default: false },
@@ -314,8 +317,14 @@ export const ideasMain = async (
   if (!cap.ok) return refuse(cap.error);
   const batches = integer(values.batches, '--batches', 0);
   if (!batches.ok) return refuse(batches.error);
-  if (values.batches !== undefined && batches.value < 1)
+  if (values.batches !== undefined && batches.value < 1) {
     return refuse('--batches must be at least 1');
+  }
+  const closest = integer(values.closest, '--closest', 0);
+  if (!closest.ok) return refuse(closest.error);
+  if (values.closest !== undefined && (stage !== 'pairs' || closest.value < 1)) {
+    return refuse('--closest goes with pairs, and must be at least 1');
+  }
 
   const roster = await loadRosterFile(values.roster);
   if (!roster.ok) return refuse(roster.error);
@@ -789,7 +798,7 @@ export const ideasMain = async (
         design.pairs.maxOutputTokens + design.rater.thinkingRoomTokens,
       );
       io.write(
-        `  to judge      ${String(due.length)} of ${String(development.length)} problems, ${String(design.pairs.perProblem)} pairs each; a call reserves about $${perCall.toFixed(4)} at its whole allowance`,
+        `  to judge      ${String(due.length)} of ${String(development.length)} problems, ${String(design.pairs.perProblem)} pairs each, spread over the ${String(values.closest === undefined ? design.pairs.closest : closest.value)} closest of a problem; a call reserves about $${perCall.toFixed(4)} at its whole allowance`,
       );
       if (values['dry-run']) {
         io.write('Dry run: nothing judged, nothing spent.');
@@ -800,7 +809,13 @@ export const ideasMain = async (
       await store.writeManifest(manifest);
       io.write(`Session ${sessionId}`);
       const { tally, threshold } = await runIdeasPairs(
-        { sessionId, problems: development, design, capUsd: cap.value },
+        {
+          sessionId,
+          problems: development,
+          design,
+          capUsd: cap.value,
+          ...(values.closest === undefined ? {} : { closest: closest.value }),
+        },
         {
           store,
           judgeModel: rater.value,

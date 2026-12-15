@@ -150,6 +150,11 @@ export interface PairsOptions {
   problems: readonly IdeaProblem[];
   design: IdeasDesign;
   capUsd: number;
+  /**
+   * How many of a problem's closest pairs the sample is spread over, when not the design's:
+   * where the line falls is only known once the distances are, so a rehearsal may widen it.
+   */
+  closest?: number;
 }
 
 export interface PairsDeps {
@@ -205,6 +210,7 @@ export const runIdeasPairs = async (
     round: 0,
   };
   const draws = await deps.store.listDraws();
+  const closest = options.closest ?? design.pairs.closest;
   for (const problem of options.problems) {
     tally.items += 1;
     const prior = await deps.store.readPairBatch(problem.id);
@@ -239,7 +245,7 @@ export const runIdeasPairs = async (
       answers.items,
       decodeDistances(distances),
       design.pairs.perProblem,
-      design.pairs.closest,
+      closest,
     );
     if (sample.length === 0) {
       tally.notRun += 1;
@@ -291,6 +297,7 @@ export const runIdeasPairs = async (
       at: isoFromMs(deps.now()),
       judgeModelId: deps.judgeModel.id,
       pairs,
+      closest,
       usage: outcome.usage,
       spentUsd: (prior?.spentUsd ?? 0) + outcome.costUsd,
       tries: (prior?.tries ?? 0) + 1,

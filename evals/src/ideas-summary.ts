@@ -187,7 +187,14 @@ export interface IdeasSummary {
     value: number | null;
     source: 'design' | 'fitted here' | 'none';
     fitted: ThresholdRecord | null;
-    pairs: { problemId: string; judged: number; same: number; failed: boolean }[];
+    pairs: {
+      problemId: string;
+      judged: number;
+      same: number;
+      failed: boolean;
+      /** How many of the problem's closest pairs the sample was spread over. */
+      closest: number;
+    }[];
     spentUsd: number;
   };
   generation: { rows: GenerationRow[]; localHours: number; spentUsd: number };
@@ -651,6 +658,7 @@ export const summariseIdeas = (input: SummaryInput): IdeasSummary => {
         judged: batch.outcome === 'judged' ? batch.judgements.length : 0,
         same: batch.outcome === 'judged' ? batch.judgements.filter((j) => j.same).length : 0,
         failed: batch.outcome === 'failed',
+        closest: batch.closest,
       })),
       spentUsd: input.pairBatches.reduce((sum, batch) => sum + batch.spentUsd, 0),
     },
