@@ -20,7 +20,7 @@ A local, single-user app in which a swarm of LLM agents collaborates on open-end
 | `apps/cli` | `pnpm solve` — runs the swarm from the terminal on the host adapters and store |
 | `apps/server` | Hono API, SSE event stream, run manager, on the host store; `--fake` runs the scripted swarm on an in-memory database. Its Zod contract is exported as `@team/server/api` |
 | `apps/web` | Vite + React, TanStack Query, Zustand, Tailwind. Everything it shows about a run is folded from the run's event stream with core's own functions (ADR-0011); it imports only `@team/core` and `@team/server/api` |
-| `evals/` | Benchmark problems and the swarm-vs-single-agent harness; the trial strategies measured beside the swarm (ADR-0017 to ADR-0019), whose three prompts are the files in `evals/prompts/`; the design files of measurements made from one (ADR-0020) in `evals/measurements/` |
+| `evals/` | Benchmark problems and the swarm-vs-single-agent harness; the trial strategies measured beside the swarm (ADR-0017 to ADR-0019), whose three prompts are the files in `evals/prompts/`; the design files of measurements made from one (ADR-0020) in `evals/measurements/`; the side experiment on pools of ideas (ADR-0022), with its problems in `evals/idea-problems/` and its prompts in `evals/prompts/ideas/` |
 | `prompts/` | One markdown file per agent role, plus `write-up.md` for the final answer the Synthesizer's model writes when a run ends — prompts are never inline in code |
 | `agents.yaml` | Roster: role → provider/model/fallback |
 
@@ -43,6 +43,7 @@ pnpm db:generate                 # regenerate the SQL migrations after a schema 
 pnpm eval [--profile cheap --yes] # swarm vs single-call baseline at equal cost, judged blind (evals/README.md); --fake needs nothing
 pnpm eval:judge --pair <pass>=<alias> --solo <ref>,… # judge existing answers again, pairwise or alone; no swarm runs (evals/README.md)
 pnpm eval:measure <generate|score|report> --label <name> # several arms (calls, swarm profiles, and the sample and refine strategies of ADR-0017) on every problem, each answer scored alone; two resumable stages, each under its own cap; --beside shows an earlier measurement's arms in the report; --design <file> makes a measurement from a design file, with a second judge (score --judge <alias>) and a screen of local models (ADR-0020; evals/README.md)
+pnpm eval:ideas <generate|embed|pairs|rate|report> --label <name> # a side experiment (ADR-0022): four local models as a team against the best of them alone on distinct good ideas; made from a design file, with stage caps (evals/README.md)
 ```
 
 ## Architecture rules — non-negotiable

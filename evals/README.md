@@ -132,6 +132,42 @@ The report of such a measurement (`followup-report.ts`) has the account of stage
 
 `spot-check/` holds, for each refine arm of the measurement, three problems with the starting draft, the findings, the first rewrite and the final answer, each with its scores and the judge's reasons; and for the best screen model three problems beside the first arm it is set against.
 
+## Pools of ideas: a side experiment (ADR-0022)
+
+```
+pnpm eval:ideas generate --label idea-pools --design evals/measurements/idea-pools.yaml --max-cost 3.00 --yes
+pnpm eval:ideas embed    --label idea-pools
+pnpm eval:ideas rate     --label idea-pools --max-cost 6.00 --yes
+pnpm eval:ideas report   --label idea-pools
+pnpm eval:ideas pairs    --label idea-pools-rehearsal-1 --max-cost 0.26 --yes   # a rehearsal only
+```
+
+A different question from everything above, and a command of its own: does a team of four different local models produce a greater variety of good ideas than its best member alone with the same budget? Only the pool of ideas is measured. Nothing here reads or writes the three measurements above, and nothing in `packages/core`, the controller or the UI is involved.
+
+- **The problems** are in `evals/idea-problems/`: ten situations with stated limits, two to a field (product, engineering, science, community, the arts), each with many possible good answers and none a matter of fact. A problem is its statement; there is no rubric. Three are the development set (`set: development`), on which the mechanics are rehearsed and the threshold is set; a stage works through the held-out ones first, so a cap that bites costs development problems first.
+- **The design** is a file (`evals/measurements/idea-pools.yaml`; its format is in `ideas-design.ts`), read when the measurement is first generated and copied into the manifest with its hash: the team in the order the Latin square takes it, the yardsticks, the briefs, how many ideas an answer holds, the temperature of the local models, the embedding model, the rater, the distance under which two ideas are one, and the rating from which an idea is good. Another design for the same label is refused.
+- **What a model makes** on every problem: four plain answers of 8 ideas, four answers of 8 under four briefs, and one list of 32. An idea is a title and one or two sentences. The count is in the prompt and checked in code, never in the schema. An answer has 200 output tokens an idea; a yardstick that thinks has 8,000 of room on top, and its own text is held to the answer's allowance (ADR-0021).
+- **Draw again.** An answer with too few ideas, or a reply that fails the schema or is cut off, is void, and its slot is drawn again, three draws at most, every draw on record (`draws/<problem>/<alias>--<slot>--d<k>.json`). An answer with more ideas than asked keeps the first ones. A provider failure is a failed draw, tried again by the next invocation; after three in a row a model is left for the next invocation. A slot void after three draws leaves its pools void on that problem.
+- **Local models.** Before one is asked anything, `generate` reads what the Ollama server runs and has pulled; a model it does not list is left out, and nothing is ever pulled. Each is then loaded by one short call with thinking off, which also says whether it thinks anyway: one that does is left out. The server's version, each digest, the sampling parameters each model ships with and what that call showed go into the manifest. Every local model samples at the design's one temperature.
+- **The prompts** are files in `evals/prompts/ideas/`, each with a `version:` pinned to the hash of its file by a test (`ideas-problems.test.ts`): `generator.md`, one `brief-<name>.md` per brief, `rater.md` and `same-idea.md`. A brief is the only difference between a plain and a briefed call. A measurement refuses to go on once a file differs from the one it started with.
+- **The pools**, each of 32 ideas and each made of answers that exist already: a model alone (its four plain answers; its four briefed answers; its list), the plain team (plain answer *j* of each member), and the team (one briefed answer from each member, member *i* under brief (*i* + *j*) mod 4). A team arm has four pools a problem and its figure is their mean. Every answer of a member is in exactly one pool of each team arm.
+- **`embed`** embeds every idea as "title. description" with the design's embedding model, through `packages/providers` and traced, and keeps the cosine distance between every two ideas of a problem (`distances/<problem>.json`). The vectors are not kept: they are free to make again.
+- **`pairs`** is for a rehearsal: the rater judges a sample of pairs of each development problem the same idea or not (spread by rank over the problem's closest pairs, never two ideas of one answer), and the threshold is the distance that best separates the two (`threshold.json`). It is then written into the measurement's design file by hand and left alone.
+- **`rate`** has the rater rate every idea once, 0 to 3, in batches that mix every arm and show none; a text that occurs twice in a problem is rated once. Which idea is in which batch is fixed in `ratings/<problem>/plan.json`, so the stage leaves alone a problem that still has an answer to draw. A reply must rate every idea, or is asked for once more.
+- **Caps** are over a whole stage, across invocations, counted from its records; a call is made only at its whole allowance; a paid stage is refused when the month cannot absorb what its cap still allows. `--dry-run` says what a stage would do and what it could cost at worst.
+
+Within a pool, ideas are grouped as the same idea by complete linkage at the threshold: every two ideas of a group are within it. The headline is **distinct good ideas in a pool**: groups holding an idea rated good. Beside it: distinct ideas, the mean distance between the pool's ideas, the mean rating, and the good ideas no other member's answers hold.
+
+`report.md` gives what was made (answers, draws, void draws, words an idea, tokens a second, cost), the mechanical check of each local model, the threshold and its agreement with the judge, the ratings, and then:
+
+- **the verdict**, fixed in advance: the best member is the one whose best kind of pool has the highest mean, and the team beats it only if its pools are ahead of that pool by more than two standard errors over the problems, paired by problem;
+- every pool, on all problems and on the held-out ones apart; both team arms against every member's every kind and against the yardsticks; what is inside two standard errors, in sentences;
+- the two-by-two of one model or four against one prompt or four briefs;
+- for each problem, the good ideas only the team had;
+- the same comparison with the threshold 15 % lower and higher, which is not the verdict.
+
+`blind/<problem>.md` holds three unlabelled sets of ideas for a person to rank (one of the team's pools, the best member's best pool, the first yardstick's best kind), and `blind/key.md` says which is which.
+
 ## Development set and held-out problems
 
 While Phase 5's Step 2 changes the controller, three problems are the development set: `api-rate-limiting`, `oidc-migration` and `teen-reading-programme`. Every pilot, rehearsal and per-change pass runs on those three (`--problems api-rate-limiting,oidc-migration,teen-reading-programme`), on `dev` as well as on a paid profile. The other seven are held out: nothing runs on them until one full pass at the end of Step 2, so that pass measures the swarm on problems no change was tuned against.
