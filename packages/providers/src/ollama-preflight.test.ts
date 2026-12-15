@@ -4,10 +4,12 @@ import { z } from 'zod';
 import {
   describeOllamaModel,
   describeOllamaPreflightError,
+  listLoadedOllamaModels,
   listOllamaModels,
   preflightOllama,
   probeOllamaFormat,
   probeOllamaThinking,
+  unloadOllamaModel,
   type Fetch,
 } from './ollama-preflight';
 
@@ -404,5 +406,59 @@ describe('probeOllamaThinking', () => {
       fetch: fakeFetch({ '/chat': () => json({ nope: true }) }).fetch,
     });
     expect(!odd.ok && odd.error).toMatchObject({ kind: 'load_failed' });
+  });
+});
+
+describe('unloading models', () => {
+  it('lists what the server holds in memory', async () => {
+    const { fetch, seen } = fakeFetch({
+      '/ps': () =>
+        json({ models: [{ name: 'qwen3.8:27b', size: 18_000_000_000 }, { name: 'gemma4:31b' }] }),
+    });
+    expect(await listLoadedOllamaModels({ baseUrl: 'http://mini:11434', fetch })).toEqual({
+      ok: true,
+      value: ['qwen3.8:27b', 'gemma4:31b'],
+    });
+    expect(seen.map((s) => [s.method, s.url])).toEqual([['GET', 'http://mini:11434/api/ps']]);
+    const none = await listLoadedOllamaModels({
+      baseUrl: 'http://mini:11434',
+      fetch: fakeFetch({ '/ps': () => json({ models: [] }) }).fetch,
+    });
+    expect(none).toEqual({ ok: true, value: [] });
+    const down = await listLoadedOllamaModels({
+      baseUrl: 'http://mini:11434',
+      fetch: () => Promise.reject(new Error('ECONNREFUSED')),
+    });
+    expect(!down.ok && down.error.kind).toBe('unreachable');
+  });
+
+  it('has the server let go of a model with one call that asks it to keep the model no longer', async () => {
+    const { fetch, seen } = fakeFetch({
+      '/generate': () => json({ done: true, done_reason: 'unload' }),
+    });
+    expect(
+      await unloadOllamaModel({ baseUrl: 'http://mini:11434', model: 'qwen3.8:27b', fetch }),
+    ).toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(seen.map((s) => [s.method, s.body])).toEqual([
+      ['POST', { model: 'qwen3.8:27b', keep_alive: 0 }],
+    ]);
+  });
+
+  it('names a model the server does not have, and says when it cannot be reached', async () => {
+    const missing = await unloadOllamaModel({
+      baseUrl: 'http://mini:11434',
+      model: 'nope',
+      fetch: fakeFetch({}).fetch,
+    });
+    expect(!missing.ok && missing.error).toEqual({ kind: 'missing_model', model: 'nope' });
+    const down = await unloadOllamaModel({
+      baseUrl: 'http://mini:11434',
+      model: 'm',
+      fetch: () => Promise.reject(new Error('ECONNREFUSED')),
+    });
+    expect(!down.ok && down.error.kind).toBe('unreachable');
   });
 });

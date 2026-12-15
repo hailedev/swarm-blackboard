@@ -34,11 +34,13 @@ import {
   describeOllamaModel,
   describeOllamaPreflightError,
   embedWithOllama,
+  listLoadedOllamaModels,
   listOllamaModels,
   patientFetch,
   PRICE_TABLE,
   probeOllamaThinking,
   traceModel,
+  unloadOllamaModel,
   type Fetch,
 } from '@team/providers';
 
@@ -680,10 +682,26 @@ export const ideasMain = async (
             io.write(line);
           },
           // A local model is loaded by one short call with thinking off, which also says
-          // whether it thinks anyway: a model that does is left out (ADR-0022).
+          // whether it thinks anyway: a model that does is left out (ADR-0022). Before
+          // that, the server is made to let go of every other model it holds.
           prepare: async (alias) => {
             const resolved = resolvedOf.get(alias);
             if (resolved?.provider !== 'ollama' || !reachesOllama) return null;
+            // The models of a team run one at a time: whatever else the server holds in
+            // memory is let go before this one is loaded. Ollama keeps a model for minutes
+            // after its last call, and its MLX runner fails for want of memory beside them.
+            const loaded = await listLoadedOllamaModels({ baseUrl: ollamaBaseUrl, ...ollamaFetch });
+            for (const name of loaded.ok ? loaded.value : []) {
+              if (name === resolved.model) continue;
+              const unloaded = await unloadOllamaModel({
+                baseUrl: ollamaBaseUrl,
+                model: name,
+                ...ollamaFetch,
+              });
+              io.write(
+                `   ${alias}: ${name} ${unloaded.ok ? 'unloaded first' : `could not be unloaded (${describeOllamaPreflightError(unloaded.error)})`}`,
+              );
+            }
             const probe = await probeOllamaThinking({
               baseUrl: ollamaBaseUrl,
               model: resolved.model,

@@ -71,12 +71,14 @@ export {
   describeOllamaModel,
   describeOllamaPreflightError,
   FORMAT_PROBE,
+  listLoadedOllamaModels,
   listOllamaModels,
   PARAGRAPH_PROBE,
   preflightOllama,
   probeOllamaFormat,
   probeOllamaThinking,
   THINKING_PROBE_PROMPT,
+  unloadOllamaModel,
 } from './ollama-preflight';
 export { patientFetch } from './patient-fetch';
 export { PRICE_TABLE, pricingFor } from './pricing';

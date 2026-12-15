@@ -323,6 +323,10 @@ describe('the Ollama server', () => {
           }),
         );
       if (path === '/api/version') return reply({ version: '0.40.22' });
+      // What it holds in memory, and the call that has it let go of a model.
+      if (path === '/api/ps')
+        return reply({ models: [{ name: 'qwen3.8:27b' }, { name: 'llama3.3:70b' }] });
+      if (path === '/api/generate') return reply({ done: true, done_reason: 'unload' });
       if (path === '/api/tags') {
         return reply({
           models: tags.map((name, i) => ({
@@ -393,6 +397,16 @@ describe('the Ollama server', () => {
       '/api/chat gemma4:31b',
       '/api/chat mistral-small3.2:24b',
     ]);
+    // The models run one at a time: before each is loaded, the server lets go of every
+    // other model it holds, its own aside.
+    expect(asked.filter((line) => line.startsWith('/api/generate'))).toEqual([
+      '/api/generate llama3.3:70b',
+      '/api/generate qwen3.8:27b',
+      '/api/generate llama3.3:70b',
+      '/api/generate qwen3.8:27b',
+      '/api/generate llama3.3:70b',
+    ]);
+    expect(generated.text).toContain('gemma4-31b: qwen3.8:27b unloaded first');
     // Nothing is ever pulled.
     expect(asked.some((line) => line.startsWith('/api/pull'))).toBe(false);
 

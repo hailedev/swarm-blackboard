@@ -319,6 +319,68 @@ export const probeOllamaThinking = async (options: {
   }
 };
 
+/** What the server holds in memory: the tags of the models it has loaded. */
+export const listLoadedOllamaModels = async (options: {
+  baseUrl: string;
+  fetch?: Fetch;
+  timeoutMs?: number;
+}): Promise<Result<string[], OllamaPreflightError>> => {
+  const fetchFn = options.fetch ?? globalThis.fetch;
+  try {
+    const reply = await fetchFn(`${ollamaApiUrl(options.baseUrl)}/ps`, {
+      signal: AbortSignal.timeout(options.timeoutMs ?? 5_000),
+    });
+    if (!reply.ok) {
+      return err({
+        kind: 'unreachable',
+        baseUrl: options.baseUrl,
+        message: `ps: HTTP ${String(reply.status)}`,
+      });
+    }
+    const parsed = z
+      .object({ models: z.array(z.object({ name: z.string().min(1) })) })
+      .safeParse(await reply.json());
+    return ok(parsed.success ? parsed.data.models.map((model) => model.name) : []);
+  } catch (cause) {
+    return err({ kind: 'unreachable', baseUrl: options.baseUrl, message: messageOf(cause) });
+  }
+};
+
+/**
+ * Has the server let go of a model it holds in memory (ADR-0022: the models of a team run
+ * one at a time). A generate call with no prompt and `keep_alive: 0` unloads it and returns
+ * at once; a model that was not loaded is left as it was. Ollama keeps a model for five
+ * minutes after its last call, and its MLX runner fails outright, for want of memory, when
+ * it is asked to load beside models that are still there.
+ */
+export const unloadOllamaModel = async (options: {
+  baseUrl: string;
+  model: string;
+  fetch?: Fetch;
+  timeoutMs?: number;
+}): Promise<Result<null, OllamaPreflightError>> => {
+  const fetchFn = options.fetch ?? globalThis.fetch;
+  try {
+    const reply = await post(
+      fetchFn,
+      `${ollamaApiUrl(options.baseUrl)}/generate`,
+      { model: options.model, keep_alive: 0 },
+      options.timeoutMs ?? 30_000,
+    );
+    if (reply.status === 404) return err({ kind: 'missing_model', model: options.model });
+    if (!reply.ok) {
+      return err({
+        kind: 'load_failed',
+        model: options.model,
+        message: `unload: HTTP ${String(reply.status)}`,
+      });
+    }
+    return ok(null);
+  } catch (cause) {
+    return err({ kind: 'unreachable', baseUrl: options.baseUrl, message: messageOf(cause) });
+  }
+};
+
 export const describeOllamaPreflightError = (error: OllamaPreflightError): string => {
   switch (error.kind) {
     case 'unreachable':
